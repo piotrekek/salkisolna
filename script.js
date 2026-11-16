@@ -1,4 +1,3 @@
-
 const firebaseConfig = {
     apiKey: "AIzaSyDGl7YAsigHECh3C_C6o98NEgTa-WsRYGM",
     authDomain: "posm-sale.firebaseapp.com",
@@ -22,7 +21,9 @@ try {
             }
         });
     }
-} catch (e) {}
+} catch (e) {
+    console.warn("Przeglądarka nie wspiera FCM: ", e);
+}
 
 const VAPID_KEY = "BG9oLto0h4gqnq4lSb1Ul13mgf1EqodsIpMJYxkLCmlx77d6rTRWmBiO2RQPND7CosS_APXuG5cFiq2J03hQ994";
 
@@ -106,6 +107,7 @@ function czyKontoToPracownik(u) {
     if (!u) return false;
     const rola = String(u.rola || '').toLowerCase().trim();
     const klasa = String(u.klasa || '').toLowerCase().trim();
+    if (rola === 'uczen' || rola === 'samorzad' || klasa.includes('a') || klasa.includes('b')) return false;
     return ['nauczyciel', 'pracownik', 'administracja', 'obsluga'].includes(rola) ||
            klasa.includes('nauczyciel') || klasa.includes('pracownik') || klasa.includes('obsług') || klasa.includes('obslug');
 }
@@ -126,84 +128,15 @@ function zastosujOgraniczeniaKonta() {
         }
     });
 
-    if (isPracownik && zalogowanyUczen) {
+    if (isPracownik && zalogowanyUid) {
         ustawieniaPush = { ulubione: false, ankiety: false, propozycje: false };
-        if (!zalogowanyUczen.ustawienia_prywatnosci) zalogowanyUczen.ustawienia_prywatnosci = {};
-        zalogowanyUczen.ustawienia_prywatnosci.pokazuj_sale = false;
-        zalogowanyUczen.ustawienia_prywatnosci.pokazuj_w_rankingu = false;
+        zalogowanyUczen.ustawienia_prywatnosci = { pokazuj_sale: false, pokazuj_w_rankingu: false };
+        db.ref('uczniowie/' + zalogowanyUid).update({
+            powiadomienia: { ulubione: false, ankiety: false, propozycje: false, sale: false },
+            ustawienia_prywatnosci: { pokazuj_sale: false, pokazuj_w_rankingu: false }
+        }).catch(() => {});
     }
 }
-
-function sprawdzUprawnieniaSamorzadu() {
-    if (czyKontoToPracownik(zalogowanyUczen)) return;
-    if (zalogowanyUczen && zalogowanyUczen.rola === 'samorzad') {
-        const btn = document.getElementById('tab-uczen-panel-samorzadu');
-        if (btn) {
-            btn.classList.remove('hidden');
-            btn.style.setProperty('display', 'inline-flex', 'important'); 
-        }
-    }
-}
-
-function aktualizujTogglyPush() {
-    const tU = document.getElementById('push-ulubione');
-    const tA = document.getElementById('push-ankiety');
-    const tP = document.getElementById('push-propozycje');
-    const tS = document.getElementById('ustawienie-prywatnosc-sala');
-    const tR = document.getElementById('ustawienie-prywatnosc-ranking');
-    const wszystkieSuwaki = [tU, tA, tP, tS, tR].filter(Boolean);
-
-    if (czyKontoToPracownik(zalogowanyUczen)) {
-        wszystkieSuwaki.forEach(input => {
-            input.checked = false;
-            input.disabled = true;
-            const wrap = input.closest('.toggle-switch-wrap');
-            if (wrap) wrap.classList.add('opacity-40', 'cursor-not-allowed', 'pointer-events-none');
-        });
-        return;
-    }
-
-    wszystkieSuwaki.forEach(input => {
-        input.disabled = false;
-        const wrap = input.closest('.toggle-switch-wrap');
-        if (wrap) wrap.classList.remove('opacity-40', 'cursor-not-allowed', 'pointer-events-none');
-    });
-
-    if (tU) tU.checked = ustawieniaPush.ulubione === true;
-    if (tA) tA.checked = ustawieniaPush.ankiety === true;
-    if (tP) tP.checked = ustawieniaPush.propozycje === true;
-    if (tS && zalogowanyUczen.ustawienia_prywatnosci) tS.checked = zalogowanyUczen.ustawienia_prywatnosci.pokazuj_sale !== false;
-    if (tR && zalogowanyUczen.ustawienia_prywatnosci) tR.checked = zalogowanyUczen.ustawienia_prywatnosci.pokazuj_w_rankingu === true;
-}
-
-window.zmienUstawieniePush = async function(typ, wartosc) {
-    if (!zalogowanyUid || czyKontoToPracownik(zalogowanyUczen)) return;
-    ustawieniaPush[typ] = wartosc;
-    await db.ref(`uczniowie/${zalogowanyUid}/powiadomienia/${typ}`).set(wartosc);
-
-    if (wartosc === true) {
-        const token = await synchronizujTokenFCM(true);
-        if (!token && ('Notification' in window) && Notification.permission === 'denied') {
-            pokazAlert("Powiadomienia zablokowane", "Odblokuj powiadomienia dla tej strony w ustawieniach przeglądarki, aby otrzymywać alerty Push.");
-        }
-    }
-};
-
-window.zmienUstawienieRankingu = function(pokazujWRankingu) {
-    if (!zalogowanyUid || czyKontoToPracownik(zalogowanyUczen)) return;
-    if (!zalogowanyUczen.ustawienia_prywatnosci) zalogowanyUczen.ustawienia_prywatnosci = {};
-    zalogowanyUczen.ustawienia_prywatnosci.pokazuj_w_rankingu = pokazujWRankingu;
-    db.ref('uczniowie/' + zalogowanyUid + '/ustawienia_prywatnosci/pokazuj_w_rankingu').set(pokazujWRankingu).then(() => {
-        renderujPodiumTygodnia();
-    }).catch(e => pokazAlert("Błąd", e.message));
-};
-
-window.zmienUstawieniePrywatnosci = function(pokazujSale) {
-    if (!zalogowanyUid || czyKontoToPracownik(zalogowanyUczen)) return;
-    if (!zalogowanyUczen.ustawienia_prywatnosci) zalogowanyUczen.ustawienia_prywatnosci = {};
-    zalogowanyUczen.ustawienia_prywatnosci.pokazuj_sale = pokazujSale;
-    db.ref('uczniowie/' + zalogowanyUid + '/ustawienia_prywatnosci/pokazuj_sale').set(pokazujSale).catch(e => pokazAlert("Błąd", e.message));
-};
 
 window.pokazAlert = function(tytul, tresc) {
     document.getElementById('custom-alert-title').innerText = tytul;
@@ -397,7 +330,7 @@ function sprawdzMiesiecznyBonusZamrozenia(uid, daneUcznia) {
         db.ref('uczniowie/' + uid).update({
             zamrozenia_liczba: obecnaLiczba,
             ostatni_miesiac_zamrozenia: obecnyMies
-        }).catch(e => {});
+        }).catch(e => console.warn(e));
     }
 }
 
@@ -544,7 +477,7 @@ function renderujZamrozoneDniSzkolyPiotr() {
     lista.innerHTML = daty.map(ymd => `
         <div class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-sky-950/50 border border-sky-500/30 text-xs text-sky-200">
             <span>❄️ ${ucieczkaHtml(ymd)}</span>
-            <button type="button" onclick="usunZamrozonyDzienSzkolyPiotr('${ymd}')" class="text-rose-400 hover:text-rose-300 font-bold ml-1">✕</button>
+            <button type="button" onclick="usunZamrozonyDzienSzkolyPiotr('${ymd}')" class="text-rose-400 hover:text-rose-300 font-bold ml-1" title="Odwołaj zamrożenie">✕</button>
         </div>
     `).join('');
 }
@@ -619,7 +552,7 @@ window.odswiezOdznakiWybranegoUczniaPiotr = function() {
         <div class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-zinc-900 border border-white/10 text-xs">
             <span>${ucieczkaHtml(odz.ikona)}</span>
             <span class="font-bold text-white">${ucieczkaHtml(odz.tytul)}</span>
-            <button type="button" onclick="usunOdznakeUczniaPiotr('${uid}', ${idx})" class="text-rose-400 hover:text-rose-300 font-bold ml-1">✕</button>
+            <button type="button" onclick="usunOdznakeUczniaPiotr('${uid}', ${idx})" class="text-rose-400 hover:text-rose-300 font-bold ml-1" title="Usuń odznakę">✕</button>
         </div>
     `).join('');
 };
@@ -1207,7 +1140,9 @@ async function synchronizujTokenFCM(wymusProsbe = false) {
             });
             return token;
         }
-    } catch (err) {}
+    } catch (err) {
+        console.warn("Błąd pobierania tokenu FCM:", err);
+    }
     return null;
 }
 
@@ -1379,7 +1314,7 @@ function odswiezDaneProfiluUI() {
             imgQr.src = `https://api.qrserver.com/v1/create-qr-code/?size=200x200&data=${samKod}&bgcolor=ffffff`;
         }
         przeliczStatusStreaka();
-    } catch (e) {}
+    } catch (e) { console.error("Błąd odświeżania profilu: ", e); }
 }
 
 function pobierzPoniedzialekTygodniaStr() {
@@ -1430,8 +1365,7 @@ function pobierzMinutyTygodnioweUcznia(daneUcznia) {
     const imieNazw = daneUcznia.imie_nazwisko.trim();
     let zLogow = Math.round(minutyTygodnioweMapa[imieNazw] || 0);
     const dzisStr = formatujDateYMD(new Date());
-    const czyMinutyZDzis = (daneUcznia.ostatnia_aktywnosc === dzisStr || daneUcznia.data_dzisiejszych_minut === dzisStr);
-    const dzisMin = czyMinutyZDzis ? (Number(daneUcznia.dzisiejsze_minuty) || 0) : 0;
+    const dzisMin = (daneUcznia.ostatnia_aktywnosc === dzisStr) ? (Number(daneUcznia.dzisiejsze_minuty) || 0) : 0;
     return Math.max(zLogow, dzisMin);
 }
 
@@ -1522,74 +1456,984 @@ function renderujPodiumTygodnia() {
     kon.innerHTML = html;
 }
 
-function uruchomWidokTablicy() {
-    synchronizujTokenFCM(false);
-    window.scrollTo(0, 0); 
+window.uruchomWrapped = async function(miesiac, btnEl) {
+    if(btnEl) btnEl.style.opacity = '0.5';
+    wstrzyknijStyleWrapped();
+
     try {
-        zastosujOgraniczeniaKonta();
-        aktualizujTogglyPush();
-        odswiezDaneProfiluUI(); 
-        generujTabliceKlasyczna(); 
-        renderujTabliceFizyczna(); 
-        renderujUlubione();
-        nasluchujZmianSal(); 
-        nasluchujAnkietIPropozycji();
-        odswiezStatystykiTygodniowe();
+        let dane = [];
+        try {
+            const snap = await db.ref('statystyki_logi')
+                .orderByChild('czas')
+                .startAt(miesiac + '-01 00:00:00')
+                .endAt(miesiac + '-31 23:59:59')
+                .once('value');
+            dane = snap.val() ? Object.values(snap.val()) : [];
+        } catch(idxErr) {
+            const snap = await db.ref('statystyki_logi').limitToLast(2500).once('value');
+            const allData = snap.val() ? Object.values(snap.val()) : [];
+            dane = allData.filter(l => l.czas && l.czas.startsWith(miesiac));
+        }
+        if(btnEl) btnEl.style.opacity = '1';
+        if(dane.length === 0) { 
+            pokazAlert("Brak logów", 'Masz zbyt mało wpisów na portierni w tym miesiącu, aby wygenerować podsumowanie.'); 
+            return; 
+        }
+        przygotujDaneWrapped(dane, miesiac);
+    } catch(e) {
+        if(btnEl) btnEl.style.opacity = '1';
+        pokazAlert("Krytyczny błąd bazy", "Treść błędu: " + e.message);
+    }
+};
 
-        db.ref('zamrozone_dni_szkoly').on('value', snap => {
-            zamrozoneDniSzkoly = snap.val() || {};
-            try { przeliczStatusStreaka(); } catch(e) {}
-            try { renderujZamrozoneDniSzkolyPiotr(); } catch(e) {}
-            if (!trwaAnimacjaZaczepki) { try { renderujZnajomych(); } catch(e) {} }
-        });
-        
-        db.ref('uczniowie').on('value', snap => {
-            pelnaBazaUczniow = snap.val() || {};
-            if (zalogowanyUid && pelnaBazaUczniow[zalogowanyUid]) {
-                zalogowanyUczen = pelnaBazaUczniow[zalogowanyUid];
-                try { odswiezDaneProfiluUI(); } catch(e) {}
+function wstrzyknijStyleWrapped() {
+    if (!document.getElementById('wrapped-styles-v8')) {
+        const style = document.createElement('style');
+        style.id = 'wrapped-styles-v8';
+        style.innerHTML = `
+            @keyframes fadeInUp { from { opacity: 0; transform: translateY(30px); } to { opacity: 1; transform: translateY(0); } }
+            .anim-fade-up { animation: fadeInUp 0.8s cubic-bezier(0.16, 1, 0.3, 1) forwards; opacity: 0; }
+            .delay-100 { animation-delay: 0.15s; }
+            .delay-200 { animation-delay: 0.3s; }
+            .delay-300 { animation-delay: 0.45s; }
+            .delay-400 { animation-delay: 0.6s; }
+            .delay-800 { animation-delay: 1.2s; }
+        `;
+        document.head.appendChild(style);
+    }
+}
+
+function sformatujCzasKrotki(minuty) {
+    const zaokr = Math.max(1, Math.round(minuty));
+    const h = Math.floor(zaokr / 60);
+    const m = zaokr % 60;
+    return h > 0 ? `${h}h ${m}m` : `${m} min`;
+}
+
+function generujKartaWspinaczkiHtml(tytul, podtytul, badgeTxt, twojaPozycja, sumaOsob, topProcent, czasMin, listaCzasow, kolorAkcentu) {
+    const czasTxt = sformatujCzasKrotki(czasMin);
+    const czySzczyt = twojaPozycja <= 3;
+    const targetSlot = czySzczyt ? (twojaPozycja - 1) : 2;
+    const startRank = czySzczyt ? 1 : (twojaPozycja - 2);
+
+    const targetTopPx = 12 + targetSlot * 52;
+    const startOffsetPx = 224 - targetTopPx;
+
+    let wierszeTlaHtml = '';
+    for (let s = 0; s < 5; s++) {
+        const rankS = startRank + s;
+        if (s === targetSlot) {
+            wierszeTlaHtml += `<div class="h-[44px] w-full opacity-0 pointer-events-none"></div>`;
+        } else {
+            let minutyInnego = null;
+            if (listaCzasow && listaCzasow[rankS - 1] !== undefined) {
+                minutyInnego = listaCzasow[rankS - 1][1];
+            } else {
+                const roznicaMiejsc = rankS - twojaPozycja;
+                minutyInnego = Math.max(12, Math.round(czasMin * Math.pow(0.84, roznicaMiejsc)));
             }
-            if (zalogowanyUczen && zalogowanyUczen.rola === 'samorzad') {
-                if (typeof renderujAnkietyZarzadzanie === 'function') renderujAnkietyZarzadzanie();
-                if (typeof renderujPropozycjeZarzadzanie === 'function') renderujPropozycjeZarzadzanie();
-            }
-            if (!trwaAnimacjaZaczepki) { try { renderujZnajomych(); } catch(e) {} }
-            try { renderujPodiumTygodnia(); } catch(e) {}
-            try {
-                generujTabliceKlasyczna();
-                if (obecnaWizualizacja === 'fizyczna') renderujTabliceFizyczna();
-                ustawFiltr(aktywnyFiltr);
-            } catch(e) {}
-        });
+            const czasInnegoTxt = sformatujCzasKrotki(minutyInnego);
+
+            wierszeTlaHtml += `
+            <div class="h-[44px] flex items-center justify-between px-4 rounded-xl bg-white/5 border border-white/5 text-zinc-400 text-xs shrink-0">
+                <div class="flex items-center gap-3">
+                    <span class="font-extrabold text-zinc-300 w-7 text-left">#${rankS}</span>
+                    <div class="w-7 h-7 rounded-lg bg-zinc-800/90 border border-white/5 flex items-center justify-center text-[10px] font-bold text-zinc-400">?</div>
+                    <span class="font-semibold tracking-widest text-zinc-400">??? ???</span>
+                </div>
+                <span class="text-[11px] font-bold text-zinc-300">${czasInnegoTxt}</span>
+            </div>`;
+        }
+    }
+
+    const startLicznik = Math.max(sumaOsob, twojaPozycja + 14);
+
+    return `
+    <div class="w-full h-full bg-gradient-to-br ${kolorAkcentu} flex flex-col justify-center items-center p-6 text-center relative overflow-hidden">
+        <span class="emblem emblem-indigo mb-3 opacity-90 backdrop-blur-md anim-fade-up">${ucieczkaHtml(badgeTxt)}</span>
+        <h2 class="text-2xl sm:text-3xl font-black text-white mb-1 drop-shadow-md anim-fade-up delay-100">${ucieczkaHtml(tytul)}</h2>
+        <p class="text-xs sm:text-sm text-zinc-300 mb-5 max-w-xs anim-fade-up delay-200">${ucieczkaHtml(podtytul)}</p>
+
+        <div class="w-full max-w-xs climb-board-box anim-fade-up delay-200 shadow-2xl">
+            <div class="climb-hero-row flex items-center justify-between px-4 rounded-xl bg-gradient-to-r from-indigo-600 to-purple-600 border border-white/30 text-white" style="--target-top: ${targetTopPx}px; --start-offset: ${startOffsetPx}px;">
+                <div class="flex items-center gap-3 min-w-0">
+                    <span class="text-sm font-black bg-black/30 px-2.5 py-0.5 rounded-lg">#<span data-cel="${twojaPozycja}" data-easing="wheel" data-opoznienie="250" data-czas="4800">${startLicznik}</span></span>
+                    <div class="w-7 h-7 rounded-lg bg-zinc-900 border border-white/20 flex items-center justify-center overflow-hidden shrink-0 text-[11px] font-bold">
+                        ${wyrenderujWnetrzeAvataru(zalogowanyUczen, 'text-[11px]')}
+                    </div>
+                    <span class="font-extrabold text-xs sm:text-sm truncate">${ucieczkaHtml(zalogowanyUczen.imie_nazwisko.split(' ')[0])} (Ty)</span>
+                </div>
+                <span class="text-xs font-black text-indigo-100 shrink-0 ml-2">${czasTxt}</span>
+            </div>
+
+            <div class="climb-bg-rows">
+                ${wierszeTlaHtml}
+            </div>
+        </div>
+
+        <div class="mt-5 bg-black/35 backdrop-blur-xl px-5 py-3 rounded-2xl border border-white/10 max-w-xs anim-reveal-after-wheel">
+            <p class="text-xs text-zinc-200">Jesteś w <b class="text-emerald-300">TOP ${topProcent}%</b> (${twojaPozycja}. miejsce na ${sumaOsob} aktywnych osób)</p>
+        </div>
+
+        <button onclick="wrappedNastepny(); event.stopPropagation();" class="mt-6 px-8 py-3 rounded-full bg-white/10 border border-white/20 text-white font-bold backdrop-blur-md hover:bg-white/20 transition-all anim-reveal-after-wheel shadow-lg relative z-20">Dalej &rarr;</button>
+    </div>`;
+}
+
+function przygotujDaneWrapped(logi, miesiac) {
+    let czasCalkowity = 0;
+    let saleCount = {};
+    let godzinyCount = {};
+    let maxSesja = 0;
+    let maxSesjaSala = '';
+    let refleksCount = 0;
+    let ostatniZwrot = {};
+    let aktywne = {};
+    let czasyWszystkich = {};
+    let liczbaSesji = 0;
+    
+    const pelneImie = zalogowanyUczen.imie_nazwisko;
+    const sameImie = pelneImie.split(' ')[0];
+    
+    logi.forEach(l => {
+        const isMe = l.kto && l.kto.includes(pelneImie);
+        const ms = parsowacCzas(l.czas);
         
-        db.ref('znajomi/' + zalogowanyUid).on('value', snap => {
-            mojeZnajomosci = snap.val() || { akceptowani: {}, zaproszenia: {}, zaproszenia_wyslane: {} };
-            if (!trwaAnimacjaZaczepki) { try { renderujZnajomych(); } catch(e) {} }
-            try {
-                generujTabliceKlasyczna();
-                if (obecnaWizualizacja === 'fizyczna') renderujTabliceFizyczna();
-                ustawFiltr(aktywnyFiltr);
-            } catch(e) {}
-        });
-        
-        db.ref('zaczepki/' + zalogowanyUid).on('child_added', snap => {
-            try {
-                const data = snap.val();
-                if (data && Date.now() - data.czas < 180000) { 
-                    if (navigator.vibrate) navigator.vibrate([120, 60, 120]);
-                    pokazOdebranaZaczepkeDuo(data);
+        if (l.akcja === 'WOLNA') {
+            ostatniZwrot[l.sala] = ms;
+            if (aktywne[l.sala] && !l.auto_reset && !(l.kto && l.kto.includes('automatyczny'))) {
+                const dt = (ms - aktywne[l.sala].czas) / 60000;
+                if (dt >= 1 && dt <= 480) {
+                    const czysteImieKto = (aktywne[l.sala].kto || '').split('(')[0].trim();
+                    if (czysteImieKto) czasyWszystkich[czysteImieKto] = (czasyWszystkich[czysteImieKto] || 0) + dt;
+                    if (aktywne[l.sala].isMe) {
+                        czasCalkowity += dt;
+                        liczbaSesji++;
+                        saleCount[l.sala] = (saleCount[l.sala] || 0) + dt;
+                        const g = new Date(aktywne[l.sala].czas).getHours();
+                        godzinyCount[g] = (godzinyCount[g] || 0) + 1;
+                        if (dt > maxSesja) { maxSesja = dt; maxSesjaSala = l.sala; }
+                    }
                 }
-                snap.ref.remove();
-            } catch (e) {}
-        });
-
-        setInterval(() => {
-            if (!trwaAnimacjaZaczepki && aktywnaZakladkaId === 'znajomi') {
-                try { renderujZnajomych(); } catch(e) {}
             }
-        }, 30000);
-    } catch (globalError) {}
+            delete aktywne[l.sala];
+        } else if (l.akcja === 'ZAJĘTA') {
+            aktywne[l.sala] = { czas: ms, isMe: isMe, kto: l.kto || '' };
+            if (isMe && ostatniZwrot[l.sala]) {
+                const dtZwrot = (ms - ostatniZwrot[l.sala]) / 60000;
+                if (dtZwrot > 0 && dtZwrot <= 4) refleksCount++;
+            }
+        }
+    });
+    
+    if (czasCalkowity < 1) {
+        pokazAlert("Brak danych", "Masz w zeszycie na ten miesiąc łącznie mniej niż minutę ćwiczeń. Pobierz na portierni jakąś salę, oddaj po chwili i spróbuj ponownie!");
+        return;
+    }
 
-    aktywnaZakladkaId = 'start';
-    pokazEkran('ekran-glowny', 'flex');
+    czasyWszystkich[pelneImie] = Math.max(czasyWszystkich[pelneImie] || 0, czasCalkowity);
+
+    const mapaInstrUczniow = {};
+    Object.values(pelnaBazaUczniow).forEach(u => {
+        if (u && u.imie_nazwisko) mapaInstrUczniow[u.imie_nazwisko.trim()] = (u.instrument || '').trim().toLowerCase();
+    });
+
+    const mojInstrument = (zalogowanyUczen.instrument || 'Instrument').trim();
+    const mojInstrumentLow = mojInstrument.toLowerCase();
+
+    const rankingSzkola = Object.entries(czasyWszystkich).sort((a, b) => b[1] - a[1]);
+    const rankSzkolaIdx = rankingSzkola.findIndex(e => e[0].includes(pelneImie) || pelneImie.includes(e[0]));
+    const mojaPozycjaSzkola = rankSzkolaIdx !== -1 ? rankSzkolaIdx + 1 : 1;
+    const totalSzkola = Math.max(rankingSzkola.length, mojaPozycjaSzkola);
+    const topProcentSzkola = Math.max(1, Math.round((mojaPozycjaSzkola / totalSzkola) * 100));
+
+    const rankingInstr = rankingSzkola.filter(([imieNazw]) => {
+        if (imieNazw.includes(pelneImie) || pelneImie.includes(imieNazw)) return true;
+        return mapaInstrUczniow[imieNazw] && mapaInstrUczniow[imieNazw] === mojInstrumentLow;
+    });
+    const rankInstrIdx = rankingInstr.findIndex(e => e[0].includes(pelneImie) || pelneImie.includes(e[0]));
+    const mojaPozycjaInstr = rankInstrIdx !== -1 ? rankInstrIdx + 1 : 1;
+    const totalInstr = Math.max(rankingInstr.length, mojaPozycjaInstr);
+    const topProcentInstr = Math.max(1, Math.round((mojaPozycjaInstr / totalInstr) * 100));
+    
+    const topSale = Object.entries(saleCount).sort((a,b) => b[1] - a[1]);
+    const topSala = topSale[0][0];
+    const topSalaCzasH = Math.round(topSale[0][1] / 60);
+    
+    let opcjeQuiz = [topSala];
+    if (topSale.length > 1) opcjeQuiz.push(topSale[1][0]);
+    if (topSale.length > 2) opcjeQuiz.push(topSale[2][0]);
+    while(opcjeQuiz.length < 3) {
+        const r = wszystkieSale[Math.floor(Math.random() * wszystkieSale.length)];
+        if(!opcjeQuiz.includes(r)) opcjeQuiz.push(r);
+    }
+    opcjeQuiz.sort(() => Math.random() - 0.5); 
+    
+    const posortowaneGodziny = Object.entries(godzinyCount).sort((a,b) => b[1] - a[1]);
+    const primeH = posortowaneGodziny[0][0];
+    const rangeH = `${primeH}:00 - ${parseInt(primeH)+1}:00`;
+    
+    const unikalneSale = Object.keys(saleCount).length;
+    const pctDomator = Math.round((topSale[0][1]/czasCalkowity)*100);
+    const domator = (topSale[0][1] / czasCalkowity) > 0.6;
+
+    wStats = { 
+        czas: czasCalkowity,
+        topSala: topSala,
+        topSaleList: topSale.slice(0, 5),
+        unikalneSale: unikalneSale,
+        rangeH: rangeH, 
+        imie: sameImie,
+        pelneImie: pelneImie,
+        instrument: mojInstrument,
+        miesiac: miesiac,
+        rankSzkola: mojaPozycjaSzkola,
+        totalSzkola: totalSzkola,
+        rankInstr: mojaPozycjaInstr,
+        totalInstr: totalInstr,
+        liczbaSesji: liczbaSesji
+    };
+    
+    wrappedKartyHtml = [];
+    
+    wrappedKartyHtml.push(`
+        <div class="w-full h-full bg-gradient-to-br from-[#1e1b4b] to-[#4c1d95] flex flex-col justify-center items-center p-6 text-center relative z-20">
+            <div class="relative z-30 flex flex-col items-center">
+                <div class="w-24 h-24 bg-white/10 backdrop-blur-xl rounded-3xl border border-white/20 overflow-hidden mb-6 shadow-2xl anim-fade-up">
+                    <img src="logo.png" alt="Logo" class="w-full h-full object-cover scale-110 drop-shadow-md">
+                </div>
+                <h2 class="text-5xl sm:text-6xl font-black text-white mb-2 drop-shadow-2xl anim-fade-up delay-100 tracking-tight leading-none">Solna<br>Wrapped</h2>
+                <p class="text-xl font-bold text-white/90 drop-shadow-md anim-fade-up delay-200 uppercase tracking-widest mt-4 border-t border-white/20 pt-4">${miesiac}</p>
+            </div>
+        </div>
+    `);
+
+    wrappedKartyHtml.push(`
+        <div class="w-full h-full bg-gradient-to-br from-[#0f172a] to-[#312e81] flex flex-col justify-center items-center p-6 text-center relative overflow-hidden z-20">
+            <span class="emblem emblem-purple mb-4 opacity-80 backdrop-blur-md anim-fade-up">Większość dni wygląda tak samo...</span>
+            <h2 class="text-3xl sm:text-4xl font-extrabold text-white mb-6 drop-shadow-lg anim-fade-up delay-100">Ale zostawiłeś ślad.</h2>
+            <p class="text-lg text-indigo-100 mb-10 max-w-sm drop-shadow-md anim-fade-up delay-200">Jak myślisz, w której sali spędziłeś najwięcej czasu?</p>
+            <div class="flex flex-col gap-4 w-full max-w-xs relative z-30 anim-fade-up delay-300" id="quiz-buttons">
+                ${opcjeQuiz.map(o => `<button onclick="odpowiedzQuiz(this, '${o}', '${topSala}', ${topSalaCzasH}); event.stopPropagation();" class="quiz-btn p-4 rounded-2xl bg-white/10 backdrop-blur-xl text-white font-bold text-xl border border-white/20 hover:bg-white/20 transition-all shadow-lg">${o}</button>`).join('')}
+            </div>
+            <div id="quiz-result" class="hidden mt-8 text-xl font-bold bg-black/40 backdrop-blur-xl px-6 py-5 rounded-3xl w-full max-w-xs transition-all shadow-[0_0_30px_rgba(0,0,0,0.5)] border border-white/10 anim-fade-up"></div>
+        </div>
+    `);
+    
+    wrappedKartyHtml.push(`
+        <div class="w-full h-full bg-gradient-to-br from-[#022c22] to-[#047857] flex flex-col justify-center items-center p-6 text-center relative overflow-hidden">
+            <span class="emblem emblem-emerald mb-4 opacity-80 backdrop-blur-md anim-fade-up">Krok po kroku</span>
+            <h2 class="text-3xl sm:text-4xl font-extrabold text-white mb-2 drop-shadow-md anim-fade-up delay-100">Ćwiczyłeś łącznie</h2>
+            <p class="text-5xl sm:text-6xl font-black text-emerald-300 mb-8 drop-shadow-[0_0_20px_rgba(16,185,129,0.3)] anim-fade-up delay-200" id="wrapped-anim-czas-container">
+                <span id="wrapped-anim-czas" data-total="${Math.round(czasCalkowity)}" data-czas="4000">0m</span>
+            </p>
+            <div class="bg-white/5 backdrop-blur-xl p-5 rounded-3xl border border-white/10 max-w-sm shadow-2xl relative z-10 anim-fade-up delay-400">
+                <p class="text-sm text-teal-100 mb-1">Twoje najczęstsze godziny to:</p>
+                <p class="text-2xl font-bold text-transparent bg-clip-text bg-gradient-to-r from-emerald-300 to-teal-100 drop-shadow-sm">${rangeH}</p>
+            </div>
+            <button onclick="wrappedNastepny(); event.stopPropagation();" class="mt-8 px-8 py-3 rounded-full bg-white/10 border border-white/20 text-white font-bold backdrop-blur-md hover:bg-white/20 transition-all anim-fade-up delay-800 shadow-lg relative z-20">Dalej &rarr;</button>
+        </div>
+    `);
+
+    wrappedKartyHtml.push(
+        generujKartaWspinaczkiHtml(
+            'Ranking Szkoły',
+            'Sprawdźmy, na którym miejscu wśród uczniów POSM zatrzyma się Twój wynik...',
+            'Klasyfikacja Ogólna',
+            mojaPozycjaSzkola,
+            totalSzkola,
+            topProcentSzkola,
+            czasCalkowity,
+            rankingSzkola,
+            'from-[#0f172a] via-[#1e1b4b] to-[#312e81]'
+        )
+    );
+
+    wrappedKartyHtml.push(
+        generujKartaWspinaczkiHtml(
+            `Sekcja: ${mojInstrument}`,
+            `Zobaczmy Twoją pozycję wśród wszystkich osób z instrumentu: ${mojInstrument}...`,
+            'Twój Instrument',
+            mojaPozycjaInstr,
+            totalInstr,
+            topProcentInstr,
+            czasCalkowity,
+            rankingInstr,
+            'from-[#111827] via-[#064e3b] to-[#0f766e]'
+        )
+    );
+    
+    if (domator) {
+        wrappedKartyHtml.push(`
+            <div class="w-full h-full bg-gradient-to-br from-[#451a03] to-[#9a3412] flex flex-col justify-center items-center p-6 text-center relative overflow-hidden">
+                <span class="emblem emblem-amber mb-4 opacity-80 backdrop-blur-md anim-fade-up">Każdy ma swój styl</span>
+                <h2 class="text-4xl sm:text-5xl font-black text-white mb-4 drop-shadow-md anim-fade-up delay-100">Syndrom Zasiedzenia</h2>
+                <div class="bg-white/5 backdrop-blur-xl p-5 rounded-2xl border border-white/10 shadow-2xl mt-2 relative z-10 anim-fade-up delay-300">
+                    <p class="text-lg text-amber-50 max-w-xs leading-relaxed">
+                        Aż <b class="text-amber-300"><span data-cel="${pctDomator}" data-format="%" data-czas="4000">0%</span></b> czasu spędziłeś w sali <b class="text-amber-300">${topSala}</b>. Znalazłeś swoje miejsce i trzymałeś się go mocno.
+                    </p>
+                </div>
+                <button onclick="wrappedNastepny(); event.stopPropagation();" class="mt-8 px-8 py-3 rounded-full bg-white/10 border border-white/20 text-white font-bold backdrop-blur-md hover:bg-white/20 transition-all anim-fade-up delay-800 shadow-lg relative z-20">Dalej &rarr;</button>
+            </div>
+        `);
+    } else {
+        wrappedKartyHtml.push(`
+            <div class="w-full h-full bg-gradient-to-br from-[#451a03] to-[#9a3412] flex flex-col justify-center items-center p-6 text-center relative overflow-hidden">
+                <span class="emblem emblem-amber mb-4 opacity-80 backdrop-blur-md anim-fade-up">Każdy ma swój styl</span>
+                <h2 class="text-4xl sm:text-5xl font-black text-white mb-4 drop-shadow-md anim-fade-up delay-100">Salkowy Nomada</h2>
+                <div class="bg-white/5 backdrop-blur-xl p-5 rounded-2xl border border-white/10 shadow-2xl mt-2 relative z-10 anim-fade-up delay-300">
+                    <p class="text-lg text-amber-50 max-w-xs leading-relaxed">
+                        Odwiedziłeś w tym miesiącu aż <b class="text-amber-300"><span data-cel="${unikalneSale}" data-czas="4000">0</span></b> różnych sal. Dziś tu, jutro tam.
+                    </p>
+                </div>
+                <button onclick="wrappedNastepny(); event.stopPropagation();" class="mt-8 px-8 py-3 rounded-full bg-white/10 border border-white/20 text-white font-bold backdrop-blur-md hover:bg-white/20 transition-all anim-fade-up delay-800 shadow-lg relative z-20">Dalej &rarr;</button>
+            </div>
+        `);
+    }
+    
+    wrappedKartyHtml.push(`
+        <div class="w-full h-full bg-gradient-to-br from-[#4c0519] to-[#be123c] flex flex-col justify-center items-center p-6 text-center relative overflow-hidden">
+            <span class="emblem emblem-rose mb-4 opacity-80 backdrop-blur-md anim-fade-up">Dni pełnego skupienia</span>
+            <h2 class="text-3xl sm:text-4xl font-extrabold text-white mb-2 drop-shadow-md anim-fade-up delay-100">Rekord posiedzenia</h2>
+            <p class="text-4xl sm:text-5xl font-black text-transparent bg-clip-text bg-gradient-to-r from-rose-300 to-pink-100 mb-6 drop-shadow-lg anim-fade-up delay-200" id="wrapped-anim-max-container">
+                <span id="wrapped-anim-max" data-total="${Math.round(maxSesja)}" data-czas="4000">0m</span>
+            </p>
+            <div class="bg-white/5 backdrop-blur-xl p-5 rounded-2xl border border-white/10 shadow-2xl relative z-10 anim-fade-up delay-400">
+                <p class="text-base text-pink-50 max-w-xs leading-relaxed">
+                    Twój najdłuższy nieprzerwany wpis w zeszycie. Sala <b class="text-rose-300">${maxSesjaSala}</b> była wtedy tylko Twoja.
+                </p>
+            </div>
+            <button onclick="wrappedNastepny(); event.stopPropagation();" class="mt-8 px-8 py-3 rounded-full bg-white/10 border border-white/20 text-white font-bold backdrop-blur-md hover:bg-white/20 transition-all anim-fade-up delay-800 shadow-lg relative z-20">Dalej &rarr;</button>
+        </div>
+    `);
+
+    if (refleksCount >= 2) {
+        wrappedKartyHtml.push(`
+            <div class="w-full h-full bg-gradient-to-br from-[#083344] to-[#0369a1] flex flex-col justify-center items-center p-6 text-center relative overflow-hidden">
+                <span class="emblem emblem-indigo mb-4 opacity-80 backdrop-blur-md anim-fade-up">Refleks na korytarzu</span>
+                <h2 class="text-3xl sm:text-4xl font-extrabold text-white mb-4 drop-shadow-md anim-fade-up delay-100">Snajper na portierni</h2>
+                <div class="w-24 h-24 bg-white/5 backdrop-blur-xl rounded-full flex items-center justify-center mb-6 border border-cyan-400/50 shadow-xl relative z-10 anim-fade-up delay-200">
+                    <span class="text-4xl font-black text-cyan-300"><span data-cel="${refleksCount}" data-format="x" data-czas="3500">0x</span></span>
+                </div>
+                <p class="text-base text-blue-50 max-w-xs leading-relaxed bg-white/5 backdrop-blur-xl p-4 rounded-xl border border-white/10 shadow-2xl relative z-10 anim-fade-up delay-400">
+                    Tyle razy udało Ci się przejąć salę w mniej niż <b class="text-cyan-300">4 minuty</b> od jej zwrotu.
+                </p>
+                <button onclick="wrappedNastepny(); event.stopPropagation();" class="mt-8 px-8 py-3 rounded-full bg-white/10 border border-white/20 text-white font-bold backdrop-blur-md hover:bg-white/20 transition-all anim-fade-up delay-800 shadow-lg relative z-20">Dalej &rarr;</button>
+            </div>
+        `);
+    }
+
+    wrappedKartyHtml.push(`
+        <div class="w-full h-full bg-[#090d16] flex flex-col justify-center items-center p-4 z-20 overflow-y-auto no-scrollbar">
+            <div class="flex gap-2 mb-3.5 w-full max-w-[320px] relative z-40 anim-fade-up delay-100">
+                <button id="btn-motyw-spotify" onclick="zmienMotywWrapped('spotify'); event.stopPropagation();" class="btn-motyw flex-1 py-2 rounded-xl bg-[#f3f2ec] text-zinc-950 text-[10px] uppercase tracking-wider font-black shadow-lg transition-all ring-2 ring-indigo-400">Plakat</button>
+                <button id="btn-motyw-graficzny" onclick="zmienMotywWrapped('graficzny'); event.stopPropagation();" class="btn-motyw flex-1 py-2 rounded-xl bg-[#dca608] text-zinc-950 text-[10px] uppercase tracking-wider font-black shadow-lg transition-all">Gold</button>
+                <button id="btn-motyw-analityczny" onclick="zmienMotywWrapped('analityczny'); event.stopPropagation();" class="btn-motyw flex-1 py-2 rounded-xl bg-[#1dd1a1] text-zinc-950 text-[10px] uppercase tracking-wider font-black shadow-lg transition-all">Top 5</button>
+            </div>
+            
+            <div class="w-full max-w-[320px] anim-fade-up delay-200 shrink-0">
+                <div id="wrapped-share-canvas" class="rounded-[24px] w-full aspect-[4/5] relative overflow-hidden shadow-[0_0_40px_rgba(0,0,0,0.8)]">
+                </div>
+            </div>
+            
+            <div class="mt-4 flex flex-col gap-2.5 w-full max-w-[320px] relative z-40 anim-fade-up delay-300">
+                <button onclick="udostepnijIG(); event.stopPropagation();" class="btn-classic-primary w-full py-3 rounded-xl font-bold text-xs sm:text-sm flex items-center justify-center gap-2 shadow-lg transition-all">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
+                    Pobierz Grafikę
+                </button>
+                <button onclick="zamknijWrapped(); event.stopPropagation();" class="w-full py-2.5 rounded-xl font-bold text-xs text-zinc-400 hover:text-white transition-colors bg-white/5 border border-white/5 hover:bg-white/10">Zamknij podsumowanie</button>
+            </div>
+        </div>
+    `);
+
+    aktywnaKartaWrapped = 0;
+    renderujPasekWrapped();
+    pokazKartaWrapped(0);
+    pokazEkran('wrapped-overlay', 'flex');
+}
+
+window.zmienMotywWrapped = function(typ) {
+    document.querySelectorAll('.btn-motyw').forEach(b => b.classList.remove('ring-2', 'ring-white', 'ring-indigo-400'));
+    const btn = document.getElementById('btn-motyw-' + typ);
+    if (btn) btn.classList.add('ring-2', 'ring-white');
+    
+    const st = wStats;
+    const kontener = document.getElementById('wrapped-share-canvas');
+    if (!kontener) return;
+
+    const av = zalogowanyUczen && zalogowanyUczen.avatar ? zalogowanyUczen.avatar : '';
+    const inicjaly = pobierzInicjaly(zalogowanyUczen ? zalogowanyUczen.imie_nazwisko : 'Uczeń');
+    let centralFotoHtml = `<div class="w-full h-full bg-[#121212] flex items-center justify-center text-5xl font-extrabold text-[#f3f2ec] tracking-tight font-space-grotesk select-none">${ucieczkaHtml(inicjaly)}</div>`;
+    if (av.startsWith('data:image/')) {
+        centralFotoHtml = `<img src="${av}" class="w-full h-full object-cover">`;
+    }
+
+    const topSaleRows = [0, 1, 2, 3, 4].map(i => {
+        const item = st.topSaleList && st.topSaleList[i];
+        const nazwa = item ? `${item[0]}` : '—';
+        return `<div class="truncate leading-snug"><span class="font-black mr-1.5">${i + 1}</span>${ucieczkaHtml(nazwa)}</div>`;
+    }).join('');
+
+    const statystykiRows = [
+        `#${st.rankSzkola} w szkole`,
+        `#${st.rankInstr} (${st.instrument})`,
+        `Pora: ${st.rangeH.split(' - ')[0]}`,
+        `Sesji: ${st.liczbaSesji}`,
+        `Seria: ${Number(zalogowanyUczen?.streak) || 0} dni`
+    ].map((txt, i) => `<div class="truncate leading-snug"><span class="font-black mr-1">${i + 1}</span>${ucieczkaHtml(txt)}</div>`).join('');
+
+    const sformatowaneMinuty = Math.round(st.czas).toLocaleString('en-US');
+
+    if (typ === 'spotify') {
+        kontener.innerHTML = `
+            <div class="w-full h-full spotify-wrapped-card flex flex-col justify-between p-5 relative select-none">
+                <div class="relative w-full h-[46%] flex items-center justify-center">
+                    <svg class="absolute left-0 top-0 h-full w-14 overflow-visible" viewBox="0 0 60 180">
+                        <g transform="translate(42, 90) rotate(-90)">
+                            <text x="0" y="0" text-anchor="middle" fill="#ff2424" font-family="'Space Grotesk', sans-serif" font-weight="800" font-size="42" letter-spacing="-1.5">${ucieczkaHtml(st.miesiac.replace('-', '.'))}</text>
+                        </g>
+                    </svg>
+                    <svg class="absolute right-0 top-0 h-full w-28 rounded-lg overflow-hidden" viewBox="0 0 110 180" preserveAspectRatio="xMidYMid slice">
+                        <rect width="110" height="180" fill="#f3f2ec"/>
+                        <circle cx="110" cy="90" r="105" fill="#121212"/>
+                        <circle cx="110" cy="90" r="91" fill="#f3f2ec"/>
+                        <circle cx="110" cy="90" r="77" fill="#121212"/>
+                        <circle cx="110" cy="90" r="63" fill="#f3f2ec"/>
+                        <circle cx="110" cy="90" r="49" fill="#121212"/>
+                        <circle cx="110" cy="90" r="35" fill="#f3f2ec"/>
+                        <circle cx="110" cy="90" r="21" fill="#121212"/>
+                        <circle cx="110" cy="90" r="8" fill="#f3f2ec"/>
+                    </svg>
+                    <div class="relative z-10 w-[138px] h-[138px] bg-[#121212] border-[2.5px] border-[#121212] shadow-[6px_6px_0px_#121212] overflow-hidden">
+                        ${centralFotoHtml}
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-2 gap-3 mt-1.5 text-left">
+                    <div>
+                        <p class="text-[9px] font-bold text-zinc-500 uppercase tracking-wider mb-0.5">Top Sale</p>
+                        <div class="text-[11px] font-extrabold text-[#121212] flex flex-col gap-0.5">
+                            ${topSaleRows}
+                        </div>
+                    </div>
+                    <div>
+                        <p class="text-[9px] font-bold text-zinc-500 uppercase tracking-wider mb-0.5">Statystyki</p>
+                        <div class="text-[11px] font-extrabold text-[#121212] flex flex-col gap-0.5">
+                            ${statystykiRows}
+                        </div>
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-2 gap-3 mt-1 pt-2 border-t border-black/15 text-left">
+                    <div>
+                        <p class="text-[9px] font-bold text-zinc-500 uppercase tracking-wider">Wyćwiczone minuty</p>
+                        <p class="text-2xl font-extrabold font-space-grotesk text-[#121212] leading-tight tracking-tight">${sformatowaneMinuty}</p>
+                    </div>
+                    <div>
+                        <p class="text-[9px] font-bold text-zinc-500 uppercase tracking-wider">Instrument</p>
+                        <p class="text-lg font-extrabold font-space-grotesk text-[#121212] leading-tight truncate">${ucieczkaHtml(st.instrument)}</p>
+                    </div>
+                </div>
+
+                <div class="flex items-center justify-between pt-1.5 border-t border-black/15">
+                    <div class="flex items-center gap-1.5">
+                        <div class="w-4 h-4 rounded-full bg-[#121212] text-white flex items-center justify-center text-[8px] font-black">♪</div>
+                        <span class="text-[9px] font-black tracking-wider uppercase text-[#121212]">${ucieczkaHtml(st.imie)}</span>
+                    </div>
+                    <span class="text-[8px] font-black tracking-widest uppercase text-zinc-700">SOLNA WRAPPED</span>
+                </div>
+            </div>`;
+    } else if (typ === 'graficzny') {
+        kontener.innerHTML = `
+            <div class="w-full h-full spotify-gold-card flex flex-col justify-between p-5 relative select-none overflow-hidden">
+                <div class="flex items-center justify-between relative z-20">
+                    <div class="flex items-center gap-1.5">
+                        <div class="w-5 h-5 rounded-full bg-[#111111] text-[#dca608] flex items-center justify-center text-[10px] font-black">♪</div>
+                        <span class="text-[11px] font-black tracking-tight text-[#111111]">Solna</span>
+                    </div>
+                    <span class="text-[10px] font-extrabold font-space-grotesk uppercase tracking-widest text-[#111111]/80">${ucieczkaHtml(st.miesiac.replace('-', '.'))}</span>
+                </div>
+
+                <div class="relative w-full h-[52%] flex items-center justify-center my-1">
+                    <svg class="absolute inset-0 w-full h-full overflow-visible" viewBox="0 0 280 200">
+                        <path d="M 10,30 L 85,15 L 45,80 L 105,65 L 55,140" fill="none" stroke="#ff1e1e" stroke-width="18" stroke-linecap="square" stroke-linejoin="miter"/>
+                        <circle cx="220" cy="135" r="34" fill="#a855f7"/>
+                        <circle cx="242" cy="105" r="24" fill="#ec4899"/>
+                        <circle cx="195" cy="160" r="22" fill="#3b82f6"/>
+                        <path d="M 175,25 C 235,-5 265,65 205,85 C 155,105 235,175 265,145" fill="none" stroke="#e2e8f0" stroke-width="10" stroke-linecap="round"/>
+                        <path d="M 20,145 C -10,110 55,85 85,135 C 110,175 160,150 145,185" fill="none" stroke="#cbd5e1" stroke-width="9" stroke-linecap="round"/>
+                    </svg>
+                    <div class="relative z-10 w-36 h-36 bg-[#121212] border-[3px] border-[#111111] shadow-[8px_10px_0px_rgba(0,0,0,0.85)] overflow-hidden" style="transform: rotate(-5deg);">
+                        ${centralFotoHtml}
+                    </div>
+                </div>
+
+                <div class="text-center relative z-20 flex flex-col items-center">
+                    <h3 class="text-2xl font-black text-[#111111] tracking-tight leading-none">${ucieczkaHtml(st.pelneImie)}</h3>
+                    <p class="text-[11px] font-bold text-[#111111]/80 mt-1">Wyćwiczone: ${sformatowaneMinuty} min • Sala ${ucieczkaHtml(st.topSala)}</p>
+                    <div class="mt-3 px-5 py-1.5 rounded-full bg-[#111111] text-white text-[9px] font-black uppercase tracking-widest shadow-md">
+                        #${st.rankSzkola} W SZKOLE • #${st.rankInstr} ${ucieczkaHtml(st.instrument)}
+                    </div>
+                </div>
+            </div>`;
+    } else {
+        const duzeTopSale = [0, 1, 2, 3, 4].map(i => {
+            const item = st.topSaleList && st.topSaleList[i];
+            const nazwa = item ? `${item[0]}` : '—';
+            const minutySali = item ? `${Math.round(item[1])} min` : '';
+            return `
+            <div class="flex items-baseline justify-between border-b border-black/10 pb-1">
+                <span class="text-lg font-black text-[#111111] tracking-tight">${i + 1}. ${ucieczkaHtml(nazwa)}</span>
+                <span class="text-[10px] font-extrabold text-[#111111]/70">${minutySali}</span>
+            </div>`;
+        }).join('');
+
+        kontener.innerHTML = `
+            <div class="w-full h-full spotify-aura-card flex flex-col justify-between p-5 relative select-none overflow-hidden">
+                <div class="flex items-center justify-between relative z-20">
+                    <div class="flex items-center gap-1.5">
+                        <div class="w-5 h-5 rounded-full bg-[#111111] text-[#1dd1a1] flex items-center justify-center text-[10px] font-black">♪</div>
+                        <span class="text-[11px] font-black tracking-tight text-[#111111]">Solna</span>
+                    </div>
+                    <span class="text-[10px] font-extrabold font-space-grotesk uppercase tracking-widest text-[#111111]/80">${ucieczkaHtml(st.miesiac.replace('-', '.'))}</span>
+                </div>
+
+                <div class="text-center mt-2 relative z-20">
+                    <p class="text-[11px] font-bold text-[#111111]/80">Ćwiczyłeś łącznie <b class="text-[#111111] font-black">${sformatowaneMinuty} min</b> w <b class="text-[#111111] font-black">${st.unikalneSale} salach</b>.</p>
+                    <p class="text-xs font-extrabold text-[#111111] mt-2 uppercase tracking-wider">Twoje Top 5 sal:</p>
+                </div>
+
+                <div class="flex flex-col gap-1.5 my-auto px-2 relative z-20 text-left">
+                    ${duzeTopSale}
+                </div>
+
+                <div class="flex items-center justify-between pt-2 border-t border-black/15 relative z-20">
+                    <span class="text-[10px] font-black uppercase tracking-wider text-[#111111]">${ucieczkaHtml(st.imie)} • ${ucieczkaHtml(st.instrument)}</span>
+                    <span class="px-2.5 py-0.5 rounded-full bg-[#111111] text-[#1dd1a1] text-[9px] font-black">#${st.rankSzkola} POSM</span>
+                </div>
+            </div>`;
+    }
+};
+
+function renderujPasekWrapped() {
+    const p = document.getElementById('wrapped-progress');
+    p.innerHTML = wrappedKartyHtml.map((_, i) => `<div class="h-1 flex-1 bg-white/20 rounded-full overflow-hidden shadow-sm"><div id="wrap-bar-${i}" class="h-full bg-white" style="width: 0%;"></div></div>`).join('');
+}
+
+function uruchomAnimacjeLiczb(kontener) {
+    function easeInOutCubic(p) {
+        return p < 0.5 ? 4 * p * p * p : 1 - Math.pow(-2 * p + 2, 3) / 2;
+    }
+    function easeOutWheel(p) {
+        return 1 - Math.pow(1 - p, 4.2);
+    }
+
+    const numery = kontener.querySelectorAll('[data-cel]');
+    numery.forEach(el => {
+        const end = parseInt(el.getAttribute('data-cel'), 10);
+        const startVal = parseInt(el.innerText, 10) || 0;
+        const format = el.getAttribute('data-format') || '';
+        const duration = parseInt(el.getAttribute('data-czas') || 3000, 10);
+        const delay = parseInt(el.getAttribute('data-opoznienie') || 0, 10);
+        const easingType = el.getAttribute('data-easing') || 'cubic';
+        let startTimestamp = null;
+        
+        const runAnim = () => {
+            const step = (t) => {
+                if(!startTimestamp) startTimestamp = t;
+                const p = Math.min((t - startTimestamp)/duration, 1);
+                const eased = (easingType === 'wheel' || easingType === 'smooth') ? easeOutWheel(p) : easeInOutCubic(p); 
+                const current = Math.round(startVal + eased * (end - startVal));
+                
+                if (easingType === 'wheel' && p > 0.72 && p < 0.97) {
+                    el.innerHTML = '?';
+                } else {
+                    el.innerHTML = current + format;
+                }
+
+                if(p < 1) window.requestAnimationFrame(step);
+                else el.innerHTML = end + format;
+            };
+            window.requestAnimationFrame(step);
+        };
+
+        if (delay > 0) setTimeout(runAnim, delay);
+        else runAnim();
+    });
+
+    const timeTotal = kontener.querySelector('#wrapped-anim-czas');
+    const timeMax = kontener.querySelector('#wrapped-anim-max');
+    
+    function animateTime(element, isMaxCard) {
+        if (!element) return;
+        const end = parseInt(element.getAttribute('data-total'), 10);
+        const duration = parseInt(element.getAttribute('data-czas') || 4000, 10);
+        let startTimestamp = null;
+        
+        const step = (t) => {
+            if(!startTimestamp) startTimestamp = t;
+            const p = Math.min((t - startTimestamp)/duration, 1);
+            const eased = easeInOutCubic(p); 
+            const minVal = Math.floor(eased * end);
+            const h = Math.floor(minVal / 60);
+            const m = minVal % 60;
+            
+            if (isMaxCard) {
+                element.innerHTML = `<span class="text-white">${h}</span><span class="text-xl sm:text-2xl text-pink-200 mx-1">godz</span> <span class="text-white">${m}</span><span class="text-xl sm:text-2xl text-pink-200 ml-1">min</span>`;
+            } else {
+                element.innerHTML = `<span class="text-white">${h}</span><span class="text-2xl text-emerald-100 mx-1 sm:mx-2">h</span> <span class="text-white">${m}</span><span class="text-2xl text-emerald-100 ml-1">m</span>`;
+            }
+            if(p < 1) window.requestAnimationFrame(step);
+        };
+        window.requestAnimationFrame(step);
+    }
+
+    animateTime(timeTotal, false);
+    animateTime(timeMax, true);
+}
+
+function pokazKartaWrapped(idx) {
+    const kontener = document.getElementById('wrapped-cards');
+    kontener.innerHTML = wrappedKartyHtml[idx];
+    
+    if (idx === wrappedKartyHtml.length - 1) {
+        window.zmienMotywWrapped('spotify');
+    } else {
+        setTimeout(() => { uruchomAnimacjeLiczb(kontener); }, 50);
+    }
+
+    for(let i=0; i<wrappedKartyHtml.length; i++) {
+        const bar = document.getElementById(`wrap-bar-${i}`);
+        if(!bar) continue;
+        bar.style.transition = 'none';
+        if(i < idx) bar.style.width = '100%';
+        else bar.style.width = '0%';
+    }
+    
+    document.querySelectorAll('[id^="wrapped-touch-"]').forEach(el => {
+        if (idx === 1 || idx === wrappedKartyHtml.length - 1) el.style.display = 'none';
+        else el.style.display = 'block';
+    });
+
+    clearTimeout(wrappedTimer);
+    
+    setTimeout(() => {
+        const bar = document.getElementById(`wrap-bar-${idx}`);
+        if(bar) { 
+            let duration = 10;
+            if(idx === 0) duration = 5; 
+            if(idx === 1) duration = 15;
+            if(idx === 3 || idx === 4) duration = 14; 
+            if(idx === wrappedKartyHtml.length - 1) duration = 0; 
+            
+            if(duration > 0) {
+                bar.style.transition = `width ${duration}s linear`;
+                bar.style.width = '100%';
+            }
+        }
+        
+        if (idx !== wrappedKartyHtml.length - 1) {
+            let timeoutMs = 10000;
+            if(idx === 0) timeoutMs = 5000;
+            if(idx === 1) timeoutMs = 15000;
+            if(idx === 3 || idx === 4) timeoutMs = 14000;
+            wrappedTimer = setTimeout(() => { wrappedNastepny(); }, timeoutMs);
+        }
+    }, 50);
+}
+
+window.wrappedPoprzedni = function() {
+    if(aktywnaKartaWrapped > 0) {
+        aktywnaKartaWrapped--;
+        pokazKartaWrapped(aktywnaKartaWrapped);
+    }
+};
+
+window.wrappedNastepny = function() {
+    if(aktywnaKartaWrapped < wrappedKartyHtml.length - 1) {
+        if (aktywnaKartaWrapped === 1 && document.getElementById('quiz-result') && document.getElementById('quiz-result').classList.contains('hidden')) return; 
+        aktywnaKartaWrapped++;
+        pokazKartaWrapped(aktywnaKartaWrapped);
+    }
+};
+
+window.zamknijWrapped = function() {
+    clearTimeout(wrappedTimer);
+    const overlay = document.getElementById('wrapped-overlay');
+    overlay.style.opacity = '0';
+    setTimeout(() => {
+        ukryjEkran('wrapped-overlay');
+        overlay.style.opacity = '1';
+        document.getElementById('wrapped-cards').innerHTML = '';
+    }, 300);
+};
+
+window.odpowiedzQuiz = function(btnEl, wybrana, poprawna, czasGodziny) {
+    const resEl = document.getElementById('quiz-result');
+    const btns = document.querySelectorAll('.quiz-btn');
+    
+    btns.forEach(b => {
+        b.onclick = null;
+        if(b.innerText === poprawna) {
+            b.classList.remove('border-white/20', 'bg-white/10', 'hover:bg-white/20', 'shadow-lg');
+            b.classList.add('bg-emerald-500/20', 'border-emerald-500', 'text-emerald-300');
+        } else if(b.innerText === wybrana && wybrana !== poprawna) {
+            b.classList.remove('border-white/20', 'bg-white/10', 'hover:bg-white/20', 'shadow-lg');
+            b.classList.add('bg-rose-500/20', 'border-rose-500', 'text-rose-300');
+        } else {
+            b.classList.add('opacity-30');
+        }
+    });
+    
+    resEl.classList.remove('hidden');
+    const nextBtnHtml = `<button onclick="wrappedNastepny(); event.stopPropagation();" class="mt-5 w-full px-6 py-3 rounded-xl bg-white/20 border border-white/30 text-white font-bold backdrop-blur-md hover:bg-white/30 transition-all shadow-lg">Dalej &rarr;</button>`;
+    
+    if (wybrana === poprawna) {
+        resEl.innerHTML = `<span class="text-emerald-400 block mb-1 text-2xl">Trafione!</span><span class="text-sm font-medium text-indigo-100 block mb-2">Spędziłeś tam aż <b class="text-white">${czasGodziny} godzin</b>.</span>` + nextBtnHtml;
+    } else {
+        resEl.innerHTML = `<span class="text-rose-400 block mb-1 text-2xl">Pudło.</span><span class="text-sm font-medium text-indigo-100 block mb-2">Twoim numerem jeden była <b class="text-white">sala ${poprawna}</b>.</span>` + nextBtnHtml;
+    }
+    
+    clearTimeout(wrappedTimer);
+    wrappedTimer = setTimeout(() => { wrappedNastepny(); }, 6000);
+};
+
+window.udostepnijIG = async function() {
+    const btn = document.querySelector('button[onclick*="udostepnijIG"]');
+    const origHtml = btn ? btn.innerHTML : 'Pobierz Grafikę';
+    if (btn) {
+        btn.innerHTML = 'Generowanie pliku...';
+        btn.disabled = true;
+    }
+    
+    const el = document.getElementById('wrapped-share-canvas');
+    try {
+        await new Promise(r => setTimeout(r, 120));
+        const canvas = await html2canvas(el, { 
+            scale: 3, 
+            backgroundColor: '#f3f2ec', 
+            useCORS: true, 
+            logging: false,
+            onclone: (clonedDoc) => {
+                const clonedEl = clonedDoc.getElementById('wrapped-share-canvas');
+                if (clonedEl) {
+                    clonedEl.style.opacity = '1';
+                    clonedEl.style.transform = 'none';
+                    clonedEl.style.animation = 'none';
+                    if (clonedEl.parentElement) {
+                        clonedEl.parentElement.style.opacity = '1';
+                        clonedEl.parentElement.style.transform = 'none';
+                        clonedEl.parentElement.style.animation = 'none';
+                    }
+                }
+            }
+        });
+        const dataUrl = canvas.toDataURL('image/png', 1.0);
+        const a = document.createElement('a');
+        a.href = dataUrl;
+        a.download = `solna_wrapped_${wStats.miesiac || 'posm'}.png`;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+
+        pokazAlert("Pobrano grafikę", "Grafika została zapisana na Twoim urządzeniu.");
+        if (btn) {
+            btn.innerHTML = origHtml;
+            btn.disabled = false;
+        }
+    } catch (e) {
+        console.error("Błąd pobierania:", e);
+        pokazAlert("Wystąpił błąd", "Nie udało się wygenerować obrazu. Spróbuj ponownie.");
+        if (btn) {
+            btn.innerHTML = origHtml;
+            btn.disabled = false;
+        }
+    }
+};
+
+function pobierzNazweUczniaPoUid(uid) {
+    const u = pelnaBazaUczniow[uid];
+    if (u && u.imie_nazwisko) return `${u.imie_nazwisko} (${u.klasa || '-'})`;
+    return `Użytkownik (${String(uid).substring(0, 6)})`;
+}
+
+window.otworzPodgladGlosowAnkiety = function(id) {
+    const a = wszystkieAnkiety[id];
+    if (!a) return;
+    document.getElementById('podglad-glosow-tytul').innerText = a.tytul || 'Głosy w ankiecie';
+    const kontener = document.getElementById('podglad-glosow-lista');
+    const opcje = Array.isArray(a.opcje) ? a.opcje : [];
+    const glosy = a.glosy || {};
+
+    const grupy = opcje.map(() => []);
+    Object.entries(glosy).forEach(([uid, opcIdx]) => {
+        if (grupy[opcIdx]) grupy[opcIdx].push(pobierzNazweUczniaPoUid(uid));
+    });
+
+    kontener.innerHTML = opcje.map((nazwaOpcji, idx) => {
+        const osoby = grupy[idx] || [];
+        return `
+        <div class="p-4 rounded-xl bg-zinc-900/70 border border-white/10">
+            <div class="flex justify-between items-center mb-2 pb-2 border-b border-white/5">
+                <span class="font-bold text-white text-xs sm:text-sm">${ucieczkaHtml(nazwaOpcji)}</span>
+                <span class="emblem emblem-indigo">${osoby.length} gł.</span>
+            </div>
+            ${osoby.length > 0 
+                ? `<div class="flex flex-wrap gap-1.5">${osoby.map(os => `<span class="text-[11px] bg-white/5 border border-white/10 px-2.5 py-1 rounded-lg text-zinc-200">${ucieczkaHtml(os)}</span>`).join('')}</div>`
+                : `<p class="text-[11px] text-zinc-500 italic">Brak głosów na tę opcję.</p>`
+            }
+        </div>`;
+    }).join('');
+
+    pokazEkran('modal-podglad-glosow');
+};
+
+window.otworzPodgladGlosowPropozycji = function(id) {
+    const p = wszystkiePropozycje[id];
+    if (!p) return;
+    document.getElementById('podglad-glosow-tytul').innerText = p.tytul || 'Głosy w propozycji';
+    const kontener = document.getElementById('podglad-glosow-lista');
+    const glosy = p.glosy || {};
+
+    const glosyZa = [], glosyPrzeciw = [];
+    Object.entries(glosy).forEach(([uid, typ]) => {
+        if (typ === 'za') glosyZa.push(pobierzNazweUczniaPoUid(uid));
+        else if (typ === 'przeciw') glosyPrzeciw.push(pobierzNazweUczniaPoUid(uid));
+    });
+
+    kontener.innerHTML = `
+        <div class="p-4 rounded-xl bg-emerald-950/25 border border-emerald-500/30">
+            <div class="flex justify-between items-center mb-2 pb-2 border-b border-emerald-500/20">
+                <span class="font-bold text-emerald-300 text-xs sm:text-sm">👍 Głosy ZA</span>
+                <span class="emblem emblem-emerald">${glosyZa.length}</span>
+            </div>
+            ${glosyZa.length > 0 
+                ? `<div class="flex flex-wrap gap-1.5">${glosyZa.map(os => `<span class="text-[11px] bg-white/5 border border-white/10 px-2.5 py-1 rounded-lg text-zinc-200">${ucieczkaHtml(os)}</span>`).join('')}</div>`
+                : `<p class="text-[11px] text-zinc-500 italic">Brak głosów poparcia.</p>`
+            }
+        </div>
+        <div class="p-4 rounded-xl bg-rose-950/25 border border-rose-500/30">
+            <div class="flex justify-between items-center mb-2 pb-2 border-b border-rose-500/20">
+                <span class="font-bold text-rose-300 text-xs sm:text-sm">👎 Głosy PRZECIW</span>
+                <span class="emblem emblem-rose">${glosyPrzeciw.length}</span>
+            </div>
+            ${glosyPrzeciw.length > 0 
+                ? `<div class="flex flex-wrap gap-1.5">${glosyPrzeciw.map(os => `<span class="text-[11px] bg-white/5 border border-white/10 px-2.5 py-1 rounded-lg text-zinc-200">${ucieczkaHtml(os)}</span>`).join('')}</div>`
+                : `<p class="text-[11px] text-zinc-500 italic">Brak głosów sprzeciwu.</p>`
+            }
+        </div>
+    `;
+    pokazEkran('modal-podglad-glosow');
+};
+
+window.dodajAnkieteSamorzad = function() {
+    const t = document.getElementById('nowa-ankieta-tytul').value.trim();
+    const o = document.getElementById('nowa-ankieta-opis').value.trim();
+    const opStr = document.getElementById('nowa-ankieta-opcje').value.trim();
+    
+    if (t.length < 5 || opStr.length < 3) { pokazAlert("Uwaga", "Wpisz tytuł i minimum 2 opcje po przecinku."); return; }
+    const opcjeArr = opStr.split(',').map(s => s.trim()).filter(Boolean);
+    if (opcjeArr.length < 2) { pokazAlert("Uwaga", "Podaj minimum 2 opcje oddzielone przecinkiem."); return; }
+
+    db.ref('samorzad_ankiety').push({
+        tytul: t, opis: o, opcje: opcjeArr, czas: terazDataString(), aktywna: true
+    }).then(() => {
+        document.getElementById('nowa-ankieta-tytul').value = '';
+        document.getElementById('nowa-ankieta-opis').value = '';
+        document.getElementById('nowa-ankieta-opcje').value = '';
+        pokazAlert("Sukces", "Ankieta została opublikowana.");
+    });
+};
+
+window.zmienStatusAnkiety = function(id, obecnyStatus) { db.ref(`samorzad_ankiety/${id}/aktywna`).set(!obecnyStatus); };
+
+window.usunAnkiete = function(id) {
+    pokazConfirm("Usuwanie", "Czy na pewno chcesz bezpowrotnie usunąć tę ankietę?", () => {
+        db.ref(`samorzad_ankiety/${id}`).remove();
+    });
+};
+
+window.renderujAnkietyZarzadzanie = function() {
+    const kon = document.getElementById('lista-ankiet-zarzadzanie');
+    if (!kon) return;
+    const lista = Object.entries(wszystkieAnkiety).map(e => Object.assign({ id: e[0] }, e[1])).sort((a, b) => (b.czas || '').localeCompare(a.czas || ''));
+    if (lista.length === 0) { kon.innerHTML = '<p class="text-xs text-zinc-500 text-center py-4">Brak ankiet w systemie.</p>'; return; }
+
+    kon.innerHTML = lista.map(a => {
+        const czyAkt = a.aktywna !== false;
+        const ileGlosow = a.glosy ? Object.keys(a.glosy).length : 0;
+        return `
+        <div class="p-4 bg-zinc-900/50 rounded-xl border border-white/5 flex flex-col gap-3 shadow-inner">
+            <div class="flex justify-between items-start gap-2">
+                <div>
+                    <h4 class="font-bold text-white text-sm leading-tight">${ucieczkaHtml(a.tytul)}</h4>
+                    <p class="text-[10px] text-zinc-500 mt-1">${a.czas || '-'} • Oddanych głosów: <b class="text-zinc-300">${ileGlosow}</b></p>
+                </div>
+                <span class="emblem ${czyAkt ? 'emblem-emerald' : 'emblem-rose'} shrink-0 text-[9px] px-2 py-1">${czyAkt ? 'Aktywna' : 'Zakończona'}</span>
+            </div>
+            <div class="flex flex-wrap gap-2 mt-1">
+                <button onclick="otworzPodgladGlosowAnkiety('${a.id}')" class="px-3.5 py-2 rounded-lg bg-white/5 hover:bg-white/10 text-zinc-200 font-bold text-xs border border-white/10 transition-colors">👥 Kto głosował (${ileGlosow})</button>
+                <button onclick="zmienStatusAnkiety('${a.id}', ${czyAkt})" class="flex-1 py-2 rounded-lg bg-indigo-500/15 text-indigo-300 font-bold text-xs hover:bg-indigo-500/25 transition-colors border border-indigo-500/20">${czyAkt ? 'Zakończ' : 'Wznów'}</button>
+                <button onclick="usunAnkiete('${a.id}')" class="px-3.5 py-2 rounded-lg bg-rose-500/15 text-rose-400 font-bold text-xs hover:bg-rose-500/25 transition-colors border border-rose-500/20">Usuń</button>
+            </div>
+        </div>`;
+    }).join('');
+};
+
+window.zmienStatusPropozycji = function(id, status) { db.ref(`samorzad_propozycje/${id}/status`).set(status); };
+
+window.zapiszOdpowiedzSamorzadu = function(id) {
+    const txt = document.getElementById(`odpowiedz-admina-${id}`).value.trim();
+    db.ref(`samorzad_propozycje/${id}/odpowiedz_admina`).set(txt).then(() => {
+        pokazAlert("Sukces", "Odpowiedź Samorządu została przypięta do tej propozycji.");
+    });
+};
+
+window.usunPropozycje = function(id) {
+    pokazConfirm("Usuwanie propozycji", "Czy na pewno usunąć tę propozycję zgłoszoną przez ucznia?", () => {
+        db.ref(`samorzad_propozycje/${id}`).remove();
+    });
+};
+
+window.renderujPropozycjeZarzadzanie = function() {
+    const kon = document.getElementById('lista-propozycji-zarzadzanie');
+    if (!kon) return;
+    const lista = Object.entries(wszystkiePropozycje).map(e => Object.assign({ id: e[0] }, e[1])).sort((a, b) => (b.czas || '').localeCompare(a.czas || ''));
+    if (lista.length === 0) { kon.innerHTML = '<p class="text-xs text-zinc-500 text-center py-4">Nikt jeszcze nie zgłosił żadnej propozycji.</p>'; return; }
+
+    kon.innerHTML = lista.map(p => {
+        const st = p.status || 'Nowa';
+        const ileGlosow = p.glosy ? Object.keys(p.glosy).length : 0;
+        return `
+        <div class="p-4 sm:p-5 bg-zinc-900/50 rounded-xl border border-white/5 flex flex-col gap-3 shadow-inner">
+            <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 mb-1">
+                <div>
+                    <h4 class="font-bold text-white text-sm">${ucieczkaHtml(p.tytul)}</h4>
+                    <p class="text-[10px] text-zinc-400 mt-1">${ucieczkaHtml(p.anonim ? `Anonimowo (Autor: ${p.autor_prawdziwy})` : p.autor_prawdziwy)} • ${p.czas}</p>
+                </div>
+                <select onchange="zmienStatusPropozycji('${p.id}', this.value)" class="input-classic rounded-lg text-xs py-1.5 px-3 cursor-pointer w-full sm:w-auto font-bold text-amber-300">
+                    <option value="Nowa" ${st === 'Nowa' ? 'selected' : ''}>📌 Nowa</option>
+                    <option value="Zaakceptowana" ${st === 'Zaakceptowana' ? 'selected' : ''}>✅ Zaakceptowana</option>
+                    <option value="W realizacji" ${st === 'W realizacji' ? 'selected' : ''}>⏳ W realizacji</option>
+                    <option value="Odrzucona" ${st === 'Odrzucona' ? 'selected' : ''}>❌ Odrzucona</option>
+                </select>
+            </div>
+            <div class="p-3 bg-[#0a0a0f] rounded-lg border border-white/5">
+                <p class="text-xs text-zinc-300 italic whitespace-pre-line">"${ucieczkaHtml(p.opis)}"</p>
+            </div>
+            <div class="flex flex-col gap-2 mt-2">
+                <label class="text-[10px] font-bold text-indigo-400 uppercase tracking-widest">Oficjalna Odpowiedź Samorządu:</label>
+                <textarea id="odpowiedz-admina-${p.id}" class="input-classic rounded-xl p-3 text-xs w-full resize-none leading-relaxed" rows="2" placeholder="Wpisz odpowiedź, która będzie widoczna dla wszystkich...">${ucieczkaHtml(p.odpowiedz_admina || '')}</textarea>
+                <div class="flex flex-wrap gap-2 mt-1">
+                    <button onclick="otworzPodgladGlosowPropozycji('${p.id}')" class="px-3.5 py-2.5 rounded-xl bg-white/5 hover:bg-white/10 text-zinc-200 font-bold text-xs border border-white/10 transition-colors">👥 Kto głosował (${ileGlosow})</button>
+                    <button onclick="zapiszOdpowiedzSamorzadu('${p.id}')" class="flex-1 py-2.5 rounded-xl bg-indigo-500/20 text-indigo-300 font-bold text-xs hover:bg-indigo-500/30 transition-colors border border-indigo-500/30">Zapisz i Opublikuj</button>
+                    <button onclick="usunPropozycje('${p.id}')" class="px-4 py-2.5 rounded-xl bg-rose-500/15 text-rose-400 font-bold text-xs hover:bg-rose-500/25 transition-colors border border-rose-500/20">Usuń</button>
+                </div>
+            </div>
+        </div>`;
+    }).join('');
+};
+
+if (zalogowanyUczen && zalogowanyUczen.rola === 'samorzad') {
+    renderujAnkietyZarzadzanie();
+    renderujPropozycjeZarzadzanie();
 }
