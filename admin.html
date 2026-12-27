@@ -1,12 +1,18 @@
 <!DOCTYPE html>
 <html lang="pl">
 <head>
+    
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=yes, viewport-fit=cover">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <meta name="apple-mobile-web-app-title" content="Admin POSM">
     <meta name="mobile-web-app-capable" content="yes">
+    <script>
+        if (localStorage.getItem('posm_theme') === 'dark') {
+            document.documentElement.classList.add('dark-theme');
+        }
+    </script>
     <title>Centrum Dowodzenia — POSM</title>
     
     <link rel="manifest" href="manifest.json">
@@ -25,6 +31,8 @@
     <script src="https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.3.0/exceljs.min.js"></script>
     <link rel="stylesheet" href="admin.css">
     <style>
+        html.dark-theme input.input-modern, html.dark-theme textarea.input-modern, html.dark-theme select.input-modern { background-color: #0f0f14 !important; color: #ffffff !important; caret-color: #ffffff !important; border: 1px solid rgba(255, 255, 255, 0.16) !important; color-scheme: dark; }
+        html.dark-theme input.input-modern:-webkit-autofill, html.dark-theme input.input-modern:-webkit-autofill:hover, html.dark-theme input.input-modern:-webkit-autofill:focus, html.dark-theme input.input-modern:-webkit-autofill:active { -webkit-box-shadow: 0 0 0 1000px #0f0f14 inset !important; -webkit-text-fill-color: #ffffff !important; caret-color: #ffffff !important; transition: background-color 5000s ease-in-out 0s; }
         input.input-modern, textarea.input-modern, select.input-modern { background-color: #0f0f14 !important; color: #ffffff !important; caret-color: #ffffff !important; border: 1px solid rgba(255, 255, 255, 0.16) !important; color-scheme: dark; }
         input.input-modern:-webkit-autofill, input.input-modern:-webkit-autofill:hover, input.input-modern:-webkit-autofill:focus, input.input-modern:-webkit-autofill:active { -webkit-box-shadow: 0 0 0 1000px #0f0f14 inset !important; -webkit-text-fill-color: #ffffff !important; caret-color: #ffffff !important; transition: background-color 5000s ease-in-out 0s; }
     </style>
@@ -56,11 +64,10 @@
         </div>
     </div>
 
-    <!-- MODAL HISTORIA SALI -->
     <div id="modal-historia" class="fixed inset-0 modal-overlay hidden items-center justify-center z-50 p-4">
         <div class="glass-panel p-6 sm:p-7 w-full max-w-md relative flex flex-col max-h-[88vh]">
             <button onclick="zamknijHistorieSali()" class="absolute top-3.5 right-4 text-slate-400 hover:text-white text-2xl leading-none p-1">&times;</button>
-            <h2 class="text-xl font-extrabold text-white mb-3">Sala <span id="modal-sala-nr" class="text-blue-400"></span></h2>
+            <h2 id="modal-sala-tytul" class="text-xl font-extrabold text-white mb-3"></h2>
             <div id="modal-obecny-stan" class="mb-3 p-3.5 rounded-xl bg-slate-950/70 border border-white/10 text-xs"></div>
             <div id="modal-usterki-sali" class="mb-3 hidden flex-col gap-2"></div>
             <div id="modal-panel-blokady" class="mb-4 p-3.5 rounded-xl bg-slate-950/50 border border-white/10"></div>
@@ -69,7 +76,6 @@
         </div>
     </div>
 
-    <!-- MODAL EDYCJA UCZNIA -->
     <div id="modal-edycja-ucznia" class="fixed inset-0 modal-overlay hidden items-center justify-center z-50 p-4">
         <div class="glass-panel p-6 sm:p-7 w-full max-w-md relative flex flex-col gap-4 max-h-[95vh] overflow-y-auto">
             <button onclick="zamknijModalEdycjiUcznia()" class="absolute top-3.5 right-4 text-slate-400 hover:text-white text-2xl leading-none p-1">&times;</button>
@@ -90,6 +96,7 @@
                             <option value="nauczyciel">Nauczyciel</option>
                             <option value="administracja">Administracja</option>
                             <option value="obsluga">Obsługa</option>
+                            <option value="gosc">Gość</option>
                         </select>
                     </div>
                 </div>
@@ -108,7 +115,6 @@
         </div>
     </div>
     
-    <!-- MODAL EDYCJA ZGODY UCZNIA -->
     <div id="modal-edycja-zgody-uczen" class="fixed inset-0 modal-overlay hidden items-center justify-center z-50 p-4">
         <div class="glass-panel p-6 sm:p-7 w-full max-w-md relative flex flex-col gap-4 animate-scale-in">
             <button onclick="ukryjEkran('modal-edycja-zgody-uczen')" class="absolute top-3 right-4 text-slate-400 hover:text-white text-2xl leading-none p-1">&times;</button>
@@ -132,7 +138,6 @@
         </div>
     </div>
     
-    <!-- MODAL EDYCJA GOSCIA/WYDARZENIA -->
     <div id="modal-edycja-goscia" class="fixed inset-0 modal-overlay hidden items-center justify-center z-50 p-4">
         <div class="glass-panel p-6 sm:p-7 w-full max-w-md relative flex flex-col gap-4 animate-scale-in">
             <button onclick="ukryjEkran('modal-edycja-goscia')" class="absolute top-3 right-4 text-slate-400 hover:text-white text-2xl leading-none p-1">&times;</button>
@@ -164,7 +169,6 @@
         </div>
     </div>
 
-    <!-- EKRAN GŁÓWNY (DASHBOARD) -->
     <div id="ekran-dashboardu" class="hidden w-full max-w-[1400px] flex-col gap-4 sm:gap-5 pb-8 mx-auto mt-4 sm:mt-5">
         <nav class="glass-panel px-4 sm:px-6 py-3.5 sm:py-4 flex flex-col sm:flex-row justify-between items-center gap-3 sm:gap-0">
             <div class="flex w-full justify-between items-center sm:w-auto gap-2">
@@ -181,6 +185,10 @@
                     </div>
                 </div>
                 <button onclick="wyloguj()" class="sm:hidden btn-secondary-glass px-3 py-1.5 rounded-xl text-xs font-bold shrink-0">Wyloguj</button>
+                <div class="sm:hidden flex items-center gap-1.5 shrink-0">
+                    <button type="button" onclick="przelaczMotyw()" class="theme-toggle-btn btn-secondary-glass w-8 h-8 rounded-xl text-sm flex items-center justify-center" title="Zmień motyw"><svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg></button>
+                    <button onclick="wyloguj()" class="btn-secondary-glass px-3 py-1.5 rounded-xl text-xs font-bold">Wyloguj</button>
+                </div>
             </div>
             
             <div id="pasek-zakladek-admin" class="flex gap-1.5 overflow-x-auto no-scrollbar w-full sm:w-auto pb-1 items-center justify-start sm:justify-center bg-slate-950/70 p-1.5 rounded-2xl border border-white/10">
@@ -190,7 +198,10 @@
                 <button onclick="zmienZakladke('logi')" id="btn-tab-logi" class="tab-btn shrink-0">Zeszyt</button>
                 <button onclick="zmienZakladke('narzedzia')" id="btn-tab-narzedzia" class="tab-btn shrink-0">Narzędzia i Konta</button>
             </div>
-            <button onclick="wyloguj()" class="hidden sm:block btn-secondary-glass px-4 py-2 rounded-xl text-xs font-bold">Wyloguj</button>
+            <div class="hidden sm:flex items-center gap-2">
+                <button type="button" onclick="przelaczMotyw()" class="theme-toggle-btn btn-secondary-glass w-9 h-9 rounded-xl text-base flex items-center justify-center" title="Zmień motyw"><svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg></button>
+                <button onclick="wyloguj()" class="btn-secondary-glass px-4 py-2 rounded-xl text-xs font-bold">Wyloguj</button>
+            </div>
         </nav>
 
         <div id="zakladka-statystyki" class="flex flex-col gap-4 sm:gap-5 w-full">
@@ -303,7 +314,6 @@
                     <button id="tab-btn-goscie" onclick="przelaczTabZgod('goscie')" class="flex-1 py-2 rounded-lg text-slate-400 hover:text-white text-xs font-bold transition-all">Goście i Wydarzenia</button>
                 </div>
                 
-                <!-- ZGODY UCZNIÓW -->
                 <div id="form-zgody-uczniowie" class="flex flex-col gap-4">
                     <div class="bg-slate-950/60 p-3.5 rounded-2xl border border-white/10 flex flex-col gap-2.5">
                         <div class="flex justify-between items-center gap-2 flex-wrap">
@@ -353,7 +363,6 @@
                     <button type="button" onclick="dodajZgodeWeekendowa()" class="btn-primary-gradient w-full py-3.5 rounded-xl font-bold text-xs sm:text-sm">Wydaj zgodę wybranym osobom</button>
                 </div>
                 
-                <!-- ZGŁOSZENIA GOŚCI (Z DOZOWOLONYMI SALAMI I DOWOLNYMI DNIAMI) -->
                 <div id="form-zgody-goscie" class="hidden flex-col gap-4">
                     <p class="text-xs text-slate-300 leading-relaxed">Zgłoszona tutaj osoba lub grupa automatycznie pojawi się w podpowiedziach na komputerze portierni w zaznaczonych dniach.</p>
                     
@@ -416,8 +425,8 @@
                 <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 flex-wrap">
                     <span class="emblem emblem-blue">Wirtualny Zeszyt Operacji</span>
                     <div class="flex items-center gap-2 flex-wrap">
-                        <div class="flex items-center gap-1.5 bg-slate-950/70 px-3 py-1.5 rounded-xl border border-white/10"><span class="text-xs text-slate-400">Od:</span><input type="date" id="zeszyt-od" onchange="this.dataset.zmieniono='1'; odswiezTabelaLogow(wszystkieLogi)" class="date-input text-xs"></div>
-                        <div class="flex items-center gap-1.5 bg-slate-950/70 px-3 py-1.5 rounded-xl border border-white/10"><span class="text-xs text-slate-400">Do:</span><input type="date" id="zeszyt-do" onchange="this.dataset.zmieniono='1'; odswiezTabelaLogow(wszystkieLogi)" class="date-input text-xs"></div>
+                        <div class="flex items-center gap-1.5 bg-slate-950/70 px-3 py-1.5 rounded-xl border border-white/10"><span class="text-xs text-slate-400">Od:</span><input type="date" id="zeszyt-od" onchange="this.dataset.zmieniono='1'; odswiezTabelaLogow()" class="date-input text-xs"></div>
+                        <div class="flex items-center gap-1.5 bg-slate-950/70 px-3 py-1.5 rounded-xl border border-white/10"><span class="text-xs text-slate-400">Do:</span><input type="date" id="zeszyt-do" onchange="this.dataset.zmieniono='1'; odswiezTabelaLogow()" class="date-input text-xs"></div>
                         <button onclick="pobierzExcel()" class="btn-primary-gradient font-bold px-4 py-2 rounded-xl text-xs">Pobierz Excel</button>
                         <button onclick="wyczyscZeszytLogow()" class="bg-rose-500/20 hover:bg-rose-600/30 text-rose-300 border border-rose-500/40 font-bold px-4 py-2 rounded-xl text-xs transition-colors">Wyczyść Zeszyt</button>
                     </div>
@@ -440,8 +449,52 @@
             </div>
         </div>
 
-        <div id="zakladka-narzedzia" class="hidden flex-col lg:flex-row gap-6 w-full items-start">
-            <div class="flex-1 flex flex-col gap-6 w-full">
+        <div id="zakladka-narzedzia" class="hidden flex-col gap-6 w-full">
+            <div class="glass-panel p-5 sm:p-6 flex flex-col gap-4 w-full">
+                <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
+                    <div><span class="emblem emblem-gold">Baza Kont Użytkowników</span></div>
+                    <div class="flex gap-2 flex-wrap">
+                        <button onclick="synchronizujKontaUczniow()" class="btn-secondary-glass font-bold px-3.5 py-2 rounded-xl text-xs">Przebuduj loginy</button>
+                        <button onclick="pobierzListeLoginowExcel()" class="btn-primary-gradient font-bold px-3.5 py-2 rounded-xl text-xs">Pobierz Loginy (.xlsx)</button>
+                    </div>
+                </div>
+
+                <div class="flex flex-col sm:flex-row gap-2.5">
+                    <input type="text" id="filtr-kont-input" oninput="renderujTabeleKont()" placeholder="Szukaj ucznia, klasy, instrumentu lub loginu..." class="input-modern flex-1 rounded-xl px-3.5 py-2.5">
+                    <select id="filtr-kont-rola" onchange="renderujTabeleKont()" class="input-modern rounded-xl px-3 py-2.5 text-xs cursor-pointer">
+                        <option value="wszystkie">Wszystkie role</option>
+                        <option value="uczen">Tylko Uczniowie</option>
+                        <option value="samorzad">Tylko Samorząd</option>
+                        <option value="nauczyciel">Tylko Nauczyciele</option>
+                        <option value="administracja">Tylko Administracja</option>
+                        <option value="obsluga">Tylko Obsługa</option>
+                        <option value="gosc">Tylko Goście</option>
+                    </select>
+                    <select id="sort-kont-select" onchange="renderujTabeleKont()" class="input-modern rounded-xl px-3 py-2.5 text-xs cursor-pointer">
+                        <option value="imie">Sortuj: Imię A–Z</option>
+                        <option value="nazwisko">Sortuj: Nazwisko A–Z</option>
+                        <option value="klasa">Sortuj: Klasa</option>
+                    </select>
+                </div>
+
+                <div class="overflow-x-auto max-h-[650px] no-scrollbar rounded-2xl border border-white/10">
+                    <table class="min-w-full text-left text-xs">
+                        <thead class="bg-slate-950/90 text-blue-300 sticky top-0 z-10">
+                            <tr>
+                                <th class="py-3 px-3 whitespace-nowrap">Uczeń / Pracownik</th>
+                                <th class="py-3 px-3 whitespace-nowrap">Rola</th>
+                                <th class="py-3 px-3 min-w-[120px]">Instrumenty (1 / 2)</th>
+                                <th class="py-3 px-3">Login</th>
+                                <th class="py-3 px-3">Hasło (9 cyfr)</th>
+                                <th class="py-3 px-3 text-right">Akcja</th>
+                            </tr>
+                        </thead>
+                        <tbody id="tabela-kont-uczniow" class="divide-y divide-white/5 text-slate-100"></tbody>
+                    </table>
+                </div>
+            </div>
+
+            <div class="grid grid-cols-1 lg:grid-cols-2 gap-6 w-full items-start">
                 <div class="glass-panel p-5 sm:p-6 flex flex-col gap-3.5 w-full border-emerald-400/30">
                     <div><span class="emblem emblem-emerald">Dodaj Ręcznie do Bazy</span></div>
                     <p class="text-xs text-slate-300 leading-relaxed">Utwórz konto dla ucznia, członka samorządu lub pracownika szkoły.</p>
@@ -454,6 +507,7 @@
                             <option value="nauczyciel">Nauczyciel</option>
                             <option value="administracja">Administracja</option>
                             <option value="obsluga">Obsługa</option>
+                            <option value="gosc">Gość</option>
                         </select>
                     </div>
                     <div class="grid grid-cols-2 gap-3">
@@ -464,8 +518,13 @@
                 </div>
 
                 <div class="glass-panel p-5 sm:p-6 flex flex-col gap-3.5 w-full border-blue-400/30">
-                    <div><span class="emblem emblem-blue">Import Uczniów z Excela (.xlsx)</span></div>
-                    <p class="text-xs text-slate-300 leading-relaxed">Wgraj plik <code class="text-blue-300 font-bold">.xlsx</code> z kolumnami: <b>Imię i Nazwisko</b>, <b>Klasa</b>, <b>Instrument 1</b>, <b>Instrument 2</b>. <br><span class="text-[10px] text-amber-300 block mt-1">Wpisz "Nauczyciel", "Administracja" lub "Obsługa" w kolumnie Klasa, aby odpowiednio przydzielić role.</span></p>
+                    <div class="flex items-center justify-between gap-2">
+                        <span class="emblem emblem-blue">Import Uczniów z Excela (.xlsx)</span>
+                        <button type="button" onclick="pokazEkran('modal-przyklad-excel')" class="btn-secondary-glass w-8 h-8 rounded-xl flex items-center justify-center shrink-0" title="Zobacz przykładową tabelkę Excela">
+                            <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg>
+                        </button>
+                    </div>
+                    <p class="text-xs text-slate-300 leading-relaxed">Wgraj plik <code class="text-blue-300 font-bold">.xlsx</code> z kolumnami: <b>Imię i Nazwisko</b>, <b>Klasa</b>, <b>Instrument 1</b>, <b>Instrument 2</b>. <br><span class="text-[10px] text-amber-300 block mt-1">Wpisz "Nauczyciel", "Administracja", "Obsługa" lub "Gość" w kolumnie Klasa, aby odpowiednio przydzielić role.</span></p>
                     <input type="file" id="excel-import-input" accept=".xlsx" class="text-xs text-slate-300 file:mr-3 file:py-2 file:px-4 file:rounded-xl file:border-0 file:text-xs file:font-bold file:bg-blue-500/20 file:text-blue-300 hover:file:bg-blue-500/30 cursor-pointer w-full">
                     <button onclick="importujUczniowZExcela()" class="btn-primary-gradient w-full py-3 rounded-xl font-bold text-xs sm:text-sm">Wgraj plik i utwórz konta</button>
                 </div>
@@ -477,40 +536,89 @@
                     <div><label class="block text-[10px] font-bold text-slate-400 uppercase mb-1">Uwagi</label><textarea id="pdf-komentarz" rows="2" class="input-modern w-full rounded-xl p-3.5 resize-none"></textarea></div>
                     <button id="btn-generuj-pdf" onclick="generujPDF()" class="btn-primary-gradient mt-1 w-full font-bold py-3 rounded-xl text-xs sm:text-sm">Generuj PDF</button>
                 </div>
-            </div>
 
-            <div class="glass-panel p-5 sm:p-6 flex-[1.6] flex flex-col gap-4 w-full">
-                <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
-                    <div><span class="emblem emblem-gold">Baza Kont Użytkowników</span></div>
-                    <div class="flex gap-2 flex-wrap">
-                        <button onclick="synchronizujKontaUczniow()" class="btn-secondary-glass font-bold px-3.5 py-2 rounded-xl text-xs">Przebuduj loginy</button>
-                        <button onclick="pobierzListeLoginowExcel()" class="btn-primary-gradient font-bold px-3.5 py-2 rounded-xl text-xs">Pobierz Loginy (.xlsx)</button>
-                    </div>
-                </div>
-
-                <input type="text" id="filtr-kont-input" oninput="renderujTabeleKont()" placeholder="Szukaj ucznia, klasy, instrumentu lub loginu..." class="input-modern w-full rounded-xl px-3.5 py-2.5">
-
-                <div class="overflow-x-auto max-h-[750px] no-scrollbar rounded-2xl border border-white/10">
-                    <table class="min-w-full text-left text-xs">
-                        <thead class="bg-slate-950/90 text-blue-300 sticky top-0 z-10">
-                            <tr>
-                                <th class="py-3 px-3 whitespace-nowrap">Uczeń / Pracownik</th>
-                                <th class="py-3 px-3 min-w-[120px]">Instrumenty (1 / 2)</th>
-                                <th class="py-3 px-3">Login</th>
-                                <th class="py-3 px-3">Hasło (9 cyfr)</th>
-                                <th class="py-3 px-3 text-right">Akcja</th>
-                            </tr>
-                        </thead>
-                        <tbody id="tabela-kont-uczniow" class="divide-y divide-white/5 text-slate-100"></tbody>
-                    </table>
+                <div class="glass-panel p-5 sm:p-6 flex flex-col gap-3.5 w-full border-rose-400/30">
+                    <div><span class="emblem emblem-rose">Bezpieczeństwo</span></div>
+                    <p class="text-xs text-slate-300 leading-relaxed">Zmień hasło dostępu do Panelu Dyrekcji (minimum 6 znaków).</p>
+                    <input type="password" id="admin-haslo-obecne" placeholder="Obecne hasło" class="input-modern w-full rounded-xl px-3.5 py-2.5 text-xs">
+                    <input type="password" id="admin-haslo-nowe1" placeholder="Nowe hasło (min. 6 znaków)" class="input-modern w-full rounded-xl px-3.5 py-2.5 text-xs">
+                    <input type="password" id="admin-haslo-nowe2" placeholder="Powtórz nowe hasło" class="input-modern w-full rounded-xl px-3.5 py-2.5 text-xs">
+                    <button type="button" id="btn-zmien-haslo-admin" onclick="zmienHasloAdmina()" class="btn-primary-gradient w-full py-3 rounded-xl font-bold text-xs sm:text-sm">Zmień hasło panelu</button>
                 </div>
             </div>
         </div>
 
     </div>
 
-    <!-- SZABLON PDF UKRYTY -->
-    <div id="pdf-template">
+        <div id="modal-przyklad-excel" class="fixed inset-0 modal-overlay hidden items-center justify-center z-50 p-4">
+        <div class="glass-panel p-5 sm:p-7 w-full max-w-2xl relative flex flex-col gap-4 max-h-[90vh] overflow-y-auto">
+            <button onclick="ukryjEkran('modal-przyklad-excel')" class="absolute top-3.5 right-4 text-slate-400 hover:text-white text-2xl leading-none p-1">&times;</button>
+            <div>
+                <span class="emblem emblem-blue mb-1.5">Wzór pliku .xlsx</span>
+                <h3 class="text-lg font-extrabold text-white">Przykładowa tabelka do importu</h3>
+                <p class="text-xs text-slate-300 mt-1">Pierwszy wiersz może zawierać nagłówki (zostanie automatycznie pominięty). Klasy oraz instrumenty sformatują się same.</p>
+            </div>
+            <div class="rounded-xl overflow-hidden border border-emerald-500/30 bg-white text-slate-900 shadow-xl text-xs font-sans">
+                <div class="bg-[#1d6f42] text-white px-3 py-1.5 font-bold text-[11px] flex items-center justify-between">
+                    <span>Arkusz1 — Przyklad_Importu_POSM.xlsx</span>
+                    <span class="opacity-80">Excel (.xlsx)</span>
+                </div>
+                <div class="overflow-x-auto">
+                    <table class="w-full border-collapse text-left">
+                        <thead>
+                            <tr class="bg-slate-200 text-slate-600 text-[10px] text-center font-bold">
+                                <th class="border border-slate-300 px-2 py-1 w-8"></th>
+                                <th class="border border-slate-300 px-3 py-1">A</th>
+                                <th class="border border-slate-300 px-3 py-1">B</th>
+                                <th class="border border-slate-300 px-3 py-1">C</th>
+                                <th class="border border-slate-300 px-3 py-1">D</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <tr class="bg-slate-100 font-bold text-slate-800">
+                                <td class="border border-slate-300 px-2 py-1.5 text-center bg-slate-200 text-slate-500 text-[10px]">1</td>
+                                <td class="border border-slate-300 px-3 py-1.5">Imię i Nazwisko</td>
+                                <td class="border border-slate-300 px-3 py-1.5">Klasa</td>
+                                <td class="border border-slate-300 px-3 py-1.5">Instrument 1</td>
+                                <td class="border border-slate-300 px-3 py-1.5">Instrument 2</td>
+                            </tr>
+                            <tr>
+                                <td class="border border-slate-300 px-2 py-1.5 text-center bg-slate-200 text-slate-500 text-[10px] font-bold">2</td>
+                                <td class="border border-slate-300 px-3 py-1.5">Jan Kowalski</td>
+                                <td class="border border-slate-300 px-3 py-1.5">4A</td>
+                                <td class="border border-slate-300 px-3 py-1.5">Fortepian</td>
+                                <td class="border border-slate-300 px-3 py-1.5">Organy</td>
+                            </tr>
+                            <tr class="bg-slate-50">
+                                <td class="border border-slate-300 px-2 py-1.5 text-center bg-slate-200 text-slate-500 text-[10px] font-bold">3</td>
+                                <td class="border border-slate-300 px-3 py-1.5">Anna Nowak</td>
+                                <td class="border border-slate-300 px-3 py-1.5">2B</td>
+                                <td class="border border-slate-300 px-3 py-1.5">Skrzypce</td>
+                                <td class="border border-slate-300 px-3 py-1.5 text-slate-400 italic">(puste)</td>
+                            </tr>
+                            <tr>
+                                <td class="border border-slate-300 px-2 py-1.5 text-center bg-slate-200 text-slate-500 text-[10px] font-bold">4</td>
+                                <td class="border border-slate-300 px-3 py-1.5">Marek Zieliński</td>
+                                <td class="border border-slate-300 px-3 py-1.5 font-semibold text-blue-700">Nauczyciel</td>
+                                <td class="border border-slate-300 px-3 py-1.5">Fagot</td>
+                                <td class="border border-slate-300 px-3 py-1.5"></td>
+                            </tr>
+                            <tr class="bg-slate-50">
+                                <td class="border border-slate-300 px-2 py-1.5 text-center bg-slate-200 text-slate-500 text-[10px] font-bold">5</td>
+                                <td class="border border-slate-300 px-3 py-1.5">Katarzyna Wiśniewska</td>
+                                <td class="border border-slate-300 px-3 py-1.5 font-semibold text-purple-700">Gość</td>
+                                <td class="border border-slate-300 px-3 py-1.5">Wiolonczela</td>
+                                <td class="border border-slate-300 px-3 py-1.5"></td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+            <button type="button" onclick="ukryjEkran('modal-przyklad-excel')" class="btn-secondary-glass w-full py-2.5 rounded-xl font-bold text-xs">Zamknij</button>
+        </div>
+    </div>
+
+<div id="pdf-template">
         <div style="position: relative; margin-bottom: 30px; padding-top: 10px;">
             <img id="pdf-logo" src="logo.png" style="position: absolute; top: 0; right: 0; width: 80px; height: 80px; object-fit: contain;" crossorigin="anonymous">
             <div class="pdf-title">Raport Aktywności — POSM</div>
@@ -533,6 +641,6 @@
         <div style="margin-top:70px; text-align:right; font-size:12px;">Podpis: ............................................</div>
     </div>
 
-    <script src="admin.js"></script>
+    <script src="admin.js?v=3"></script>
 </body>
 </html>

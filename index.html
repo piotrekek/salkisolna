@@ -3,7 +3,12 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=yes, viewport-fit=cover">
-    <meta name="theme-color" content="#090d16">
+    <meta name="theme-color" content="#f8fafc">
+    <script>
+        if (localStorage.getItem('posm_theme') === 'dark') {
+            document.documentElement.classList.add('dark-theme');
+        }
+    </script>
     <title>Samorząd Solnej POSM</title>
     
     <link rel="icon" type="image/png" href="logo.png">
@@ -21,14 +26,15 @@
 
     <script src="https://cdn.tailwindcss.com"></script>
     <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-app.js"></script>
-    <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-database.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-auth.js"></script>
     <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-messaging.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-database.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
     
     <link rel="stylesheet" href="style.css">
     <style>
-        input.input-classic, textarea.input-classic, select.input-classic { background-color: #0f0f14 !important; color: #ffffff !important; caret-color: #ffffff !important; border: 1px solid rgba(255, 255, 255, 0.16) !important; color-scheme: dark; }
-        input.input-classic:-webkit-autofill, input.input-classic:-webkit-autofill:hover, input.input-classic:-webkit-autofill:focus, input.input-classic:-webkit-autofill:active { -webkit-box-shadow: 0 0 0 1000px #0f0f14 inset !important; -webkit-text-fill-color: #ffffff !important; caret-color: #ffffff !important; transition: background-color 5000s ease-in-out 0s; }
+        html.dark-theme input.input-classic, html.dark-theme textarea.input-classic, html.dark-theme select.input-classic { background-color: #0f0f14 !important; color: #ffffff !important; caret-color: #ffffff !important; border: 1px solid rgba(255, 255, 255, 0.16) !important; color-scheme: dark; }
+        html.dark-theme input.input-classic:-webkit-autofill, html.dark-theme input.input-classic:-webkit-autofill:hover, html.dark-theme input.input-classic:-webkit-autofill:focus, html.dark-theme input.input-classic:-webkit-autofill:active { -webkit-box-shadow: 0 0 0 1000px #0f0f14 inset !important; -webkit-text-fill-color: #ffffff !important; caret-color: #ffffff !important; transition: background-color 5000s ease-in-out 0s; }
         
         .text-glow { text-shadow: 0 0 16px rgba(255, 255, 255, 0.28), 0 4px 20px rgba(99, 102, 241, 0.2); }
         
@@ -95,6 +101,7 @@
             <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5 sm:mr-1.5" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M9.707 16.707a1 1 0 01-1.414 0l-6-6a1 1 0 010-1.414l6-6a1 1 0 011.414 1.414L5.414 9H17a1 1 0 110 2H5.414l4.293 4.293a1 1 0 010 1.414z" clip-rule="evenodd" /></svg>
             <span class="text-xs font-bold hidden sm:block">Szkoła</span>
         </a>
+        <button type="button" onclick="przelaczMotyw()" class="theme-toggle-btn absolute top-4 right-4 flex items-center justify-center w-10 h-10 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 transition-colors text-base z-50" title="Zmień motyw"><svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg></button>
 
         <div class="glass-panel p-6 sm:p-8 w-full max-w-md relative overflow-hidden mt-8">
             <div class="flex items-center gap-3.5 mb-7">
@@ -103,7 +110,7 @@
                 </div>
                 <div>
                     <h1 class="text-xl sm:text-2xl font-bold text-white tracking-tight">Samorząd Solnej</h1>
-                    <span class="emblem emblem-indigo mt-1">Portal Ucznia POSM</span>
+                    <span class="emblem emblem-indigo mt-1">Panel Logowania</span>
                 </div>
             </div>
 
@@ -127,7 +134,7 @@
             <h2 class="text-xl font-bold text-white mb-6">Ustaw prywatne hasło</h2>
             <div class="flex flex-col gap-4 mb-6">
                 <div>
-                    <label class="text-[11px] font-bold text-zinc-400 uppercase tracking-wider ml-1">Nowe hasło</label>
+                    <label class="text-[11px] font-bold text-zinc-400 uppercase tracking-wider ml-1">Nowe hasło (min. 8 znaków)</label>
                     <input type="password" id="nowe-haslo-1" class="input-classic w-full rounded-xl px-4 py-3.5">
                 </div>
                 <div>
@@ -155,6 +162,7 @@
                     </div>
                 </div>
                 <div class="flex md:hidden items-center gap-1.5">
+                    <button type="button" onclick="przelaczMotyw()" class="theme-toggle-btn btn-classic-secondary w-9 h-9 rounded-xl text-sm flex items-center justify-center shrink-0" title="Zmień motyw"><svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg></button>
                     <button onclick="wylogujUcznia()" class="btn-classic-secondary px-3 py-2 rounded-xl text-xs font-semibold shrink-0">Wyloguj</button>
                 </div>
             </div>
@@ -171,6 +179,7 @@
             </div>
 
             <div class="hidden md:flex items-center gap-2.5">
+                <button type="button" onclick="przelaczMotyw()" class="theme-toggle-btn btn-classic-secondary w-10 h-10 rounded-xl text-base flex items-center justify-center shrink-0" title="Zmień motyw"><svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg></button>
                 <button onclick="wylogujUcznia()" class="btn-classic-secondary px-4 py-2.5 rounded-xl text-xs font-semibold">Wyloguj</button>
             </div>
         </nav>
@@ -264,13 +273,14 @@
                 <div id="sekcja-ulubione" class="hidden glass-panel p-4 sm:p-6 mb-2 border-amber-400/30 w-full">
                     <div class="mb-3.5 block w-full"><span class="emblem emblem-gold inline-block">Ulubione sale</span></div>
                     <div id="grid-ulubione" class="grid grid-cols-4 sm:grid-cols-6 md:grid-cols-8 lg:grid-cols-10 gap-2 sm:gap-3 w-full"></div>
+                    <div id="powiadomienia-ulubione" class="mt-4 pt-4 border-t border-white/10"></div>
                 </div>
                 <div class="glass-panel p-4 sm:p-6">
-                    <div class="flex items-center gap-2 mb-3.5"><span class="emblem emblem-rose">II stopień</span></div>
+                    <div class="flex items-center gap-2 mb-3.5"><span class="emblem emblem-rose">1 Piętro</span></div>
                     <div id="grid-IIst" class="grid grid-cols-4 sm:grid-cols-6 md:grid-cols-8 lg:grid-cols-10 gap-2 sm:gap-3"></div>
                 </div>
                 <div class="glass-panel p-4 sm:p-6">
-                    <div class="flex items-center gap-2 mb-3.5"><span class="emblem emblem-emerald">I stopień</span></div>
+                    <div class="flex items-center gap-2 mb-3.5"><span class="emblem emblem-emerald">Parter</span></div>
                     <div id="grid-Ist" class="grid grid-cols-4 sm:grid-cols-6 md:grid-cols-8 lg:grid-cols-10 gap-2 sm:gap-3"></div>
                 </div>
                 <div class="glass-panel p-4 sm:p-6">
@@ -280,6 +290,10 @@
                 <div class="glass-panel p-4 sm:p-6">
                     <div class="flex items-center gap-2 mb-3.5"><span class="emblem emblem-amber">Inne</span></div>
                     <div id="grid-inne" class="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-6 gap-2 sm:gap-3"></div>
+                </div>
+                <div class="glass-panel p-4 sm:p-6">
+                    <div class="flex items-center gap-2 mb-3.5"><span class="emblem emblem-purple">Klucze</span></div>
+                    <div id="grid-klucze" class="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-6 gap-2 sm:gap-3"></div>
                 </div>
             </div>
 
@@ -318,6 +332,22 @@
                 <h2 class="text-xl font-bold text-white mb-4">Moderacja, głosy i odpowiedzi</h2>
                 <div id="lista-propozycji-zarzadzanie" class="flex flex-col gap-4 max-h-[600px] overflow-y-auto no-scrollbar"></div>
             </div>
+
+            <div class="glass-panel p-5 sm:p-6 border-t-2 border-t-rose-400">
+                <span class="emblem emblem-rose mb-2">Moderacja użytkowników</span>
+                <h2 class="text-xl font-bold text-white mb-4">Blokady propozycji i komentarzy</h2>
+                <div class="flex flex-col gap-3">
+                    <input type="text" id="ban-szukaj-ucznia" oninput="renderujPanelBanowSamorzad()" placeholder="Szukaj ucznia po imieniu lub klasie..." class="input-classic w-full rounded-xl px-4 py-2.5 text-xs">
+                    <select id="ban-uczen-select" class="input-classic w-full rounded-xl px-4 py-3 text-xs font-semibold">
+                        <option value="">Wybierz ucznia...</option>
+                    </select>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                        <button type="button" onclick="zbanujWybranegoUcznia('ban_propozycje')" class="py-3 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 text-rose-400 border border-rose-500/30 font-bold text-xs transition-colors">Zablokuj propozycje</button>
+                        <button type="button" onclick="zbanujWybranegoUcznia('ban_komentarze')" class="py-3 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 border border-amber-500/30 font-bold text-xs transition-colors">Zablokuj komentarze</button>
+                    </div>
+                </div>
+                <div id="lista-zbanowanych-samorzad" class="flex flex-col gap-2.5 mt-5 pt-4 border-t border-white/10 max-h-[350px] overflow-y-auto no-scrollbar"></div>
+            </div>
         </div>
     </div>
 
@@ -325,10 +355,14 @@
         <div class="glass-panel p-6 sm:p-7 w-full max-w-md relative animate-scale-in max-h-[90vh] overflow-y-auto">
             <button onclick="zamknijModalSali()" class="absolute top-3.5 right-4 text-zinc-400 hover:text-white text-2xl leading-none p-1">&times;</button>
             <div class="flex items-center gap-3 mb-4">
-                <h3 class="text-xl font-bold text-white">Sala <span id="akcja-sala-nr" class="text-indigo-400"></span></h3>
+                <h3 id="akcja-sala-tytul" class="text-xl font-bold text-white"></h3>
                 <div id="akcja-sala-status"></div>
             </div>
             <button id="btn-toggle-ulubiona" onclick="przelaczUlubionaSale()" class="w-full mb-5 py-3.5 rounded-xl font-bold text-xs sm:text-sm border transition-all"></button>
+            <div class="border-t border-white/10 pt-4 pb-5">
+                <p class="text-[11px] font-bold text-zinc-400 uppercase tracking-wider mb-2">Daj znać, gdy się zwolni, przez</p>
+                <div id="powiadomienia-sala"></div>
+            </div>
             <div class="border-t border-white/10 pt-4">
                 <label class="block text-[11px] font-bold text-zinc-400 uppercase tracking-wider mb-2">Zgłoś usterkę</label>
                 <textarea id="opis-usterki-input" rows="2" class="input-classic bg-[#0f0f14] text-white w-full rounded-xl p-3.5 resize-none mb-3"></textarea>
@@ -354,7 +388,7 @@
                     <label class="toggle-switch-wrap">
                         <input type="checkbox" id="prop-anonim" class="sr-only">
                         <span class="toggle-slider"></span>
-                        <span class="text-xs sm:text-sm font-semibold text-zinc-200">Opublikuj anonimowo</span>
+                        <span class="text-xs sm:text-sm font-semibold text-zinc-200">Opublikuj anonimowo (autora widzi tylko samorząd)</span>
                     </label>
                     <button onclick="dodajPropozycje()" class="btn-classic-primary w-full sm:w-auto px-7 py-3.5 rounded-xl font-bold text-xs sm:text-sm">Opublikuj</button>
                 </div>
@@ -373,7 +407,7 @@
                     <input type="password" id="zmiana-obecne-haslo" class="input-classic w-full rounded-xl px-4 py-3 mt-1">
                 </div>
                 <div>
-                    <label class="text-[11px] font-bold text-zinc-400 uppercase tracking-wider ml-1">Nowe hasło (min. 4 znaki)</label>
+                    <label class="text-[11px] font-bold text-zinc-400 uppercase tracking-wider ml-1">Nowe hasło (min. 8 znaków)</label>
                     <input type="password" id="zmiana-nowe-haslo-1" class="input-classic w-full rounded-xl px-4 py-3 mt-1">
                 </div>
                 <div>
@@ -398,6 +432,6 @@
         </div>
     </div>
 
-    <script src="script.js"></script>
+    <script src="script.js?v=3"></script>
 </body>
 </html>

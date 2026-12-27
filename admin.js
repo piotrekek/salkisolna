@@ -14,7 +14,7 @@ let wszystkieLogi = [];
 let aktualnieFiltrowaneLogi = [];
 let statusySal = {};
 let usterkiSal = {};
-let bazaUczniow = {};
+let bazaUczniow = {}, haslaStartowe = {}, zadaniaKont = {};
 let zgodyWeekendowe = {};
 let zgodyGoscie = {};
 let aktywneWydania = {};
@@ -40,7 +40,6 @@ function pokazEkran(id, typ = 'flex') {
     }
 }
 
-// Funkcja parsująca czas (rozwiązuje problem wysypywania się sal)
 function parsowacCzas(czasStr) {
     if (!czasStr) return Date.now();
     const bezpiecznyFormat = String(czasStr).replace(' ', 'T');
@@ -48,7 +47,6 @@ function parsowacCzas(czasStr) {
     return isNaN(zdekodowany) ? Date.now() : zdekodowany;
 }
 
-// Funkcja pomocnicza dla Excela
 function wyciagnijTekstKomorki(val) {
     if (val === null || val === undefined) return '';
     if (typeof val === 'object' && val.richText) {
@@ -58,11 +56,14 @@ function wyciagnijTekstKomorki(val) {
 }
 
 const grupySal = [
-    { id: 'IIst', nazwa: 'Szkoła II stopnia', emblem: 'emblem-rose', sale: ['101','102','103','104','105','106','107','108','109','110','111','112','113','114','115','116','117','118','119','120','122','128','129','130','131','132','140','141','142','143','144','145','146','147'] },
-    { id: 'Ist', nazwa: 'Szkoła I stopnia', emblem: 'emblem-emerald', sale: ['1','2','3','4','5','6','7','8','9','10','11','12','13','14','15','16','17','18','19','20','22','40','41','42','43','44','45','46','47','48','49','52','57B'] },
+    { id: 'IIst', nazwa: '1 Piętro', emblem: 'emblem-rose', sale: ['101','102','103','104','105','106','107','108','109','110','111','112','113','114','115','116','117','118','119','120','122','128','129','130','131','132','140','141','142','143','144','145','146','147'] },
+    { id: 'Ist', nazwa: 'Parter', emblem: 'emblem-emerald', sale: ['1','2','3','4','5','6','7','8','9','10','11','12','13','14','15','16','17','18','19','20','22','40','41','42','43','44','45','46','47','48','49','52','57B'] },
     { id: 'Jazz', nazwa: 'Sale Jazzowe', emblem: 'emblem-blue', sale: ['01','02','03','04','06','07','08'] },
-    { id: 'Inne', nazwa: 'Sale Inne', emblem: 'emblem-amber', sale: ['Koncertowa','Kameralna','Lustrzana','Kryształowa'] }
+    { id: 'Inne', nazwa: 'Sale Inne', emblem: 'emblem-amber', sale: ['Koncertowa','Kameralna','Lustrzana','Kryształowa'] },
+    { id: 'Klucze', nazwa: 'Klucze', emblem: 'emblem-purple', sale: ['Blokada fortepianu','Szatnie','Organy','Studio oświetlenie','Studio kameralna','Dach'] }
 ];
+
+const bezPrefiksuSala = ['Blokada fortepianu', 'Szatnie', 'Organy', 'Studio oświetlenie', 'Studio kameralna', 'Dach'];
 
 const konfWyk = {
     1: { idx: 0, opcje: [{id: 'bar', n: 'Słupkowy'}, {id: 'pie', n: 'Kołowy'}, {id: 'doughnut', n: 'Pierścień'}] },
@@ -120,7 +121,87 @@ function biezacyTydzienISO() {
 }
 
 function czyPracownik(rola) {
-    return ['nauczyciel', 'pracownik', 'administracja', 'obsluga'].includes(String(rola).toLowerCase());
+    return ['nauczyciel', 'pracownik', 'administracja', 'obsluga', 'gosc'].includes(String(rola).toLowerCase());
+}
+
+function formatujKlase(klasa) {
+    if (!klasa) return '-';
+    const s = String(klasa).trim();
+    if (!s || s === '-') return '-';
+    const m = s.match(/^(\d+)\s*([a-zA-ZąćęłńóśźżĄĆĘŁŃÓŚŹŻ]+)$/);
+    if (m) return m[1] + m[2].toUpperCase();
+    return s;
+}
+
+function formatujInstrument(inst) {
+    if (!inst) return '';
+    const s = String(inst).trim();
+    if (!s || s === '-') return s;
+    return s.charAt(0).toUpperCase() + s.slice(1);
+}
+
+const POPULARNE_IMIONA_PL = new Set([
+    // Damskie (top 50+)
+    'anna','maria','katarzyna','malgorzata','agnieszka','barbara','ewa','magdalena','elzbieta','krystyna',
+    'joanna','aleksandra','monika','zofia','teresa','danuta','natalia','julia','karolina','marta',
+    'beata','dorota','halina','alicja','jadwiga','jolanta','janina','iwona','grazyna','paulina',
+    'irena','zuzanna','justyna','bozena','wiktoria','hanna','urszula','renata','agata','sylwia',
+    'maja','patrycja','izabela','emilia','aneta','weronika','ewelin','ewelina','klaudia','martyna',
+    'gabriela','lena','oliwia','amelia','laura','pola','klara','antonina','helena','liliana','nina',
+    // Męskie (top 50+)
+    'piotr','krzysztof','andrzej','tomasz','pawel','jan','michal','marcin','jakub','adam',
+    'marek','stanislaw','grzegorz','mateusz','lukasz','wojciech','mariusz','dariusz','zbigniew','maciej',
+    'rafal','robert','kamil','dawid','szymon','jacek','jerzy','kacper','jozef','tadeusz',
+    'ryszard','artur','jaroslaw','slawomir','janusz','miroslaw','sebastian','damian','patryk','daniel',
+    'filip','bartosz','bartlomiej','wiktor','antoni','franciszek','aleksander','mikolaj','maksymilian','igor',
+    'dominik','karol','przemyslaw','radek','radoslaw','henryk','kazimierz','roman','waldemar','wieslaw',
+    'arkadiusz','konrad','hubert','oskar','oliwier','leon','nikodem','ignacy','tymoteusz','marcel'
+]);
+
+function czyPopularneImie(slowo) {
+    const s = usunPolskieZnaki(slowo || '');
+    return s.length >= 3 && POPULARNE_IMIONA_PL.has(s);
+}
+
+function normalizujKolejnoscImieNazwisko(str) {
+    const czysty = String(str || '').trim().replace(/\s+/g, ' ');
+    const czesci = czysty.split(' ').filter(Boolean);
+    if (czesci.length === 2) {
+        const pierwszeImie = czyPopularneImie(czesci[0]);
+        const drugieImie = czyPopularneImie(czesci[1]);
+        if (drugieImie && !pierwszeImie) {
+            return `${czesci[1]} ${czesci[0]}`;
+        }
+    }
+    return czysty;
+}
+
+function normalizujImieNazwisko(str) {
+    return normalizujKolejnoscImieNazwisko(str).toLowerCase();
+}
+
+function znajdzDuplikatUcznia(imie, pominUid = null) {
+    const cel = normalizujImieNazwisko(imie);
+    if (!cel) return null;
+    for (const [uid, u] of Object.entries(bazaUczniow)) {
+        if (!u || !u.imie_nazwisko) continue;
+        if (pominUid && uid === pominUid) continue;
+        if (normalizujImieNazwisko(u.imie_nazwisko) === cel) {
+            return [uid, u];
+        }
+    }
+    return null;
+}
+
+function czyMaAktywnaSale(u) {
+    if (!u || !u.imie_nazwisko) return false;
+    const szuk = normalizujImieNazwisko(u.imie_nazwisko);
+    for (const d of Object.values(statusySal)) {
+        if (d && typeof d === 'object' && d.status === 'ZAJĘTA' && d.kto) {
+            if (normalizujImieNazwisko(d.kto).includes(szuk)) return true;
+        }
+    }
+    return false;
 }
 
 function czyPojedynczyInstrumentJazzowy(nazwa) {
@@ -151,7 +232,36 @@ function wygenerujLoginZImienia(imie) {
     return cz[0] || "uczen";
 }
 
-function losujHaslo9Cyfr() { return String(Math.floor(100000000 + Math.random() * 900000000)); }
+function losujHaslo9Cyfr() {
+    const zakres = 900000000, limit = Math.floor(4294967296 / zakres) * zakres, los = new Uint32Array(1);
+    do { crypto.getRandomValues(los); } while (los[0] >= limit);
+    return String(100000000 + (los[0] % zakres));
+}
+
+function wygenerujUnikalnyLogin(imie, zajete) {
+    const baza = wygenerujLoginZImienia(imie).replace(/[^a-z0-9.]/g, '').replace(/\.+/g, '.').replace(/^\.|\.$/g, '') || 'uczen';
+    let login = baza, nr = 2;
+    while (zajete.has(login)) login = baza + nr++;
+    zajete.add(login);
+    return login;
+}
+
+function zbiorLoginow(pominUid) {
+    return new Set(Object.entries(bazaUczniow).filter(([uid, u]) => uid !== pominUid && u && u.login).map(([, u]) => u.login));
+}
+
+// Konta logowania zakłada i zmienia aplikacja portierni (ma uprawnienia Admin SDK).
+// Panel zostawia jej zadanie w gałęzi zadania_kont.
+function dodajZadanieKonta(zmiany, zadanie) {
+    zmiany['zadania_kont/' + db.ref('zadania_kont').push().key] = Object.assign({ czas: formatujDateTeraz() }, zadanie);
+}
+
+function dodajNoweKonto(zmiany, uid, rekord) {
+    const haslo = losujHaslo9Cyfr();
+    zmiany['uczniowie/' + uid] = rekord;
+    zmiany['hasla_startowe/' + uid] = haslo;
+    dodajZadanieKonta(zmiany, { typ: 'ustaw', uid: uid, login: rekord.login, haslo: haslo });
+}
 
 function generujIdKonta(mapa) {
     const z = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"; let k = "";
@@ -161,6 +271,7 @@ function generujIdKonta(mapa) {
 
 firebase.auth().onAuthStateChanged(user => {
     const loader = document.getElementById('ekran-ladowania');
+    if (user && user.email !== 'admin@posm.pl') { firebase.auth().signOut(); return; }
     if (user) {
         ukryjEkran('ekran-logowania');
         pokazEkran('ekran-dashboardu', 'flex');
@@ -196,9 +307,19 @@ function zaloguj() {
         })
         .catch((error) => {
             if (btn) { btn.innerText = orgText; btn.disabled = false; }
-            if (error.code === 'auth/wrong-password' || error.code === 'auth/user-not-found') { errEl.innerText = "Nieprawidłowe hasło dostępu."; } 
-            else if (error.code === 'auth/network-request-failed') { errEl.innerText = "Błąd sieci. Sprawdź połączenie z internetem."; } 
-            else { errEl.innerText = "Wystąpił błąd autoryzacji: " + error.message; }
+            const msg = String(error.message || '');
+            if (
+                error.code === 'auth/wrong-password' ||
+                error.code === 'auth/user-not-found' ||
+                error.code === 'auth/invalid-credential' ||
+                msg.includes('INVALID_LOGIN_CREDENTIALS')
+            ) {
+                errEl.innerText = "Nieprawidłowe hasło dostępu.";
+            } else if (error.code === 'auth/network-request-failed') {
+                errEl.innerText = "Błąd sieci. Sprawdź połączenie z internetem.";
+            } else {
+                errEl.innerText = "Wystąpił błąd autoryzacji.";
+            }
             errEl.classList.remove('hidden');
         });
 }
@@ -232,14 +353,54 @@ function sprawdzAutomatycznyResetPolnoc(dane) {
     }
 }
 
-function przetworzPobraneLogi(suroweDane) {
-    if (suroweDane) {
-        wszystkieLogi = Object.values(suroweDane)
-            .filter(x => x && typeof x === 'object' && x.czas)
-            .sort((a, b) => String(a.czas).localeCompare(String(b.czas)));
-    } else {
-        wszystkieLogi = [];
+const LIMIT_LOGOW = 1500;
+// Dni późniejsze niż ta data są w pamięci w całości; wcześniejsze trzeba pobrać z archiwum.
+let granicaPamieci = '';
+let archiwumLogow = {};
+
+function posortujLogi(dane) {
+    return Object.values(dane || {})
+        .filter(x => x && typeof x === 'object' && x.czas)
+        .sort((a, b) => String(a.czas).localeCompare(String(b.czas)));
+}
+
+function dataZKlucza(klucz) {
+    // Pierwsze 8 znaków klucza Firebase to czas dodania wpisu.
+    const znaki = '-0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ_abcdefghijklmnopqrstuvwxyz';
+    let ms = 0;
+    for (const z of klucz.slice(0, 8)) ms = ms * 64 + znaki.indexOf(z);
+    return formatujDateYMD(new Date(ms));
+}
+
+// Zwraca wszystkie wpisy z okresu [od, do]: starsze z archiwum, nowsze z pamięci.
+async function pobierzLogiZOkresu(od, doDnia) {
+    const zPamieci = wszystkieLogi.filter(l => {
+        const d = l.czas.substring(0, 10);
+        return d >= od && d <= doDnia && d > granicaPamieci;
+    });
+    if (!granicaPamieci || od > granicaPamieci) return zPamieci;
+
+    const koniec = doDnia < granicaPamieci ? doDnia : granicaPamieci;
+    const klucz = od + '|' + koniec;
+    let wpis = archiwumLogow[klucz];
+    if (!wpis || Date.now() - wpis.czas > 300000) {
+        wpis = { czas: Date.now(), dane: db.ref('statystyki_logi').orderByChild('czas')
+            .startAt(od + ' 00:00:00').endAt(koniec + ' 23:59:59').once('value').then(snap => posortujLogi(snap.val())) };
+        archiwumLogow[klucz] = wpis;
+        wpis.dane.catch(() => { delete archiwumLogow[klucz]; });
     }
+    const wynik = (await wpis.dane).concat(zPamieci);
+    uzupelnijZwrotyLogow(wynik);
+    return wynik;
+}
+
+function przetworzPobraneLogi(snap) {
+    let pierwszy = '', ile = 0;
+    snap.forEach(w => { if (!ile++) pierwszy = w.key; });
+    const nowaGranica = ile >= LIMIT_LOGOW ? dataZKlucza(pierwszy) : '';
+    if (nowaGranica !== granicaPamieci) archiwumLogow = {};
+    granicaPamieci = nowaGranica;
+    wszystkieLogi = posortujLogi(snap.val());
     uzupelnijZwrotyLogow(wszystkieLogi);
     obliczAktywneWydania(wszystkieLogi);
 
@@ -254,7 +415,7 @@ function przetworzPobraneLogi(suroweDane) {
 
     zastosujFiltry();
     odswiezWidokLive();
-    odswiezTabelaLogow(wszystkieLogi);
+    odswiezTabelaLogow();
 }
 
 let systemUruchomiony = false;
@@ -276,12 +437,10 @@ function uruchomSystem() {
         renderujTabeleKont();
         filtrujSelectUczniowZgody();
     });
+    db.ref('hasla_startowe').on('value', snap => { haslaStartowe = snap.val() || {}; renderujTabeleKont(); });
+    db.ref('zadania_kont').on('value', snap => { zadaniaKont = snap.val() || {}; renderujTabeleKont(); });
 
-    db.ref('statystyki_logi').limitToLast(1500).on('value', snap => {
-        przetworzPobraneLogi(snap.val());
-    }, err => {
-        db.ref('statystyki_logi').on('value', snap2 => przetworzPobraneLogi(snap2.val()));
-    });
+    db.ref('statystyki_logi').limitToLast(LIMIT_LOGOW).on('value', przetworzPobraneLogi);
 
     db.ref('sale_aktualne').on('value', snap => {
         statusySal = snap.val() || {};
@@ -342,7 +501,6 @@ function uruchomSystem() {
     setInterval(aktualizujLicznikiCzasu, 10000);
 }
 
-// --- LOGIKA ZGÓD GOŚCI (I Grup) ---
 window.przelaczTabZgod = function(tab) {
     if(tab === 'uczniowie') {
         document.getElementById('tab-btn-uczniowie').className = "flex-1 py-2 rounded-lg bg-emerald-500/20 text-emerald-300 text-xs font-bold transition-all";
@@ -485,7 +643,6 @@ function renderujZgodyGosciAdmin() {
             </div>`;
     });
 }
-// --- KONIEC LOGIKI ZGÓD GOŚCI ---
 
 function wygenerujNajblizszeWeekendy() {
     const select = document.getElementById('zgoda-prosty-weekend');
@@ -860,8 +1017,10 @@ function wGetDateStrings(wStr) {
     return { start: formatujDateYMD(simple), end: formatujDateYMD(end) };
 }
 
-function zastosujFiltry() {
-    let sStr = dataSprzedDni(7);
+let numerFiltrowania = 0;
+async function zastosujFiltry() {
+    const numer = ++numerFiltrowania;
+    let sStr = dataSprzedDni(6);
     let eStr = dzisiajDataString();
 
     if (obecnyTryb === 'day') {
@@ -879,40 +1038,19 @@ function zastosujFiltry() {
         eStr = document.getElementById('range-end').value || dzisiajDataString();
     }
 
-    const najstarszyWPamieci = wszystkieLogi.length > 0 ? (wszystkieLogi[0].czas || '').substring(0, 10) : dzisiajDataString();
-
-    if (obecnyTryb !== 'last7' && sStr < najstarszyWPamieci && wszystkieLogi.length >= 1500) {
-        const infSuma = document.getElementById('info-suma');
-        if (infSuma) infSuma.innerText = '...';
-        
-        db.ref('statystyki_logi')
-            .orderByChild('czas')
-            .startAt(sStr + ' 00:00:00')
-            .endAt(eStr + ' 23:59:59')
-            .once('value', snap => {
-                const d = snap.val();
-                const dZak = d ? Object.values(d).filter(x => x && x.czas).sort((a, b) => String(a.czas).localeCompare(String(b.czas))) : [];
-                uzupelnijZwrotyLogow(dZak);
-                przetworzIDokrysuj(dZak);
-            });
-        return;
+    const infSuma = document.getElementById('info-suma');
+    if (infSuma && granicaPamieci && sStr <= granicaPamieci) infSuma.innerText = '...';
+    try {
+        let logi = await pobierzLogiZOkresu(sStr, eStr);
+        if (obecnyTryb === 'last7' && logi.length === 0 && wszystkieLogi.length > 0) {
+            const ostData = wszystkieLogi[wszystkieLogi.length - 1].czas.substring(0, 10);
+            logi = await pobierzLogiZOkresu(dataSprzedDni(6, ostData), ostData);
+        }
+        // W międzyczasie mógł zostać wybrany inny okres.
+        if (numer === numerFiltrowania) przetworzIDokrysuj(logi);
+    } catch (err) {
+        if (numer === numerFiltrowania && infSuma) infSuma.innerText = 'Błąd';
     }
-
-    let wyfiltrowane = wszystkieLogi.filter(l => {
-        const d = (l.czas || '').substring(0, 10);
-        return d >= sStr && d <= eStr;
-    });
-
-    if (obecnyTryb === 'last7' && wyfiltrowane.length === 0 && wszystkieLogi.length > 0) {
-        const ostData = wszystkieLogi[wszystkieLogi.length - 1].czas.substring(0, 10);
-        const startOst = dataSprzedDni(7, ostData);
-        wyfiltrowane = wszystkieLogi.filter(l => {
-            const d = (l.czas || '').substring(0, 10);
-            return d >= startOst && d <= ostData;
-        });
-    }
-
-    przetworzIDokrysuj(wyfiltrowane);
 }
 
 window.przeliczTylkoWykres2 = function() {
@@ -1051,6 +1189,12 @@ function rysuj(nr) {
     const d = daneWykresow[nr] || { e: [], w: [], k: ['#3b82f6', 'transparent'], r: '#3b82f6' };
     const typ = konfWyk[nr].opcje[konfWyk[nr].idx].id;
     
+    const isDark = document.documentElement.classList.contains('dark-theme');
+    const txtColor = isDark ? '#cbd5e1' : '#334155';
+    const tickColor = isDark ? '#94a3b8' : '#64748b';
+    const gridColor = isDark ? 'rgba(255,255,255,0.05)' : 'rgba(15,23,42,0.08)';
+    const borderCol = isDark ? '#0f172a' : '#ffffff';
+
     const paleta = ['#3b82f6','#6366f1','#10b981','#f59e0b','#a855f7','#f43f5e','#0ea5e9','#14b8a6','#fbbf24','#34d399'];
     const grad = ctx.createLinearGradient(0, 0, 0, 300);
     grad.addColorStop(0, d.k[0]);
@@ -1064,7 +1208,7 @@ function rysuj(nr) {
                 label: 'Ilość',
                 data: d.w.length ? d.w : [0],
                 backgroundColor: (typ === 'pie' || typ === 'doughnut') ? paleta : grad,
-                borderColor: typ === 'line' ? d.r : '#0f172a',
+                borderColor: typ === 'line' ? d.r : borderCol,
                 borderWidth: typ === 'line' ? 2.5 : 1,
                 fill: typ === 'line',
                 tension: 0.35,
@@ -1078,12 +1222,12 @@ function rysuj(nr) {
                 legend: {
                     display: typ !== 'bar' && typ !== 'line',
                     position: 'right',
-                    labels: { color: '#cbd5e1' }
+                    labels: { color: txtColor }
                 }
             },
             scales: (typ === 'pie' || typ === 'doughnut') ? {} : {
-                y: { beginAtZero: true, grid: { color: 'rgba(255,255,255,0.05)' }, ticks: { color: '#94a3b8', precision: 0 } },
-                x: { grid: { display: false }, ticks: { color: '#cbd5e1' } }
+                y: { beginAtZero: true, grid: { color: gridColor }, ticks: { color: tickColor, precision: 0 } },
+                x: { grid: { display: false }, ticks: { color: txtColor } }
             }
         }
     });
@@ -1267,8 +1411,12 @@ window.odblokujSale = function(nr) {
 };
 
 window.pokazHistorieSali = function(nr) {
-    const modalNr = document.getElementById('modal-sala-nr');
-    if (modalNr) modalNr.innerText = nr;
+    const modalTytul = document.getElementById('modal-sala-tytul');
+    if (modalTytul) {
+        modalTytul.innerHTML = bezPrefiksuSala.includes(nr)
+            ? `<span class="text-blue-400">${ucieczkaHtml(nr)}</span>`
+            : `Sala <span class="text-blue-400">${ucieczkaHtml(nr)}</span>`;
+    }
     
     const stanEl = document.getElementById('modal-obecny-stan');
     const ustEl = document.getElementById('modal-usterki-sali');
@@ -1392,11 +1540,19 @@ function odswiezWidokLive() {
             const maUsterke = pobierzUsterkiSali(nr).length > 0;
             const znaczUsterki = maUsterke ? '<span class="absolute top-2 right-2 w-2.5 h-2.5 rounded-full bg-amber-400 shadow-md shadow-amber-400" title="Usterka"></span>' : '';
 
-            let sN = nr;
-            if (nr === 'Koncertowa') sN = 'KON'; 
-            else if (nr === 'Kameralna') sN = 'KAM'; 
-            else if (nr === 'Lustrzana') sN = 'LUS'; 
-            else if (nr === 'Kryształowa') sN = 'KRY';
+            const skroty = {
+                'Koncertowa': 'KON',
+                'Kameralna': 'KAM',
+                'Lustrzana': 'LUS',
+                'Kryształowa': 'KRY',
+                'Blokada fortepianu': 'BL.F',
+                'Szatnie': 'SZA',
+                'Organy': 'ORG',
+                'Studio oświetlenie': 'ST.O',
+                'Studio kameralna': 'ST.K',
+                'Dach': 'DACH'
+            };
+            let sN = skroty[nr] || nr;
 
             if (st === 'ZAJĘTA') {
                 const start = aktywneWydania[nr] || (dS && dS.czas ? parsowacCzas(dS.czas) : 0);
@@ -1463,7 +1619,9 @@ window.wyczyscZeszytLogow = function() {
         db.ref('statystyki_logi').remove().then(() => {
             alert('Sukces: Zeszyt został całkowicie wyczyszczony.');
             wszystkieLogi = [];
-            odswiezTabelaLogow([]);
+            granicaPamieci = '';
+            archiwumLogow = {};
+            odswiezTabelaLogow();
             zastosujFiltry();
         }).catch(err => {
             alert('Błąd: ' + err.message);
@@ -1521,50 +1679,32 @@ function szukajUcznia() {
     }
 }
 
-function odswiezTabelaLogow(lokalneLogi) {
+let numerZeszytu = 0, limitWierszyZeszytu = 300, okresZeszytu = '';
+async function odswiezTabelaLogow() {
     const tbody = document.getElementById('tabela-logow');
     if (!tbody) return;
-    
-    const odInp = document.getElementById('zeszyt-od');
-    const doInp = document.getElementById('zeszyt-do');
-    
-    const odVal = odInp ? odInp.value : '';
-    const doVal = doInp ? doInp.value : dzisiajDataString();
-    
-    const najstPam = wszystkieLogi.length > 0 ? (wszystkieLogi[0].czas || '').substring(0, 10) : dzisiajDataString();
-    
-    if (odVal && odVal < najstPam && wszystkieLogi.length >= 1500) {
-        tbody.innerHTML = '<tr><td colspan="6" class="py-8 text-center text-slate-500 text-xs">Pobieranie z archiwum chmury...</td></tr>';
-        if (odInp) odInp.dataset.zmieniono = "1";
-        if (doInp) doInp.dataset.zmieniono = "1";
-        
-        db.ref('statystyki_logi').orderByChild('czas').startAt(odVal + ' 00:00:00').endAt(doVal + ' 23:59:59').once('value', snap => {
-            const dData = snap.val();
-            const posortowane = dData ? Object.values(dData).filter(x => x && x.czas).sort((a, b) => String(a.czas).localeCompare(String(b.czas))) : [];
-            renderTbodyLogow(posortowane);
-        });
-        return;
-    }
+    const numer = ++numerZeszytu;
+    const odVal = document.getElementById('zeszyt-od')?.value || '0000-00-00';
+    const doVal = document.getElementById('zeszyt-do')?.value || dzisiajDataString();
+    if (okresZeszytu !== odVal + doVal) { okresZeszytu = odVal + doVal; limitWierszyZeszytu = 300; }
 
-    let filtrowane = lokalneLogi;
-    if (odVal && doVal) {
-        filtrowane = lokalneLogi.filter(l => {
-            const dStr = (l.czas || '').substring(0, 10);
-            return dStr >= odVal && dStr <= doVal;
-        });
+    if (granicaPamieci && odVal <= granicaPamieci && !tbody.children.length) {
+        tbody.innerHTML = '<tr><td colspan="6" class="py-8 text-center text-slate-500 text-xs">Pobieranie z archiwum chmury...</td></tr>';
     }
-    
-    if (filtrowane.length === 0 && lokalneLogi.length > 0 && (!odVal || !doVal)) {
-        filtrowane = lokalneLogi.slice(-300);
+    try {
+        const logi = await pobierzLogiZOkresu(odVal, doVal);
+        if (numer === numerZeszytu) renderTbodyLogow(logi);
+    } catch (err) {
+        if (numer === numerZeszytu) tbody.innerHTML = '<tr><td colspan="6" class="py-8 text-center text-rose-400 text-xs">Nie udało się pobrać wpisów. Sprawdź internet i spróbuj ponownie.</td></tr>';
     }
-    
-    renderTbodyLogow(filtrowane);
 }
+
+window.pokazWiecejLogow = function() { limitWierszyZeszytu += 1000; odswiezTabelaLogow(); };
 
 function renderTbodyLogow(daneTablicy) {
     const tbody = document.getElementById('tabela-logow');
     if (!tbody) return;
-    
+
     if (daneTablicy.length === 0) {
         tbody.innerHTML = '<tr><td colspan="6" class="py-8 text-center text-slate-500 text-xs">Brak zarejestrowanych operacji w wybranym okresie.</td></tr>';
         return;
@@ -1573,7 +1713,7 @@ function renderTbodyLogow(daneTablicy) {
     tbody.innerHTML = '';
     const fragment = document.createDocumentFragment();
     
-    daneTablicy.slice(-300).reverse().forEach(log => {
+    daneTablicy.slice(-limitWierszyZeszytu).reverse().forEach(log => {
         let klBadge = 'emblem-emerald';
         if (log.akcja === 'ZAJĘTA') klBadge = 'emblem-rose';
         else if (log.akcja === 'ZABLOKOWANA') klBadge = 'emblem-purple';
@@ -1590,9 +1730,14 @@ function renderTbodyLogow(daneTablicy) {
             <td class="py-3 px-4 text-white font-semibold whitespace-nowrap">${ucieczkaHtml(parsed.imieNazwisko)}</td>
             <td class="py-3 px-4 text-slate-300">${ucieczkaHtml(parsed.klasa)}</td>
             <td class="py-3 px-4 text-slate-300 min-w-[120px]">${ucieczkaHtml(parsed.instrument)}</td>`;
-            
+
         fragment.appendChild(tr);
     });
+    if (daneTablicy.length > limitWierszyZeszytu) {
+        const tr = document.createElement('tr');
+        tr.innerHTML = `<td colspan="6" class="py-4 text-center text-xs text-slate-400">Pokazano ${limitWierszyZeszytu} z ${daneTablicy.length} wpisów. <button onclick="pokazWiecejLogow()" class="btn-secondary-glass px-3 py-1.5 rounded-lg font-bold ml-2">Pokaż więcej</button></td>`;
+        fragment.appendChild(tr);
+    }
     
     tbody.appendChild(fragment);
 }
@@ -1604,22 +1749,30 @@ window.dodajUzytkownikaAdmin = function() {
     const inst1El = document.getElementById('nowy-user-inst1');
     const inst2El = document.getElementById('nowy-user-inst2');
     
-    const imie = (imieEl ? imieEl.value : '').trim();
+    const imie = normalizujKolejnoscImieNazwisko(imieEl ? imieEl.value : '');
     const rola = rolaEl ? rolaEl.value : 'uczen';
     
-    let domyslnaKlasa = '-';
-    if (rola === 'nauczyciel') domyslnaKlasa = 'Nauczyciel';
-    else if (rola === 'administracja') domyslnaKlasa = 'Administracja';
-    else if (rola === 'obsluga') domyslnaKlasa = 'Obsługa';
-    
-    const klasa = (rola !== 'uczen' && rola !== 'samorzad') ? domyslnaKlasa : (klasaEl ? klasaEl.value : '').trim() || '-';
-    const inst1 = (inst1El ? inst1El.value : '').trim() || '-';
-    const inst2 = (inst2El ? inst2El.value : '').trim() || '';
-
     if (imie.length < 3) {
         alert("Błąd: Wpisz poprawne imię i nazwisko.");
         return;
     }
+
+    const duplikat = znajdzDuplikatUcznia(imie);
+    if (duplikat) {
+        const [, uDup] = duplikat;
+        alert(`Odmowa dodania: Osoba "${uDup.imie_nazwisko}" już istnieje w bazie!\nKlasa / Rola: ${uDup.klasa || '-'} (${uDup.rola || 'uczen'})\nLogin: ${uDup.login || wygenerujLoginZImienia(uDup.imie_nazwisko)}`);
+        return;
+    }
+
+    let domyslnaKlasa = '-';
+    if (rola === 'nauczyciel') domyslnaKlasa = 'Nauczyciel';
+    else if (rola === 'administracja') domyslnaKlasa = 'Administracja';
+    else if (rola === 'obsluga') domyslnaKlasa = 'Obsługa';
+    else if (rola === 'gosc') domyslnaKlasa = 'Gość';
+    
+    const klasa = (rola !== 'uczen' && rola !== 'samorzad') ? domyslnaKlasa : formatujKlase(klasaEl ? klasaEl.value : '');
+    const inst1 = formatujInstrument((inst1El ? inst1El.value : '').trim()) || '-';
+    const inst2 = formatujInstrument((inst2El ? inst2El.value : '').trim());
 
     const nowyUid = generujIdKonta(bazaUczniow);
     const rekord = {
@@ -1630,18 +1783,19 @@ window.dodajUzytkownikaAdmin = function() {
         instrument2: inst2,
         instrument_2: inst2,
         jazz: czyPracownik(rola) ? true : (czyPojedynczyInstrumentJazzowy(inst1) || czyPojedynczyInstrumentJazzowy(inst2)),
-        login: wygenerujLoginZImienia(imie),
-        haslo: losujHaslo9Cyfr(),
+        login: wygenerujUnikalnyLogin(imie, zbiorLoginow()),
         zmieniono_haslo: false
     };
 
-    db.ref('uczniowie/' + nowyUid).set(rekord).then(() => {
+    const zmiany = {};
+    dodajNoweKonto(zmiany, nowyUid, rekord);
+    db.ref().update(zmiany).then(() => {
         if (imieEl) imieEl.value = '';
         if (klasaEl) klasaEl.value = '';
         if (inst1El) inst1El.value = '';
         if (inst2El) inst2El.value = '';
-        alert("Sukces: Dodano konto do systemu: " + imie);
-    });
+        alert("Sukces: Dodano konto do systemu: " + imie + "\nLogowanie zadziała, gdy portiernia przetworzy zadanie (zwykle kilkanaście sekund).");
+    }).catch(err => alert("Błąd: " + err.message));
 };
 
 window.otworzModalEdycjiUcznia = function(uid) {
@@ -1672,10 +1826,17 @@ window.zamknijModalEdycjiUcznia = function() {
 
 window.zapiszEdycjeUcznia = function() {
     const uid = document.getElementById('edit-uczen-uid')?.value;
-    const imie = document.getElementById('edit-uczen-imie')?.value.trim();
+    const imie = normalizujKolejnoscImieNazwisko(document.getElementById('edit-uczen-imie')?.value || '');
     
     if (!uid || !imie) {
         alert("Błąd: Podaj imię i nazwisko użytkownika.");
+        return;
+    }
+
+    const duplikat = znajdzDuplikatUcznia(imie, uid);
+    if (duplikat) {
+        const [, uDup] = duplikat;
+        alert(`Odmowa zapisu: Osoba "${uDup.imie_nazwisko}" już istnieje w bazie!\nKlasa / Rola: ${uDup.klasa || '-'} (${uDup.rola || 'uczen'})\nLogin: ${uDup.login || wygenerujLoginZImienia(uDup.imie_nazwisko)}`);
         return;
     }
     
@@ -1685,16 +1846,16 @@ window.zapiszEdycjeUcznia = function() {
     if (rola === 'nauczyciel') domyslnaKlasa = 'Nauczyciel';
     else if (rola === 'administracja') domyslnaKlasa = 'Administracja';
     else if (rola === 'obsluga') domyslnaKlasa = 'Obsługa';
+    else if (rola === 'gosc') domyslnaKlasa = 'Gość';
     
-    let klasa = document.getElementById('edit-uczen-klasa')?.value.trim();
-    if (!klasa) klasa = '-';
+    let klasa = formatujKlase(document.getElementById('edit-uczen-klasa')?.value || '');
     
     if ((rola !== 'uczen' && rola !== 'samorzad') && klasa === '-') {
         klasa = domyslnaKlasa;
     }
     
-    const i1 = document.getElementById('edit-uczen-inst1')?.value.trim() || '-';
-    const i2 = document.getElementById('edit-uczen-inst2')?.value.trim() || '';
+    const i1 = formatujInstrument(document.getElementById('edit-uczen-inst1')?.value || '') || '-';
+    const i2 = formatujInstrument(document.getElementById('edit-uczen-inst2')?.value || '');
     
     const cBox = document.getElementById('edit-uczen-jazz');
     const jazzRecznie = cBox ? cBox.checked : false;
@@ -1706,16 +1867,17 @@ window.zapiszEdycjeUcznia = function() {
         instrument2: i2,
         instrument_2: i2,
         jazz: jazzRecznie,
-        rola: rola,
-        login: wygenerujLoginZImienia(imie)
+        rola: rola
     }).then(() => {
         zamknijModalEdycjiUcznia();
-    });
+    }).catch(err => alert("Błąd: " + err.message));
 };
 
 window.usunKonto = function(uid, imie) {
     if(confirm(`Usuwanie konta\nCzy na pewno chcesz trwale usunąć konto: ${imie}? Tej operacji nie można cofnąć.`)) {
-        db.ref('uczniowie/' + uid).remove().then(() => {
+        const zmiany = { ['uczniowie/' + uid]: null, ['hasla_startowe/' + uid]: null };
+        dodajZadanieKonta(zmiany, { typ: 'usun', uid: uid });
+        db.ref().update(zmiany).then(() => {
             alert(`Sukces: Konto ${imie} zostało pomyślnie usunięte z bazy.`);
         }).catch(err => {
             alert("Błąd: " + err.message);
@@ -1724,88 +1886,186 @@ window.usunKonto = function(uid, imie) {
 };
 
 window.synchronizujKontaUczniow = function() {
-    const nowaBaza = {};
-    let l = 0;
-    
+    const zgoda = confirm(
+        "Czy na pewno chcesz przebudować loginy i uporządkować bazę?\n\n" +
+        "Ta operacja wykona następujące zmiany:\n" +
+        "• Usunie zduplikowane konta o tym samym imieniu i nazwisku (zostawi konto z aktywną salą lub zmienionym hasłem).\n" +
+        "• Zamieni wpisy w formacie 'Nazwisko Imię' na 'Imię Nazwisko' (na podstawie listy popularnych imion).\n" +
+        "• Uzupełni brakujące loginy i rozdzieli powtarzające się. Pozostałe loginy i wszystkie hasła zostaną bez zmian.\n" +
+        "• Ujednolici format klas (np. 4A) oraz pierwszą wielką literę w nazwach instrumentów."
+    );
+    if (!zgoda) return;
+
+    const grupy = {};
     for (const [uid, u] of Object.entries(bazaUczniow)) {
         if (!u || !u.imie_nazwisko) continue;
-        
-        const okHaslo = u.zmieniono_haslo === true || (u.haslo && /^\d{9}$/.test(String(u.haslo)));
-        const inst2 = u.instrument2 || u.instrument_2 || u.drugi_instrument || "";
-        
+        const klucz = normalizujImieNazwisko(u.imie_nazwisko);
+        if (!grupy[klucz]) grupy[klucz] = [];
+        grupy[klucz].push([uid, u]);
+    }
+
+    const nowaBaza = {}, zmiany = {}, zajeteLoginy = new Set();
+    let l = 0;
+    let usunieteDuplikaty = 0;
+
+    for (const lista of Object.values(grupy)) {
+        let wybrany = lista[0];
+        if (lista.length > 1) {
+            const zSala = lista.find(([, u]) => czyMaAktywnaSale(u));
+            if (zSala) {
+                wybrany = zSala;
+            } else {
+                const zHaslem = lista.find(([, u]) => u.zmieniono_haslo === true);
+                if (zHaslem) wybrany = zHaslem;
+            }
+            usunieteDuplikaty += (lista.length - 1);
+            lista.filter(([id]) => id !== wybrany[0]).forEach(([id]) => {
+                zmiany['hasla_startowe/' + id] = null;
+                dodajZadanieKonta(zmiany, { typ: 'usun', uid: id });
+            });
+        }
+
+        const [uid, u] = wybrany;
+        const inst1 = formatujInstrument(u.instrument || '') || '-';
+        const inst2 = formatujInstrument(u.instrument2 || u.instrument_2 || u.drugi_instrument || '');
+        const klasa = (u.rola && u.rola !== 'uczen' && u.rola !== 'samorzad') ? (u.klasa || '-') : formatujKlase(u.klasa || '');
+
+        const poprawneImie = normalizujKolejnoscImieNazwisko(u.imie_nazwisko);
+        let login = u.login;
+        if (login && !zajeteLoginy.has(login)) zajeteLoginy.add(login);
+        else {
+            // Nowy login nie może trafić na login osoby przetwarzanej później.
+            zbiorLoginow(uid).forEach(x => zajeteLoginy.add(x));
+            login = wygenerujUnikalnyLogin(poprawneImie, zajeteLoginy);
+            zajeteLoginy.clear();
+            Object.values(nowaBaza).forEach(x => zajeteLoginy.add(x.login));
+            zajeteLoginy.add(login);
+            dodajZadanieKonta(zmiany, { typ: 'ustaw', uid: uid, login: login });
+        }
         nowaBaza[uid] = Object.assign({}, u, {
-            login: wygenerujLoginZImienia(u.imie_nazwisko),
-            haslo: okHaslo ? String(u.haslo) : losujHaslo9Cyfr(),
+            imie_nazwisko: poprawneImie,
+            klasa: klasa,
+            login: login,
+            instrument: inst1,
             instrument2: inst2,
             instrument_2: inst2,
             zmieniono_haslo: u.zmieniono_haslo === true
         });
+        delete nowaBaza[uid].haslo;
         l++;
     }
     
-    db.ref('uczniowie').set(nowaBaza).then(() => {
-        alert('Sukces: Przebudowano poprawne loginy dla ' + l + ' kont.');
+    zmiany['uczniowie'] = nowaBaza;
+    db.ref().update(zmiany).then(() => {
+        const msgDup = usunieteDuplikaty > 0 ? `\nUsunięto duplikatów: ${usunieteDuplikaty}.` : '\nBrak duplikatów w bazie.';
+        alert('Sukces: Przebudowano loginy i sformatowano dane dla ' + l + ' kont.' + msgDup);
     });
 };
 
 window.resetujHasloUcznia = function(uid, imie) {
     const noweH = losujHaslo9Cyfr();
     if(confirm(`Reset hasła\nCzy na pewno chcesz zresetować hasło dla użytkownika: ${imie}? Nowe hasło będzie wynosić: ${noweH}`)) {
-        db.ref('uczniowie/' + uid).update({
-            login: wygenerujLoginZImienia(imie),
-            haslo: noweH,
-            zmieniono_haslo: false
-        });
+        const login = (bazaUczniow[uid] && bazaUczniow[uid].login) || wygenerujUnikalnyLogin(imie, zbiorLoginow(uid));
+        const zmiany = {
+            ['uczniowie/' + uid + '/login']: login,
+            ['uczniowie/' + uid + '/zmieniono_haslo']: false,
+            ['hasla_startowe/' + uid]: noweH
+        };
+        dodajZadanieKonta(zmiany, { typ: 'ustaw', uid: uid, login: login, haslo: noweH });
+        db.ref().update(zmiany).catch(err => alert("Błąd: " + err.message));
     }
 };
+
+function pobierzNazwiskoDoSortu(imieNazwisko) {
+    const norm = normalizujKolejnoscImieNazwisko(imieNazwisko);
+    const cz = norm.split(' ').filter(Boolean);
+    return cz.length > 1 ? cz[cz.length - 1] : (cz[0] || '');
+}
+
+function pobierzImieDoSortu(imieNazwisko) {
+    return normalizujKolejnoscImieNazwisko(imieNazwisko);
+}
+
+function pobierzPrzefiltrowaneKonta() {
+    const filtrStr = (document.getElementById('filtr-kont-input')?.value || '').trim().toLowerCase();
+    const filtrRola = document.getElementById('filtr-kont-rola')?.value || 'wszystkie';
+    const sortTryb = document.getElementById('sort-kont-select')?.value || 'imie';
+
+    const wynik = Object.entries(bazaUczniow).filter(([, u]) => {
+        if (!u || !u.imie_nazwisko) return false;
+        const rola = (u.rola || 'uczen').toLowerCase();
+
+        if (filtrRola !== 'wszystkie' && rola !== filtrRola) return false;
+
+        if (filtrStr) {
+            const lg = (u.login || wygenerujLoginZImienia(u.imie_nazwisko)).toLowerCase();
+            const insText = formatujInstrumentyUcznia(u).toLowerCase();
+            const imieL = u.imie_nazwisko.toLowerCase();
+            const klasaL = (u.klasa || '').toLowerCase();
+            if (!imieL.includes(filtrStr) && !lg.includes(filtrStr) && !insText.includes(filtrStr) && !klasaL.includes(filtrStr) && !rola.includes(filtrStr)) {
+                return false;
+            }
+        }
+        return true;
+    });
+
+    wynik.sort((a, b) => {
+        const uA = a[1], uB = b[1];
+        if (sortTryb === 'nazwisko') {
+            const cmp = pobierzNazwiskoDoSortu(uA.imie_nazwisko).localeCompare(pobierzNazwiskoDoSortu(uB.imie_nazwisko), 'pl');
+            return cmp !== 0 ? cmp : uA.imie_nazwisko.localeCompare(uB.imie_nazwisko, 'pl');
+        }
+        if (sortTryb === 'klasa') {
+            const cmp = String(uA.klasa || '').localeCompare(String(uB.klasa || ''), 'pl', { numeric: true });
+            return cmp !== 0 ? cmp : uA.imie_nazwisko.localeCompare(uB.imie_nazwisko, 'pl');
+        }
+        return pobierzImieDoSortu(uA.imie_nazwisko).localeCompare(pobierzImieDoSortu(uB.imie_nazwisko), 'pl');
+    });
+
+    return wynik;
+}
 
 function renderujTabeleKont() {
     const tbody = document.getElementById('tabela-kont-uczniow');
     if (!tbody) return;
     
-    const inpFiltr = document.getElementById('filtr-kont-input');
-    const filtrStr = (inpFiltr ? inpFiltr.value : '').trim().toLowerCase();
-    
     tbody.innerHTML = '';
     const fragment = document.createDocumentFragment();
-    
-    const pUczniowie = Object.entries(bazaUczniow)
-        .filter(e => e[1] && e[1].imie_nazwisko)
-        .sort((a, b) => a[1].imie_nazwisko.localeCompare(b[1].imie_nazwisko));
-        
+    const pUczniowie = pobierzPrzefiltrowaneKonta();
+    const stanZadan = {};
+    Object.values(zadaniaKont).forEach(z => { if (z && z.uid) stanZadan[z.uid] = z.blad ? 'blad' : (stanZadan[z.uid] || 'czeka'); });
+
     pUczniowie.forEach(([uid, u]) => {
         const lg = u.login || wygenerujLoginZImienia(u.imie_nazwisko);
         const insText = formatujInstrumentyUcznia(u);
         const czyJ = czyUczenMaInstrumentJazzowy(u);
         
-        if (filtrStr) {
-            const imieL = u.imie_nazwisko.toLowerCase();
-            const klasaL = (u.klasa || '').toLowerCase();
-            if (!imieL.includes(filtrStr) && !lg.includes(filtrStr) && !insText.toLowerCase().includes(filtrStr) && !klasaL.includes(filtrStr)) {
-                return;
-            }
-        }
-        
+        let badgeZadania = '';
+        if (stanZadan[uid] === 'blad') badgeZadania = ' <span class="emblem emblem-rose ml-1" title="Portiernia nie mogła zmienić konta. Zresetuj hasło, aby spróbować ponownie.">Błąd konta</span>';
+        else if (stanZadan[uid]) badgeZadania = ' <span class="emblem emblem-amber ml-1" title="Zmiana zadziała, gdy włączona będzie aplikacja portierni.">Czeka na portiernię</span>';
+
         const badgeHs = u.zmieniono_haslo === true 
             ? '<span class="emblem emblem-emerald">Własne hasło</span>' 
-            : `<span class="emblem emblem-gold font-mono">${ucieczkaHtml(u.haslo || '-')}</span>`;
+            : `<span class="emblem emblem-gold font-mono">${ucieczkaHtml(haslaStartowe[uid] || '-')}</span>`;
             
-        let rolaBadge = '';
-        if (u.rola === 'samorzad') rolaBadge = '<span class="bg-fuchsia-500/20 text-fuchsia-300 border border-fuchsia-500/30 px-2 py-0.5 rounded text-[10px] uppercase font-bold ml-1 mt-1">Samorząd</span>';
-        else if (u.rola === 'nauczyciel') rolaBadge = '<span class="bg-blue-500/20 text-blue-300 border border-blue-500/30 px-2 py-0.5 rounded text-[10px] uppercase font-bold ml-1 mt-1">Nauczyciel</span>';
-        else if (u.rola === 'administracja') rolaBadge = '<span class="bg-amber-500/20 text-amber-300 border border-amber-500/30 px-2 py-0.5 rounded text-[10px] uppercase font-bold ml-1 mt-1">Admin.</span>';
-        else if (u.rola === 'obsluga') rolaBadge = '<span class="bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 px-2 py-0.5 rounded text-[10px] uppercase font-bold ml-1 mt-1">Obsługa</span>';
+        let rolaBadge = '<span class="bg-white/10 text-slate-300 border border-white/15 px-2 py-0.5 rounded text-[10px] uppercase font-bold">Uczeń</span>';
+        if (u.rola === 'samorzad') rolaBadge = '<span class="bg-fuchsia-500/20 text-fuchsia-300 border border-fuchsia-500/30 px-2 py-0.5 rounded text-[10px] uppercase font-bold">Samorząd</span>';
+        else if (u.rola === 'nauczyciel') rolaBadge = '<span class="bg-blue-500/20 text-blue-300 border border-blue-500/30 px-2 py-0.5 rounded text-[10px] uppercase font-bold">Nauczyciel</span>';
+        else if (u.rola === 'administracja') rolaBadge = '<span class="bg-amber-500/20 text-amber-300 border border-amber-500/30 px-2 py-0.5 rounded text-[10px] uppercase font-bold">Admin.</span>';
+        else if (u.rola === 'obsluga') rolaBadge = '<span class="bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 px-2 py-0.5 rounded text-[10px] uppercase font-bold">Obsługa</span>';
+        else if (u.rola === 'gosc') rolaBadge = '<span class="bg-purple-500/20 text-purple-300 border border-purple-500/30 px-2 py-0.5 rounded text-[10px] uppercase font-bold">Gość</span>';
             
-        const jazzZn = czyJ ? ' <span class="emblem emblem-blue ml-1 mt-1">Jazz</span>' : '';
+        const jazzZn = czyJ && !czyPracownik(u.rola) ? ' <span class="emblem emblem-blue ml-1">Jazz</span>' : '';
         
         const tr = document.createElement('tr');
         tr.className = "hover:bg-white/5";
         
         tr.innerHTML = `
             <td class="py-3 px-3 whitespace-nowrap font-bold text-white">${ucieczkaHtml(u.imie_nazwisko)} <span class="text-slate-400 font-normal">(${ucieczkaHtml(u.klasa || '-')})</span></td>
-            <td class="py-3 px-3 text-slate-200 min-w-[120px]">${ucieczkaHtml(insText)}<div class="flex flex-wrap">${jazzZn}${rolaBadge}</div></td>
+            <td class="py-3 px-3 whitespace-nowrap">${rolaBadge}</td>
+            <td class="py-3 px-3 text-slate-200 min-w-[120px]">${ucieczkaHtml(insText)}${jazzZn}</td>
             <td class="py-3 px-3 font-mono text-blue-300 font-semibold">${ucieczkaHtml(lg)}</td>
-            <td class="py-3 px-3">${badgeHs}</td>
+            <td class="py-3 px-3">${badgeHs}${badgeZadania}</td>
             <td class="py-3 px-3 text-right whitespace-nowrap">
                 <button onclick="otworzModalEdycjiUcznia('${uid}')" class="btn-secondary-glass px-2.5 py-1.5 rounded-lg text-[11px] font-bold mr-1">Edytuj</button>
                 <button onclick="resetujHasloUcznia('${uid}', '${u.imie_nazwisko.replace(/'/g, "\\'")}')" class="btn-secondary-glass px-2.5 py-1.5 rounded-lg text-[11px] font-bold mr-1">Zresetuj</button>
@@ -1833,7 +2093,9 @@ window.importujUczniowZExcela = async function() {
         const sh = wb.worksheets[0];
         if (!sh) { alert("Błąd: Plik Excel jest pusty."); return; }
         
-        const nowiUczniowie = {};
+        const nowiUczniowie = {}, zmiany = {}, zajeteLoginy = zbiorLoginow();
+        const dodaneNazwy = new Set(Object.values(bazaUczniow).filter(u => u && u.imie_nazwisko).map(u => normalizujImieNazwisko(u.imie_nazwisko)));
+        const odrzucone = [];
         let licznikDodanych = 0;
 
         sh.eachRow((row, nr) => {
@@ -1855,7 +2117,15 @@ window.importujUczniowZExcela = async function() {
                 inst2 = c5 || '';
             }
 
+            imieNazw = normalizujKolejnoscImieNazwisko(imieNazw);
             if (imieNazw.length < 3) return;
+
+            const norm = normalizujImieNazwisko(imieNazw);
+            if (dodaneNazwy.has(norm)) {
+                odrzucone.push(`${imieNazw} (już istnieje w bazie)`);
+                return;
+            }
+            dodaneNazwy.add(norm);
 
             let rola = 'uczen';
             let sprawdzKlase = String(klas).toLowerCase();
@@ -1863,7 +2133,12 @@ window.importujUczniowZExcela = async function() {
             if (sprawdzKlase.includes('nauczyciel') || sprawdzKlase.includes('dyrekcja')) { rola = 'nauczyciel'; klas = 'Nauczyciel'; }
             else if (sprawdzKlase.includes('administracja')) { rola = 'administracja'; klas = 'Administracja'; }
             else if (sprawdzKlase.includes('obslug') || sprawdzKlase.includes('obsług')) { rola = 'obsluga'; klas = 'Obsługa'; }
+            else if (sprawdzKlase.includes('gość') || sprawdzKlase.includes('gosc')) { rola = 'gosc'; klas = 'Gość'; }
             else if (sprawdzKlase.includes('pracownik')) { rola = 'nauczyciel'; klas = 'Pracownik szkoły'; }
+            else { klas = formatujKlase(klas); }
+
+            inst1 = formatujInstrument(inst1) || '-';
+            inst2 = formatujInstrument(inst2);
 
             const nowyKodUid = generujIdKonta(Object.assign({}, bazaUczniow, nowiUczniowie));
             nowiUczniowie[nowyKodUid] = {
@@ -1874,19 +2149,24 @@ window.importujUczniowZExcela = async function() {
                 instrument2: inst2,
                 instrument_2: inst2,
                 jazz: czyPracownik(rola) ? true : (czyPojedynczyInstrumentJazzowy(inst1) || czyPojedynczyInstrumentJazzowy(inst2)),
-                login: wygenerujLoginZImienia(imieNazw),
-                haslo: losujHaslo9Cyfr(),
+                login: wygenerujUnikalnyLogin(imieNazw, zajeteLoginy),
                 zmieniono_haslo: false
             };
+            dodajNoweKonto(zmiany, nowyKodUid, nowiUczniowie[nowyKodUid]);
             licznikDodanych++;
         });
 
+        let msgOdrzucone = '';
+        if (odrzucone.length > 0) {
+            msgOdrzucone = `\n\nOdrzucono duplikaty (${odrzucone.length}):\n- ` + odrzucone.slice(0, 15).join('\n- ') + (odrzucone.length > 15 ? `\n...i jeszcze ${odrzucone.length - 15}` : '');
+        }
+
         if (licznikDodanych > 0) {
-            await db.ref('uczniowie').update(nowiUczniowie);
+            await db.ref().update(zmiany);
             fileInp.value = '';
-            alert("Ukończono! Pomyślnie zaimportowano uczniów/pracowników: " + licznikDodanych);
+            alert("Ukończono! Pomyślnie zaimportowano kont: " + licznikDodanych + msgOdrzucone);
         } else {
-            alert("Brak danych: Nie znaleziono poprawnych wierszy do importu.");
+            alert("Nie dodano żadnych nowych kont." + msgOdrzucone);
         }
     } catch (e) {
         alert("Błąd krytyczny: Wystąpił błąd odczytu pliku .xlsx:\n" + e.message);
@@ -1894,12 +2174,19 @@ window.importujUczniowZExcela = async function() {
 };
 
 window.pobierzListeLoginowExcel = async function() {
+    const lista = pobierzPrzefiltrowaneKonta();
+    if (lista.length === 0) {
+        alert("Brak kont do wyeksportowania dla aktualnych filtrów.");
+        return;
+    }
+
     const wb = new ExcelJS.Workbook();
     const sh = wb.addWorksheet('Loginy Uczniów');
     
     sh.columns = [
         { header: 'Imię i Nazwisko', key: 'imie', width: 28 },
-        { header: 'Klasa / Rola', key: 'klasa', width: 14 },
+        { header: 'Rola', key: 'rola', width: 15 },
+        { header: 'Klasa', key: 'klasa', width: 14 },
         { header: 'Instrument 1', key: 'i1', width: 22 },
         { header: 'Drugi instrument', key: 'i2', width: 22 },
         { header: 'Login', key: 'login', width: 24 },
@@ -1908,19 +2195,17 @@ window.pobierzListeLoginowExcel = async function() {
     
     sh.getRow(1).font = { bold: true };
     
-    Object.values(bazaUczniow)
-        .filter(u => u && u.imie_nazwisko)
-        .sort((a, b) => a.imie_nazwisko.localeCompare(b.imie_nazwisko))
-        .forEach(u => {
-            sh.addRow({
-                imie: u.imie_nazwisko,
-                klasa: u.klasa || '-',
-                i1: u.instrument || '-',
-                i2: u.instrument2 || u.instrument_2 || '',
-                login: u.login || wygenerujLoginZImienia(u.imie_nazwisko),
-                haslo: u.zmieniono_haslo ? '(Własne hasło)' : (u.haslo || '-')
-            });
+    lista.forEach(([uid, u]) => {
+        sh.addRow({
+            imie: u.imie_nazwisko,
+            rola: u.rola || 'uczen',
+            klasa: u.klasa || '-',
+            i1: u.instrument || '-',
+            i2: u.instrument2 || u.instrument_2 || '',
+            login: u.login || wygenerujLoginZImienia(u.imie_nazwisko),
+            haslo: u.zmieniono_haslo ? '(Własne hasło)' : (haslaStartowe[uid] || '-')
         });
+    });
         
     const buffer = await wb.xlsx.writeBuffer();
     const blob = new Blob([buffer], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
@@ -1950,18 +2235,12 @@ window.generujPDF = function() {
     const staryTekst = btn ? btn.innerText : 'Generuj PDF';
     if (btn) { btn.innerText = "Pobieranie i Generowanie..."; btn.disabled = true; }
 
-    const najstPam = wszystkieLogi.length > 0 ? (wszystkieLogi[0].czas || '').substring(0, 10) : dzisiajDataString();
-    
-    if (mc + '-01' < najstPam && wszystkieLogi.length >= 1500) {
-        db.ref('statystyki_logi').orderByChild('czas').startAt(mc + '-01 00:00:00').endAt(mc + '-31 23:59:59').once('value', snap => {
-            const pobrane = snap.val();
-            const logiPdf = pobrane ? Object.values(pobrane).filter(x => x && x.czas).sort((a, b) => String(a.czas).localeCompare(String(b.czas))) : [];
-            procesujPDF(logiPdf, mc, autor, kom, btn, staryTekst);
-        });
-    } else {
-        const logiPdf = wszystkieLogi.filter(l => (l.czas || '').startsWith(mc));
+    pobierzLogiZOkresu(mc + '-01', mc + '-31').then(logiPdf => {
         procesujPDF(logiPdf, mc, autor, kom, btn, staryTekst);
-    }
+    }).catch(() => {
+        if (btn) { btn.innerText = staryTekst; btn.disabled = false; }
+        alert("Błąd: Nie udało się pobrać danych do raportu. Sprawdź internet i spróbuj ponownie.");
+    });
 };
 
 function procesujPDF(lPdf, mc, autor, kom, btn, staryTekst) {
@@ -2032,3 +2311,81 @@ function procesujPDF(lPdf, mc, autor, kom, btn, staryTekst) {
         });
     }, 100);
 }
+
+function aktualizujPrzyciskiMotywu() {
+    const isDark = document.documentElement.classList.contains('dark-theme');
+    const ikonaSlonce = '<svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/></svg>';
+    const ikonaKsiezyc = '<svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>';
+    document.querySelectorAll('.theme-toggle-btn').forEach(btn => {
+        btn.innerHTML = isDark ? ikonaSlonce : ikonaKsiezyc;
+        btn.title = isDark ? 'Przełącz na jasny motyw' : 'Przełącz na ciemny motyw';
+    });
+}
+
+window.przelaczMotyw = function() {
+    const isDark = document.documentElement.classList.toggle('dark-theme');
+    localStorage.setItem('posm_theme', isDark ? 'dark' : 'light');
+    aktualizujPrzyciskiMotywu();
+    [1, 2, 3, 4].forEach(n => { if (instancjeW[n]) rysuj(n); });
+};
+
+window.addEventListener('DOMContentLoaded', aktualizujPrzyciskiMotywu);
+
+
+window.zmienHasloAdmina = async function() {
+    const obecneEl = document.getElementById('admin-haslo-obecne');
+    const nowe1El = document.getElementById('admin-haslo-nowe1');
+    const nowe2El = document.getElementById('admin-haslo-nowe2');
+    const btn = document.getElementById('btn-zmien-haslo-admin');
+
+    const obecne = (obecneEl ? obecneEl.value : '').trim();
+    const nowe1 = (nowe1El ? nowe1El.value : '').trim();
+    const nowe2 = (nowe2El ? nowe2El.value : '').trim();
+
+    if (!obecne || !nowe1 || !nowe2) {
+        alert("Wypełnij wszystkie pola.");
+        return;
+    }
+    if (nowe1.length < 6) {
+        alert("Nowe hasło musi mieć minimum 6 znaków.");
+        return;
+    }
+    if (nowe1 !== nowe2) {
+        alert("Nowe hasła nie są identyczne.");
+        return;
+    }
+    if (nowe1 === obecne) {
+        alert("Nowe hasło musi różnić się od obecnego.");
+        return;
+    }
+
+    const user = firebase.auth().currentUser;
+    if (!user) {
+        alert("Brak aktywnej sesji. Zaloguj się ponownie.");
+        return;
+    }
+
+    const orgText = btn ? btn.innerText : 'Zmień hasło panelu';
+    if (btn) { btn.innerText = "Zapisywanie..."; btn.disabled = true; }
+
+    try {
+        const cred = firebase.auth.EmailAuthProvider.credential(user.email, obecne);
+        await user.reauthenticateWithCredential(cred);
+        await user.updatePassword(nowe1);
+
+        if (obecneEl) obecneEl.value = '';
+        if (nowe1El) nowe1El.value = '';
+        if (nowe2El) nowe2El.value = '';
+        alert("Hasło do Panelu Dyrekcji zostało zmienione.");
+    } catch (err) {
+        if (err.code === 'auth/wrong-password' || err.code === 'auth/invalid-credential') {
+            alert("Obecne hasło jest nieprawidłowe.");
+        } else if (err.code === 'auth/weak-password') {
+            alert("Hasło jest zbyt słabe (wymagane minimum 6 znaków).");
+        } else {
+            alert("Błąd zmiany hasła: " + err.message);
+        }
+    } finally {
+        if (btn) { btn.innerText = orgText; btn.disabled = false; }
+    }
+};

@@ -14,7 +14,6 @@ const firebaseConfig = {
 firebase.initializeApp(firebaseConfig);
 const messaging = firebase.messaging();
 
-// Wymuszenie natychmiastowej aktywacji nowej wersji Service Workera
 self.addEventListener('install', (event) => {
     self.skipWaiting();
 });
@@ -23,40 +22,28 @@ self.addEventListener('activate', (event) => {
     event.waitUntil(self.clients.claim());
 });
 
-// Obsługa powiadomień, gdy aplikacja jest w tle lub całkowicie zamknięta
+// Portiernia wysyła same dane, więc powiadomienie pokazujemy tutaj i tylko raz.
 messaging.onBackgroundMessage((payload) => {
-    const notif = payload.notification || payload.data || {};
-    const notificationTitle = notif.title || 'Samorząd Solnej';
-    const notificationOptions = {
-        body: notif.body || '',
-        icon: notif.icon || '/logo-192.png',
-        badge: '/logo-192.png',
+    const d = payload.data || {};
+    if (!d.title) return;
+    const ikona = new URL('logo-192.png', self.registration.scope).href;
+    return self.registration.showNotification(d.title, {
+        body: d.body || '',
+        icon: ikona,
+        badge: ikona,
         vibrate: [200, 100, 200],
-        tag: notif.tag || 'posm-notify',
-        renotify: true,
-        data: {
-            url: (payload.fcmOptions && payload.fcmOptions.link) || (payload.data && payload.data.url) || '/'
-        }
-    };
-
-    return self.registration.showNotification(notificationTitle, notificationOptions);
+        tag: d.tag || 'posm',
+        renotify: true
+    });
 });
 
-// Po kliknięciu w powiadomienie: przejdź do otwartej aplikacji lub otwórz nowe okno
 self.addEventListener('notificationclick', (event) => {
     event.notification.close();
-    const targetUrl = (event.notification.data && event.notification.data.url) || '/';
-
+    const adres = self.registration.scope;
     event.waitUntil(
-        clients.matchAll({ type: 'window', includeUncontrolled: true }).then((windowClients) => {
-            for (const client of windowClients) {
-                if ('focus' in client) {
-                    return client.focus();
-                }
-            }
-            if (clients.openWindow) {
-                return clients.openWindow(targetUrl);
-            }
+        clients.matchAll({ type: 'window', includeUncontrolled: true }).then((okna) => {
+            const okno = okna.find(o => o.url.startsWith(adres) && !o.url.includes('admin.html'));
+            return okno ? okno.focus() : clients.openWindow(adres);
         })
     );
 });
