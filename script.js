@@ -182,21 +182,35 @@ function odmienWolne(n) {
     return n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14) ? 'wolne' : 'wolnych';
 }
 
-// ===== Struny: jedna struna to jedna sala, wolna świeci =====
+// ===== Struny: na szerokim ekranie jedna struna to jedna sala. Na telefonie struna łączy 2-3 sąsiednie sale =====
+// i świeci tym mocniej, im więcej z nich jest wolnych.
+const ODSTEP_STRUN = 13;
+const zestawyStrun = [];
+
 function utworzStruny(canvas, ile) {
-    const ctx = canvas.getContext('2d');
-    const struny = Array.from({ length: ile }, () => ({ swieci: 0, cel: 0, drganie: 0, od: 0 }));
-    let klatka = 0, szer = 0, wys = 0;
+    const ctx = canvas.getContext('2d'), sale = new Array(ile).fill(0);
+    let struny = [], naStrune = 1, klatka = 0, szer = 0, wys = 0, zwykla = [], wolna = [], alfa = .2;
 
-    const x = i => (i + .5) * szer / ile;
+    function wczytajKolory() {
+        const styl = getComputedStyle(canvas), rgb = n => styl.getPropertyValue(n).trim().split(/\s+/).map(Number);
+        zwykla = rgb('--struna'); wolna = rgb('--struna-wolna'); alfa = +styl.getPropertyValue('--struna-alfa');
+        odswiez();
+    }
     // Obrys jak rama fortepianu: krótkie struny po lewej, długie po prawej.
-    const gora = i => wys * (1 - (.2 + .72 * Math.pow(i / (ile - 1), 2.1)));
+    const gora = i => wys * (1 - (.2 + .72 * Math.pow(i / Math.max(1, struny.length - 1), 2.1)));
 
+    function przelicz() {
+        struny.forEach((s, i) => {
+            const grupa = sale.slice(i * naStrune, (i + 1) * naStrune);
+            s.cel = grupa.reduce((a, b) => a + b, 0) / grupa.length;
+        });
+    }
     function rysuj(teraz) {
         klatka = 0;
         let zyje = false;
+        const odstep = szer / struny.length;
         ctx.clearRect(0, 0, szer, wys);
-        ctx.lineWidth = Math.min(3, Math.max(1.6, szer / ile * .34));
+        ctx.lineWidth = Math.min(3.6, Math.max(2, odstep * .24));
         ctx.lineCap = 'round';
         struny.forEach((s, i) => {
             const t = (teraz - s.od) / 1000;
@@ -207,53 +221,80 @@ function utworzStruny(canvas, ile) {
                 if (t < 0) zyje = true;
                 else {
                     const sila = s.drganie * Math.exp(-t * 2.6);
-                    if (sila > .15) { wychylenie = sila * Math.sin(t * (46 - 22 * i / ile)); zyje = true; } else s.drganie = 0;
+                    if (sila > .15) { wychylenie = sila * Math.sin(t * (46 - 22 * i / struny.length)); zyje = true; } else s.drganie = 0;
                 }
             }
-            const px = x(i), y = gora(i);
+            const px = (i + .5) * odstep, y = gora(i), k = s.swieci;
             ctx.beginPath();
             ctx.moveTo(px, wys + 4);
             ctx.quadraticCurveTo(px + wychylenie * 2, (wys + y) / 2, px, y);
-            ctx.strokeStyle = `rgba(${Math.round(255 - 208 * s.swieci)}, ${Math.round(255 - 35 * s.swieci)}, ${Math.round(255 - 147 * s.swieci)}, ${.2 + .8 * s.swieci})`;
+            ctx.strokeStyle = `rgba(${zwykla.map((c, n) => Math.round(c + (wolna[n] - c) * Math.min(1, k * 3))).join(',')},${alfa + (1 - alfa) * k})`;
             ctx.stroke();
         });
         if (zyje) odswiez();
     }
-    function odswiez() { if (!klatka) klatka = requestAnimationFrame(rysuj); }
-    function szarpnij(i, sila, opoznienie = 0) {
-        if (!struny[i]) return;
-        struny[i].od = performance.now() + opoznienie;
-        struny[i].drganie = bezRuchu.matches ? 0 : sila;
+    function odswiez() { if (!klatka && struny.length) klatka = requestAnimationFrame(rysuj); }
+    function szarpnijStrune(s, sila, opoznienie = 0) {
+        if (!s) return;
+        s.od = performance.now() + opoznienie;
+        s.drganie = bezRuchu.matches ? 0 : sila;
         odswiez();
+    }
+    // Zanim płótno dostanie rozmiar, zapamiętujemy przebieg i gramy go potem.
+    let czekajacy = null;
+    function przebiegnij(sila = 6, opoznienie = 0) {
+        if (!struny.length) { czekajacy = [sila, performance.now() + opoznienie]; return; }
+        struny.forEach((s, i) => szarpnijStrune(s, sila, bezRuchu.matches ? 0 : opoznienie + i * 860 / struny.length));
     }
     new ResizeObserver(() => {
         const r = canvas.getBoundingClientRect(), dpr = Math.min(3, window.devicePixelRatio || 1);
         if (!r.width) return;
-        szer = r.width; wys = r.height;
+        szer = canvas.clientWidth; wys = canvas.clientHeight;
         canvas.width = Math.round(szer * dpr); canvas.height = Math.round(wys * dpr);
         ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-        odswiez();
+        naStrune = Math.max(1, Math.ceil(ODSTEP_STRUN * ile / szer));
+        const n = Math.ceil(ile / naStrune);
+        if (struny.length !== n) { struny = Array.from({ length: n }, () => ({ swieci: 0, cel: 0, drganie: 0, od: 0 })); przelicz(); }
+        wczytajKolory();
+        if (czekajacy) { const [sila, kiedy] = czekajacy; czekajacy = null; przebiegnij(sila, Math.max(0, kiedy - performance.now())); }
     }).observe(canvas);
 
-    return {
-        ustaw(i, wolna) { if (struny[i].cel !== +wolna) { struny[i].cel = +wolna; szarpnij(i, 5); } },
-        przebiegnij(sila = 6) { struny.forEach((_, i) => szarpnij(i, sila, bezRuchu.matches ? 0 : i * 11)); },
+    const zestaw = {
+        ustaw(i, jestWolna) {
+            if (sale[i] === +jestWolna) return;
+            sale[i] = +jestWolna;
+            przelicz();
+            szarpnijStrune(struny[Math.floor(i / naStrune)], 5);
+        },
+        przebiegnij,
         ktora(px) { return Math.max(0, Math.min(ile - 1, Math.floor(px / szer * ile))); },
-        szarpnij
+        szarpnij(i, sila) { szarpnijStrune(struny[Math.floor(i / naStrune)], sila); },
+        wczytajKolory
     };
+    zestawyStrun.push(zestaw);
+    return zestaw;
 }
 
-let strunySal = null, podgladStruny = null, licznikPokazany = null;
+let strunySal = null, podgladStruny = null, licznikPokazany = null, scenaOdslonieta = 0;
 
-function uruchomStrunyWejscia() {
-    const canvas = document.getElementById('struny-wejscie');
-    const struny = utworzStruny(canvas, 78);
-    struny.przebiegnij(7);
+// Struny do zabawy: drgają pod palcem.
+function strunyPodPalcem(idPlotna, ile, idPola) {
+    const canvas = document.getElementById(idPlotna), struny = utworzStruny(canvas, ile);
     let ostatnia = -1;
-    document.getElementById('ekran-logowania').addEventListener('pointermove', e => {
-        const i = struny.ktora(e.clientX);
+    const pole = document.getElementById(idPola);
+    pole.addEventListener('pointermove', e => {
+        const i = struny.ktora(e.clientX - canvas.getBoundingClientRect().left);
         if (i !== ostatnia) { ostatnia = i; struny.szarpnij(i, 6); }
     });
+    pole.addEventListener('pointerleave', () => { ostatnia = -1; });
+    return struny;
+}
+
+let strunyInstrumentu = null;
+function uruchomStrunyWejscia() {
+    strunyPodPalcem('struny-wejscie', 60, 'ekran-logowania').przebiegnij(7);
+    strunyInstrumentu = strunyPodPalcem('struny-instrument', 22, 'plytka-instrument');
+    for (let i = 0; i < 22; i++) strunyInstrumentu.ustaw(i, true);
 }
 
 function pokazNaScenie(duze, male, wolna) {
@@ -360,6 +401,7 @@ window.przelaczZakladkeUcznia = function(nazwa) {
     pokazEkran('widok-' + nazwa, 'flex');
     aktywnaZakladkaId = nazwa;
     ustawKolorPaska();
+    if (nazwa === 'start') strunyInstrumentu.przebiegnij(7);
     window.scrollTo(0, 0);
 };
 
@@ -374,11 +416,40 @@ function sprawdzUprawnieniaSamorzadu() {
     }
 }
 
+// Długość najdłuższego słowa: CSS dobiera do niej wielkość liter, żeby nic nie wyszło poza ekran.
+function najdluzszeSlowo(tekst) { return Math.max(4, ...String(tekst).split(/\s+|(?<=-)/).map(x => x.length)); }
+
+// Znak szkoły rysuje się kreska po kresce, a potem ekran zwija się w górną scenę z salami.
 function uruchomAnimacjePowitania(daneUcznia, callback) {
-    const imie = daneUcznia.imie_nazwisko ? daneUcznia.imie_nazwisko.split(' ')[0] : '';
-    document.getElementById('ekran-powitania').innerHTML = `<span>${imie ? 'Cześć, ' + ucieczkaHtml(imie) : 'Cześć!'}</span>`;
+    const el = document.getElementById('ekran-powitania');
+    const imie = String(daneUcznia.imie_nazwisko || '').trim().split(/\s+/)[0];
+    const slowa = imie ? ['Cześć,', imie] : ['Cześć!'];
+    let nr = 0;
+    const litery = slowa.map(sl => `<span class="slowo">${[...sl].map(l => `<span style="--i:${nr++}">${ucieczkaHtml(l)}</span>`).join('')}</span>`).join('');
+    el.innerHTML = `<div class="powitanie-srodek"><svg class="znak" viewBox="200 186 501 342" aria-hidden="true">${document.getElementById('znak').innerHTML}</svg><p style="--n:${najdluzszeSlowo(slowa.join(' '))}" aria-label="${ucieczkaHtml(slowa.join(' '))}"><span aria-hidden="true">${litery}</span></p></div>`;
+    el.querySelectorAll('.znak path').forEach((p, i) => { p.setAttribute('pathLength', '1'); p.style.setProperty('--i', i); });
     pokazEkran('ekran-powitania');
-    setTimeout(() => { callback(); ukryjEkran('ekran-powitania'); }, 1350);
+
+    let odsloniete = false;
+    const odslon = () => {
+        if (odsloniete) return;
+        odsloniete = true;
+        scenaOdslonieta = performance.now() + (bezRuchu.matches ? 0 : 650);
+        callback();
+        if (bezRuchu.matches) { ukryjEkran('ekran-powitania'); return; }
+        setTimeout(() => {
+            const dol = document.getElementById('scena').getBoundingClientRect().bottom;
+            const rog = getComputedStyle(document.getElementById('scena')).borderBottomLeftRadius;
+            const animacje = [
+                el.firstElementChild.animate([{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'translateY(-60px)' }], { duration: 380, easing: 'cubic-bezier(.5, 0, .8, .4)', fill: 'forwards' }),
+                el.animate([{ clipPath: 'inset(0 0 0 0 round 0 0 0px 0px)' }, { clipPath: `inset(0 0 ${Math.max(0, window.innerHeight - dol)}px 0 round 0 0 ${rog} ${rog})` }], { duration: 800, delay: 120, easing: 'cubic-bezier(.7, 0, .15, 1)', fill: 'both' }),
+                el.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 260, delay: 700, fill: 'forwards' })
+            ];
+            setTimeout(() => { ukryjEkran('ekran-powitania'); animacje.forEach(a => a.cancel()); el.innerHTML = ''; }, 980);
+        }, 60);
+    };
+    el.onclick = odslon; // Dotknięcie pomija powitanie.
+    setTimeout(odslon, bezRuchu.matches ? 700 : 2000);
 }
 
 function komunikatBleduLogowania(err) {
@@ -519,7 +590,9 @@ function odswiezDaneProfiluUI() {
         const krotkaNazwa = sformatujImieINazwiskoKropka(zalogowanyUczen.imie_nazwisko);
 
         document.getElementById('nav-uczen-info').innerText = krotkaNazwa + (zalogowanyUczen.klasa ? ', ' + zalogowanyUczen.klasa : '');
-        document.getElementById('start-powitanie').innerText = zalogowanyUczen.imie_nazwisko || 'Uczeń';
+        const nazwisko = document.getElementById('start-powitanie');
+        nazwisko.innerText = zalogowanyUczen.imie_nazwisko || 'Uczeń';
+        nazwisko.style.setProperty('--n', najdluzszeSlowo(nazwisko.innerText));
         document.getElementById('start-klasa').innerText = zalogowanyUczen.rola === 'gosc' ? 'Gość' : (czyKontoToPracownik(zalogowanyUczen) ? 'Pracownik szkoły' : 'Klasa ' + (zalogowanyUczen.klasa || '-'));
         document.getElementById('start-awatar').innerText = (zalogowanyUczen.imie_nazwisko || 'U').trim().split(/\s+/).slice(0, 2).map(x => x.charAt(0)).join('').toUpperCase();
 
@@ -633,7 +706,7 @@ function renderujPowiadomienia() {
     const otwarteUlubione = otwartyWyborCzasu === 'ulubione';
     const doKiedy = konce.length ? 'do ' + godzinaZ(Math.max(...konce)) : '';
     ustawHtml(document.getElementById('powiadomienia-ulubione'),
-        `<button type="button" class="story dzwonek ${doKiedy ? 'wlaczony' : ''}" aria-expanded="${otwarteUlubione}" aria-label="Powiadomienia o ulubionych salach${doKiedy ? ', włączone ' + doKiedy : ''}" onclick="przelaczWyborCzasu('ulubione')"><b>${ikona('dzwonek')}</b>${doKiedy || 'Powiadom'}</button>`);
+        `<button type="button" class="btn-powiadom ${doKiedy ? 'wlaczony' : ''}" aria-expanded="${otwarteUlubione}" aria-label="Powiadomienia o ulubionych salach${doKiedy ? ', włączone ' + doKiedy : ''}" onclick="przelaczWyborCzasu('ulubione')">${ikona('dzwonek')}${doKiedy ? doKiedy.charAt(0).toUpperCase() + doKiedy.slice(1) : 'Powiadom'}</button>`);
     ustawHtml(document.getElementById('powiadomienia-ulubione-czasy'), !otwarteUlubione ? '' : (doKiedy
         ? wlaczonyPanel(`Damy znać ${doKiedy}${konce.length < ulubioneSale.length ? ` (sale: ${konce.length} z ${ulubioneSale.length})` : ''}`, 'wylaczPowiadomieniaUlubionych')
         : wyborCzasu('wlaczPowiadomieniaUlubionych', 'Damy znać o wolnej sali przez najbliższe:')));
@@ -721,8 +794,9 @@ function renderujWidokStart() {
     saleDoLicznikaWolnych.forEach((nr, i) => strunySal.ustaw(i, (aktualneStatusy[nr] || 'WOLNA') === 'WOLNA'));
     if (licznikPokazany === null) {
         // Pierwsze wejście: struny zapalają się kolejno, a liczba rośnie razem z nimi.
-        strunySal.przebiegnij();
-        const start = performance.now(), trwa = bezRuchu.matches ? 1 : saleDoLicznikaWolnych.length * 11;
+        const czekaj = Math.max(0, scenaOdslonieta - performance.now());
+        strunySal.przebiegnij(6, czekaj);
+        const start = performance.now() + czekaj, trwa = bezRuchu.matches ? 1 : saleDoLicznikaWolnych.length * 11;
         const krok = t => {
             const p = Math.min(1, Math.max(0, (t - start) / trwa));
             if (!podgladStruny) pokazNaScenie(Math.round(licznikPokazany * p), opis);
@@ -752,6 +826,26 @@ function nasluchujAnkietIPropozycji() {
         wszystkieZgody = snap.val() || {};
         renderujZgodyUcznia();
     });
+}
+
+const GODZINY_SZKOLY = [['Niedziela', '8:00–19:00', 'tylko za zgodą'], ['Poniedziałek', '7:00–21:00', 'klucze do 20:00'], ['Wtorek', '7:00–21:00', 'klucze do 20:00'], ['Środa', '7:00–21:00', 'klucze do 20:00'],
+    ['Czwartek', '7:00–21:00', 'klucze do 20:00'], ['Piątek', '7:00–21:00', 'klucze do 20:00'], ['Sobota', '8:00–17:00', 'za zgodą do 19:00']];
+
+function renderujPlytkiKonta() {
+    const wolne = ulubioneSale.filter(nr => klasaStatusu(aktualneStatusy[nr]) === 'wolna');
+    document.getElementById('konto-ulubione').innerText = ulubioneSale.length ? `${wolne.length} z ${ulubioneSale.length}` : 'Brak';
+    document.getElementById('konto-ulubione-opis').innerText = !ulubioneSale.length ? 'dodasz je gwiazdką' : (wolne.length ? 'teraz ' + odmienWolne(wolne.length) : 'żadna nie jest wolna');
+    const [dzien, godziny, opis] = GODZINY_SZKOLY[new Date().getDay()];
+    document.getElementById('konto-dzien').innerText = dzien;
+    document.getElementById('konto-godziny').innerText = godziny;
+    document.getElementById('konto-godziny-opis').innerText = opis;
+}
+
+// Anonimowych nie pokazujemy, bo aplikacja celowo nie wie, czyje są.
+function renderujMojePropozycje() {
+    const moje = czyKontoToPracownik(zalogowanyUczen) ? [] : Object.values(wszystkiePropozycje).filter(p => p.autor_uid === zalogowanyUid).sort((a, b) => (b.czas || '').localeCompare(a.czas || ''));
+    document.getElementById('sekcja-moje-propozycje').classList.toggle('ukryta', !moje.length);
+    document.getElementById('moje-propozycje').innerHTML = moje.slice(0, 5).map(p => `<button type="button" class="wiersz wiersz-stan" onclick="przelaczZakladkeUcznia('propozycje')"><span>${ucieczkaHtml(p.tytul || '')}</span><small>${ucieczkaHtml(p.status || 'Nowa')}</small></button>`).join('');
 }
 
 function renderujLiczbyProfilu() {
@@ -864,6 +958,7 @@ window.wyslijKomentarz = function(id) {
 
 function renderujPropozycjeUcznia() {
     renderujLiczbyProfilu();
+    renderujMojePropozycje();
     const kon = document.getElementById('lista-propozycji-uczen');
     if (!kon) return;
     const lista = Object.entries(wszystkiePropozycje).map(e => Object.assign({ id: e[0] }, e[1])).sort((a, b) => (b.czas || '').localeCompare(a.czas || ''));
@@ -924,7 +1019,7 @@ function klasaStatusu(status) {
 }
 
 function klasyKafelka(nr) {
-    return `sala ${klasaStatusu(aktualneStatusy[nr])}${nr.length > 4 ? ' nazwana' : ''}`;
+    return `sala ${klasaStatusu(aktualneStatusy[nr])}${/^\d/.test(nr) ? '' : ' nazwana'}`;
 }
 
 function skrocNazweSali(nr) {
@@ -972,16 +1067,17 @@ function renderujTabliceFizyczna() {
 
 function renderujUlubione() {
     renderujLiczbyProfilu();
+    renderujPlytkiKonta();
     const sek = document.getElementById('sekcja-ulubione'), grid = document.getElementById('grid-ulubione');
     if (!sek || !grid) return;
     if (ulubioneSale.length === 0) { otwartyWyborCzasu = null; ukryjEkran('sekcja-ulubione'); return; }
     pokazEkran('sekcja-ulubione', 'block');
     renderujPowiadomienia();
-    // Wolne na początku, jak nowe relacje.
+    // Wolne na początku.
     const zajete = nr => klasaStatusu(aktualneStatusy[nr]) === 'wolna' ? 0 : 1;
     ustawHtml(grid, [...ulubioneSale].sort((a, b) => zajete(a) - zajete(b)).map(nr => {
         const st = klasaStatusu(aktualneStatusy[nr]), opis = { wolna: 'wolna', zajeta: 'zajęta', blokada: 'blokada' }[st];
-        return `<button type="button" id="ulub-sala-${nr}" onclick="otworzModalSali('${nr}')" class="story ${st === 'wolna' ? 'jest-wolna' : ''} ${nr.length > 4 ? 'dluga' : ''}"><b>${ucieczkaHtml(nr)}</b>${opis}</button>`;
+        return `<button type="button" id="ulub-sala-${nr}" onclick="otworzModalSali('${nr}')" class="ulub ${st} ${nr.length > 4 ? 'dluga' : ''}"><b>${ucieczkaHtml(nr)}</b><span>${opis.charAt(0).toUpperCase() + opis.slice(1)}</span></button>`;
     }).join(''));
 }
 
@@ -1316,17 +1412,21 @@ window.renderujPanelBanowSamorzad = function() {
 function aktualizujPrzyciskiMotywu() {
     const isDark = document.documentElement.classList.contains('dark-theme');
     document.querySelectorAll('.theme-toggle-btn').forEach(btn => { btn.innerText = isDark ? 'Jasny motyw' : 'Ciemny motyw'; });
+    document.getElementById('motyw-jasny').setAttribute('aria-pressed', !isDark);
+    document.getElementById('motyw-ciemny').setAttribute('aria-pressed', isDark);
+    zestawyStrun.forEach(z => z.wczytajKolory());
     ustawKolorPaska();
 }
 
 function ustawKolorPaska() {
     const ciemny = document.documentElement.classList.contains('dark-theme');
-    const czarnaGora = !aktywnaZakladkaId || aktywnaZakladkaId === 'salki' || aktywnaZakladkaId === 'start';
-    document.querySelector('meta[name="theme-color"]').setAttribute('content', ciemny || czarnaGora ? '#000000' : '#ffffff');
+    const szaraGora = !aktywnaZakladkaId || aktywnaZakladkaId === 'salki' || aktywnaZakladkaId === 'start';
+    document.querySelector('meta[name="theme-color"]').setAttribute('content', ciemny ? '#000000' : (szaraGora ? '#e3e3e6' : '#ffffff'));
 }
 
-window.przelaczMotyw = function() {
-    const isDark = document.documentElement.classList.toggle('dark-theme');
-    localStorage.setItem('posm_theme', isDark ? 'dark' : 'light');
+window.ustawMotyw = function(ciemny) {
+    document.documentElement.classList.toggle('dark-theme', ciemny);
+    localStorage.setItem('posm_theme', ciemny ? 'dark' : 'light');
     aktualizujPrzyciskiMotywu();
 };
+window.przelaczMotyw = () => ustawMotyw(!document.documentElement.classList.contains('dark-theme'));

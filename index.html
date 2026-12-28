@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-    <meta name="theme-color" content="#000000">
+    <meta name="theme-color" content="#e3e3e6">
     <script>
         if (localStorage.getItem('posm_theme') === 'dark') document.documentElement.classList.add('dark-theme');
     </script>
@@ -20,8 +20,8 @@
 
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400..700&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="style.css?v=6">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:opsz,wght@14..32,400..700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="style.css?v=7">
 
     <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-app.js"></script>
     <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-auth.js"></script>
@@ -42,6 +42,10 @@
             <symbol id="i-zamknij" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
             <symbol id="i-siatka" viewBox="0 0 24 24"><rect x="3.500" y="5" width="17" height="14" rx="1.500"/><path d="M3.500 12h17M9 5v14M15 5v14"/></symbol>
             <symbol id="i-lista" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></symbol>
+            <symbol id="znak" viewBox="200 186 501 342"><path d="M208 440L208 288"/><path d="M224 440L224 306"/><path d="M240 440L240 326"/><path d="M256 440L256 345"/><path d="M272 440L272 364"/><path d="M208 288L320 416"/><path d="M224 271L323 382"/><path d="M240 255L324 350"/><path d="M256 239L326 318"/><path d="M272 223L328 285"/><path d="M320 416L331 260"/><path d="M335 401L343 274"/><path d="M351 384L357 290"/><path d="M368 368L372 306"/><path d="M384 352L387 323"/><path d="M331 260L570 520"/><path d="M347 243L600 520"/><path d="M363 227L631 520"/><path d="M379 210L662 520"/><path d="M395 194L693 520"/><path d="M208 440L470 440"/><path d="M224 460L464 460"/><path d="M240 480L464 480"/><path d="M256 500L464 500"/><path d="M272 520L470 520"/><path d="M447 440L447 520"/><path d="M470 440V520" stroke-width="13" stroke-linecap="butt"/><path d="M431 470v.1M431 490v.1" stroke-width="8"/></symbol>
+            <symbol id="i-klodka" viewBox="0 0 24 24"><rect x="5" y="10.500" width="14" height="10" rx="2.500"/><path d="M8 10.500V8a4 4 0 0 1 8 0v2.500"/></symbol>
+            <symbol id="i-glob" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.500"/><path d="M3.500 12h17M12 3.500c5 5 5 12 0 17M12 3.500c-5 5-5 12 0 17"/></symbol>
+            <symbol id="i-wyjscie" viewBox="0 0 24 24"><path d="M10 4H5v16h5M9.500 12H20M16 8l4 4-4 4"/></symbol>
             <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
             <symbol id="i-gora" viewBox="0 0 24 24"><path d="M12 3.500 20.500 13H16v7.500H8V13H3.500z"/></symbol>
             <symbol id="i-dol" viewBox="0 0 24 24"><path d="M12 20.500 3.500 11H8V3.500h8V11h4.500z"/></symbol>
@@ -83,7 +87,7 @@
     <div id="ekran-glowny" class="hidden aplikacja">
         <header class="gora">
             <div class="gora-tresc">
-                <span class="logo"><img src="logo.png" alt=""></span>
+                <span class="logo"><svg class="znak" aria-hidden="true"><use href="#znak"/></svg></span>
                 <div class="nazwy"><span class="nazwa">Samorząd Solnej</span><span id="nav-uczen-info" class="kto">-</span></div>
                 <nav class="zakladki" aria-label="Główne menu">
                     <button onclick="przelaczZakladkeUcznia('salki')" id="tab-uczen-salki" class="zakladka active"><svg class="ik"><use href="#i-klucz"/></svg><span>Salki</span></button>
@@ -102,9 +106,9 @@
             </div>
 
             <section id="sekcja-ulubione" class="hidden ulubione">
-                <h2 class="sr">Ulubione sale</h2>
-                <div class="stories"><div id="powiadomienia-ulubione"></div><div id="grid-ulubione"></div></div>
+                <div class="grupa-gora"><h2>Ulubione</h2><div id="powiadomienia-ulubione"></div></div>
                 <div id="powiadomienia-ulubione-czasy"></div>
+                <div id="grid-ulubione" class="ulub-rzad"></div>
             </section>
 
             <div class="pasek">
@@ -145,9 +149,9 @@
             </div>
 
             <div class="legenda">
-                <span><i class="probka wolna"></i>Wolna</span>
-                <span><i class="probka zajeta"></i>Zajęta</span>
-                <span><i class="probka blokada"></i>Blokada</span>
+                <span><i class="probka wolna">1</i>Wolna</span>
+                <span><i class="probka zajeta">1</i>Zajęta</span>
+                <span><i class="probka blokada">1</i>Blokada</span>
                 <span><i class="kropka"></i>Pracownik szkoły</span>
             </div>
 
@@ -186,21 +190,37 @@
                 </div>
                 <div><h1 id="start-powitanie">-</h1><p id="start-klasa" class="cichy">-</p></div>
             </div>
-            <dl class="dane">
-                <div><dt id="label-instr-1">Główny instrument</dt><dd id="start-instr-1">-</dd></div>
-                <div><dt>Drugi instrument</dt><dd id="start-instr-2">Brak</dd></div>
-            </dl>
+            <div class="mozaika">
+                <div class="plytka plytka-instrument" id="plytka-instrument">
+                    <canvas id="struny-instrument" aria-hidden="true"></canvas>
+                    <p id="label-instr-1">Główny instrument</p>
+                    <b id="start-instr-1">-</b>
+                    <p>Drugi: <span id="start-instr-2">Brak</span></p>
+                </div>
+                <button type="button" class="plytka" onclick="przelaczZakladkeUcznia('salki')"><span>Ulubione sale</span><b id="konto-ulubione">-</b><span id="konto-ulubione-opis"></span></button>
+                <div class="plytka"><p id="konto-dzien">-</p><b id="konto-godziny">-</b><p id="konto-godziny-opis"></p></div>
+            </div>
             <section>
                 <h2>Zgody weekendowe</h2>
                 <div id="start-lista-zgod"></div>
             </section>
+            <section id="sekcja-moje-propozycje" class="ukryta">
+                <h2>Twoje propozycje</h2>
+                <div id="moje-propozycje" class="wiersze"></div>
+            </section>
+            <section>
+                <h2>Wygląd</h2>
+                <div class="motywy">
+                    <button type="button" id="motyw-jasny" onclick="ustawMotyw(false)" class="motyw"><i class="ekranik"><svg><use href="#znak"/></svg></i>Jasny</button>
+                    <button type="button" id="motyw-ciemny" onclick="ustawMotyw(true)" class="motyw"><i class="ekranik ciemny"><svg><use href="#znak"/></svg></i>Ciemny</button>
+                </div>
+            </section>
             <section>
                 <h2>Ustawienia</h2>
                 <div class="wiersze">
-                    <button type="button" onclick="przelaczMotyw()" class="wiersz theme-toggle-btn">Ciemny motyw</button>
-                    <button type="button" onclick="otworzModalZmianyHasla()" class="wiersz">Zmień hasło</button>
-                    <a href="https://muzycznanasolnej.pl/" class="wiersz">Strona szkoły</a>
-                    <button type="button" onclick="wylogujUcznia()" class="wiersz grozny">Wyloguj się</button>
+                    <button type="button" onclick="otworzModalZmianyHasla()" class="wiersz"><svg class="ik"><use href="#i-klodka"/></svg>Zmień hasło</button>
+                    <a href="https://muzycznanasolnej.pl/" class="wiersz"><svg class="ik"><use href="#i-glob"/></svg>Strona szkoły</a>
+                    <button type="button" onclick="wylogujUcznia()" class="wiersz grozny"><svg class="ik"><use href="#i-wyjscie"/></svg>Wyloguj się</button>
                 </div>
             </section>
         </main>
@@ -231,6 +251,8 @@
                 <div id="lista-zbanowanych-samorzad" class="wpisy" style="margin-top:14px"></div>
             </section>
         </main>
+
+        <footer class="stopka"><svg class="znak" aria-hidden="true"><use href="#znak"/></svg><p>Zrealizowano przez Samorząd Uczniowski 26/27</p></footer>
     </div>
 
     <div id="modal-sala-uczen" class="okno hidden" role="dialog" aria-modal="true" aria-labelledby="akcja-sala-tytul">
@@ -298,6 +320,6 @@
         </div>
     </div>
 
-    <script src="script.js?v=6"></script>
+    <script src="script.js?v=7"></script>
 </body>
 </html>
