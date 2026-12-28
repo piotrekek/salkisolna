@@ -10,34 +10,262 @@ const firebaseConfig = {
 firebase.initializeApp(firebaseConfig);
 const db = firebase.database();
 
+
+// Dwa konta z dostępem do panelu. Każde ma własne hasło, a te same adresy są wpisane w regułach bazy.
+const KONTA_PANELU = [
+    { email: 'admin@posm.pl', nazwa: 'Dyrekcja' },
+    { email: 'opiekun@posm.pl', nazwa: 'Opiekun strony' }
+];
+const kontoPanelu = email => KONTA_PANELU.find(k => k.email === email);
+
 let wszystkieLogi = [];
-let aktualnieFiltrowaneLogi = [];
-let statusySal = {};
-let usterkiSal = {};
+let statusySal = {}, usterkiSal = {}, aktywneWydania = {};
 let bazaUczniow = {}, haslaStartowe = {}, zadaniaKont = {};
-let zgodyWeekendowe = {};
-let zgodyGoscie = {};
-let aktywneWydania = {};
-let obecnyTryb = 'last7';
-let nazwaOkresu = 'Ostatnie_7_dni';
-let trybWykresu1 = 'top'; 
-let globalnyRankingSal = [];
+let zgodyWeekendowe = {}, zgodyGoscie = {};
 let zaznaczeniUczniowieZgody = new Set();
-let czyZaawansowaneZgodyOtwarte = false;
+
+const grupySal = [
+    { id: 'IIst', nazwa: '1 Piętro', sale: ['101','102','103','104','105','106','107','108','109','110','111','112','113','114','115','116','117','118','119','120','122','128','129','130','131','132','140','141','142','143','144','145','146','147'] },
+    { id: 'Ist', nazwa: 'Parter', sale: ['1','2','3','4','5','6','7','8','9','10','11','12','13','14','15','16','17','18','19','20','22','40','41','42','43','44','45','46','47','48','49','52','57B'] },
+    { id: 'Jazz', nazwa: 'Sale Jazzowe', sale: ['01','02','03','04','06','07','08'] },
+    { id: 'Inne', nazwa: 'Sale Inne', sale: ['Koncertowa','Kameralna','Lustrzana','Kryształowa'] },
+    { id: 'Klucze', nazwa: 'Klucze', sale: ['Blokada fortepianu','Szatnie','Organy','Studio oświetlenie','Studio kameralna','Dach'] }
+];
+
+const bezPrefiksuSala = ['Blokada fortepianu', 'Szatnie', 'Organy', 'Studio oświetlenie', 'Studio kameralna', 'Dach'];
+// Klucze do szaf i organów nie są salami, więc się nie liczą.
+const saleDoLicznika = ['Jazz', 'Ist', 'IIst', 'Inne'].flatMap(id => grupySal.find(g => g.id === id).sale);
+const nazwaSali = nr => bezPrefiksuSala.includes(nr) || !/^\d/.test(nr) ? nr : 'Sala ' + nr;
+
+const el = id => document.getElementById(id);
+const pokazGdy = (id, warunek) => el(id).classList.toggle('hidden', !warunek);
+
+// ===== Okna i komunikaty, tak samo jak na stronie uczniów =====
+function pokazAlert(tytul, tresc) {
+    el('custom-alert-title').innerText = tytul;
+    el('custom-alert-text').innerText = tresc;
+    pokazEkran('custom-alert-modal');
+}
+function zamknijAlert() { ukryjEkran('custom-alert-modal'); }
+const pokazBlad = err => pokazAlert('Nie udało się', 'Sprawdź internet i spróbuj ponownie.' + (err && err.message ? '\n\n' + err.message : ''));
+
+// slowo: przy nieodwracalnych rzeczach trzeba je przepisać, żeby odblokować przycisk.
+function pokazConfirm(tytul, tresc, przycisk, akcja, slowo) {
+    el('custom-confirm-title').innerText = tytul;
+    el('custom-confirm-text').innerText = tresc;
+    const btn = el('custom-confirm-btn'), pole = el('custom-confirm-slowo');
+    btn.innerText = przycisk;
+    pole.value = '';
+    btn.disabled = !!slowo;
+    pokazGdy('custom-confirm-przepisz', !!slowo);
+    if (slowo) document.querySelector('#custom-confirm-przepisz label').innerText = `Wpisz ${slowo}, żeby potwierdzić`;
+    pole.oninput = () => { btn.disabled = pole.value.trim().toUpperCase() !== slowo; };
+    btn.onclick = () => { zamknijConfirm(); akcja(); };
+    pokazEkran('custom-confirm-modal');
+}
+function zamknijConfirm() { ukryjEkran('custom-confirm-modal'); }
+
+// Szybkie dwa kliknięcia nie mogą zapisać tego samego dwa razy.
+const wysylane = new Set();
+function wyslijRaz(co, wyslij) {
+    if (wysylane.has(co)) return Promise.resolve();
+    wysylane.add(co);
+    return wyslij().catch(pokazBlad).finally(() => wysylane.delete(co));
+}
+
+// Otwarte okna i elementy, na które ma wrócić fokus po ich zamknięciu.
+let otwarteOkna = [];
 
 function ukryjEkran(id) {
     const el = document.getElementById(id);
-    if (el) {
+    if (!el) return;
+    const okno = otwarteOkna.find(o => o.id === id);
+    const schowaj = () => {
+        el.classList.remove('zamykane');
         el.style.setProperty('display', 'none', 'important');
         el.classList.add('hidden');
-    }
+    };
+    if (!okno) { if (!el.classList.contains('zamykane')) schowaj(); return; }
+    zamknijRuchem(el, schowaj);
+    otwarteOkna = otwarteOkna.filter(o => o !== okno);
+    document.getElementById('ekran-dashboardu').inert = otwarteOkna.length > 0;
+    // Kafelek sali mógł zostać narysowany od nowa, więc szukamy go też po id.
+    const cel = okno.fokus && okno.fokus.isConnected ? okno.fokus : document.getElementById(okno.fokusId);
+    if (cel) cel.focus({ preventScroll: true });
 }
-function pokazEkran(id, typ = 'flex') {
+
+const bezRuchu = window.matchMedia('(prefers-reduced-motion: reduce)');
+
+// Okno zjeżdża w dół z miejsca, w którym puścił je palec.
+function zamknijRuchem(el, schowaj) {
+    const tresc = el.querySelector('.okno-tresc');
+    if (bezRuchu.matches) { tresc.style.transform = ''; schowaj(); return; }
+    const naSrodku = el.classList.contains('okno-male') || window.innerWidth >= 860;
+    el.classList.add('zamykane');
+    const ruch = tresc.animate([{ transform: tresc.style.transform || 'none', opacity: 1 }, naSrodku ? { transform: 'scale(.94)', opacity: 0 } : { transform: 'translateY(100%)', opacity: 1 }],
+        { duration: naSrodku ? 160 : 260, easing: 'cubic-bezier(.4, 0, .9, .6)', fill: 'forwards' });
+    let gotowe = false;
+    const koniec = () => {
+        if (gotowe) return;
+        gotowe = true;
+        // Okno otwarte ponownie w trakcie zamykania zostaje na ekranie.
+        if (otwarteOkna.some(o => o.id === el.id)) return;
+        schowaj();
+        tresc.style.transform = '';
+        ruch.cancel();
+    };
+    ruch.onfinish = koniec;
+    setTimeout(koniec, 400);
+}
+
+// Przeciągnięcie okna w dół je zamyka.
+document.addEventListener('pointerdown', e => {
+    const uchwyt = e.target.closest('.okno-gora');
+    if (!uchwyt || e.target.closest('button') || window.innerWidth >= 860) return;
+    const tresc = uchwyt.closest('.okno-tresc'), start = e.clientY, czas = performance.now();
+    let dy = 0;
+    uchwyt.setPointerCapture(e.pointerId);
+    const ruszaj = ev => { dy = Math.max(0, ev.clientY - start); tresc.style.animation = 'none'; tresc.style.transform = `translateY(${dy}px)`; };
+    const pusc = () => {
+        uchwyt.removeEventListener('pointermove', ruszaj);
+        uchwyt.removeEventListener('pointerup', pusc);
+        uchwyt.removeEventListener('pointercancel', pusc);
+        if (dy > 110 || (dy > 30 && dy / (performance.now() - czas) > .6)) { ukryjEkran(uchwyt.closest('.okno').id); return; }
+        if (dy) tresc.animate([{ transform: `translateY(${dy}px)` }, { transform: 'none' }], { duration: 350, easing: 'cubic-bezier(.16, 1, .3, 1)' });
+        tresc.style.transform = '';
+    };
+    uchwyt.addEventListener('pointermove', ruszaj);
+    uchwyt.addEventListener('pointerup', pusc);
+    uchwyt.addEventListener('pointercancel', pusc);
+});
+
+function pokazEkran(id, type = 'flex') {
     const el = document.getElementById(id);
-    if (el) {
-        el.classList.remove('hidden');
-        el.style.setProperty('display', typ, 'important');
+    if (!el) return;
+    if (el.classList.contains('okno') && !otwarteOkna.some(o => o.id === id)) {
+        const fokus = document.activeElement;
+        otwarteOkna.push({ id, fokus: fokus === document.body ? null : fokus, fokusId: fokus ? fokus.id : '' });
+        document.getElementById('ekran-dashboardu').inert = true;
     }
+    el.classList.remove('hidden', 'zamykane');
+    const tresc = el.querySelector('.okno-tresc');
+    if (tresc) { tresc.getAnimations().forEach(a => a.cancel()); tresc.style.transform = tresc.style.animation = ''; }
+    el.style.setProperty('display', type, 'important');
+    if (el.classList.contains('okno')) (el.classList.contains('okno-male') ? el.querySelector('.btn') : el.querySelector('.okno-tresc')).focus();
+}
+
+document.addEventListener('keydown', e => {
+    if (e.key !== 'Escape' || !otwarteOkna.length) return;
+    const id = otwarteOkna[otwarteOkna.length - 1].id;
+    if (id === 'custom-confirm-modal') zamknijConfirm(); else ukryjEkran(id);
+});
+document.addEventListener('click', e => {
+    if (e.target.classList.contains('okno') && !e.target.classList.contains('okno-male')) ukryjEkran(e.target.id);
+});
+
+// ===== Struny: na szerokim ekranie jedna struna to jedna sala. Na telefonie struna łączy 2-3 sąsiednie sale =====
+// i świeci tym mocniej, im więcej z nich jest wolnych.
+const ODSTEP_STRUN = 13;
+const zestawyStrun = [];
+
+function utworzStruny(canvas, ile) {
+    const ctx = canvas.getContext('2d'), sale = new Array(ile).fill(0);
+    let struny = [], naStrune = 1, klatka = 0, szer = 0, wys = 0, zwykla = [], wolna = [], alfa = .2;
+
+    function wczytajKolory() {
+        const styl = getComputedStyle(canvas), rgb = n => styl.getPropertyValue(n).trim().split(/\s+/).map(Number);
+        zwykla = rgb('--struna'); wolna = rgb('--struna-wolna'); alfa = +styl.getPropertyValue('--struna-alfa');
+        odswiez();
+    }
+    // Obrys jak rama fortepianu: krótkie struny po lewej, długie po prawej.
+    const gora = i => wys * (1 - (.2 + .72 * Math.pow(i / Math.max(1, struny.length - 1), 2.1)));
+
+    function przelicz() {
+        struny.forEach((s, i) => {
+            const grupa = sale.slice(i * naStrune, (i + 1) * naStrune);
+            s.cel = grupa.reduce((a, b) => a + b, 0) / grupa.length;
+        });
+    }
+    function rysuj(teraz) {
+        klatka = 0;
+        let zyje = false;
+        const odstep = szer / struny.length;
+        ctx.clearRect(0, 0, szer, wys);
+        ctx.lineWidth = Math.min(3.6, Math.max(2, odstep * .24));
+        ctx.lineCap = 'round';
+        struny.forEach((s, i) => {
+            const t = (teraz - s.od) / 1000;
+            if (t >= 0) s.swieci += (s.cel - s.swieci) * .16;
+            if (Math.abs(s.cel - s.swieci) > .01) zyje = true; else s.swieci = s.cel;
+            let wychylenie = 0;
+            if (s.drganie) {
+                if (t < 0) zyje = true;
+                else {
+                    const sila = s.drganie * Math.exp(-t * 2.6);
+                    if (sila > .15) { wychylenie = sila * Math.sin(t * (46 - 22 * i / struny.length)); zyje = true; } else s.drganie = 0;
+                }
+            }
+            const px = (i + .5) * odstep, y = gora(i), k = s.swieci;
+            ctx.beginPath();
+            ctx.moveTo(px, wys + 4);
+            ctx.quadraticCurveTo(px + wychylenie * 2, (wys + y) / 2, px, y);
+            ctx.strokeStyle = `rgba(${zwykla.map((c, n) => Math.round(c + (wolna[n] - c) * Math.min(1, k * 3))).join(',')},${alfa + (1 - alfa) * k})`;
+            ctx.stroke();
+        });
+        if (zyje) odswiez();
+    }
+    function odswiez() { if (!klatka && struny.length) klatka = requestAnimationFrame(rysuj); }
+    function szarpnijStrune(s, sila, opoznienie = 0) {
+        if (!s) return;
+        s.od = performance.now() + opoznienie;
+        s.drganie = bezRuchu.matches ? 0 : sila;
+        odswiez();
+    }
+    // Zanim płótno dostanie rozmiar, zapamiętujemy przebieg i gramy go potem.
+    let czekajacy = null;
+    function przebiegnij(sila = 6, opoznienie = 0) {
+        if (!struny.length) { czekajacy = [sila, performance.now() + opoznienie]; return; }
+        struny.forEach((s, i) => szarpnijStrune(s, sila, bezRuchu.matches ? 0 : opoznienie + i * 860 / struny.length));
+    }
+    new ResizeObserver(() => {
+        const r = canvas.getBoundingClientRect(), dpr = Math.min(3, window.devicePixelRatio || 1);
+        if (!r.width) return;
+        szer = canvas.clientWidth; wys = canvas.clientHeight;
+        canvas.width = Math.round(szer * dpr); canvas.height = Math.round(wys * dpr);
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        naStrune = Math.max(1, Math.ceil(ODSTEP_STRUN * ile / szer));
+        const n = Math.ceil(ile / naStrune);
+        if (struny.length !== n) { struny = Array.from({ length: n }, () => ({ swieci: 0, cel: 0, drganie: 0, od: 0 })); przelicz(); }
+        wczytajKolory();
+        if (czekajacy) { const [sila, kiedy] = czekajacy; czekajacy = null; przebiegnij(sila, Math.max(0, kiedy - performance.now())); }
+    }).observe(canvas);
+
+    const zestaw = {
+        ustaw(i, jestWolna) {
+            if (sale[i] === +jestWolna) return;
+            sale[i] = +jestWolna;
+            przelicz();
+            szarpnijStrune(struny[Math.floor(i / naStrune)], 5);
+        },
+        przebiegnij,
+        ktora(px) { return Math.max(0, Math.min(ile - 1, Math.floor(px / szer * ile))); },
+        szarpnij(i, sila) { szarpnijStrune(struny[Math.floor(i / naStrune)], sila); },
+        wczytajKolory
+    };
+    zestawyStrun.push(zestaw);
+    return zestaw;
+}
+
+function strunyPodPalcem(idPlotna, ile, idPola) {
+    const canvas = document.getElementById(idPlotna), struny = utworzStruny(canvas, ile);
+    let ostatnia = -1;
+    const pole = document.getElementById(idPola);
+    pole.addEventListener('pointermove', e => {
+        const i = struny.ktora(e.clientX - canvas.getBoundingClientRect().left);
+        if (i !== ostatnia) { ostatnia = i; struny.szarpnij(i, 6); }
+    });
+    pole.addEventListener('pointerleave', () => { ostatnia = -1; });
+    return struny;
 }
 
 function parsowacCzas(czasStr) {
@@ -53,33 +281,6 @@ function wyciagnijTekstKomorki(val) {
         return val.richText.map(rt => rt.text).join('');
     }
     return String(val).trim();
-}
-
-const grupySal = [
-    { id: 'IIst', nazwa: '1 Piętro', emblem: 'emblem-rose', sale: ['101','102','103','104','105','106','107','108','109','110','111','112','113','114','115','116','117','118','119','120','122','128','129','130','131','132','140','141','142','143','144','145','146','147'] },
-    { id: 'Ist', nazwa: 'Parter', emblem: 'emblem-emerald', sale: ['1','2','3','4','5','6','7','8','9','10','11','12','13','14','15','16','17','18','19','20','22','40','41','42','43','44','45','46','47','48','49','52','57B'] },
-    { id: 'Jazz', nazwa: 'Sale Jazzowe', emblem: 'emblem-blue', sale: ['01','02','03','04','06','07','08'] },
-    { id: 'Inne', nazwa: 'Sale Inne', emblem: 'emblem-amber', sale: ['Koncertowa','Kameralna','Lustrzana','Kryształowa'] },
-    { id: 'Klucze', nazwa: 'Klucze', emblem: 'emblem-purple', sale: ['Blokada fortepianu','Szatnie','Organy','Studio oświetlenie','Studio kameralna','Dach'] }
-];
-
-const bezPrefiksuSala = ['Blokada fortepianu', 'Szatnie', 'Organy', 'Studio oświetlenie', 'Studio kameralna', 'Dach'];
-
-const konfWyk = {
-    1: { idx: 0, opcje: [{id: 'bar', n: 'Słupkowy'}, {id: 'pie', n: 'Kołowy'}, {id: 'doughnut', n: 'Pierścień'}] },
-    2: { idx: 0, opcje: [{id: 'line', n: 'Liniowy'}, {id: 'bar', n: 'Słupkowy'}] },
-    3: { idx: 1, opcje: [{id: 'bar', n: 'Słupkowy'}, {id: 'pie', n: 'Kołowy'}, {id: 'doughnut', n: 'Pierścień'}] },
-    4: { idx: 0, opcje: [{id: 'line', n: 'Liniowy'}, {id: 'bar', n: 'Słupkowy'}] }
-};
-
-const instancjeW = { 1: null, 2: null, 3: null, 4: null };
-const daneWykresow = { 1: {}, 2: {}, 3: {}, 4: {} };
-
-const poleHasla = document.getElementById("pole-hasla");
-if (poleHasla) {
-    poleHasla.addEventListener("keypress", function(e) {
-        if (e.key === "Enter") zaloguj();
-    });
 }
 
 function ucieczkaHtml(tekst) {
@@ -102,12 +303,6 @@ function formatujDateYMD(d) {
     return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
 }
 
-function formatujDateKrotkaPL(ymd) {
-    if (!ymd) return '';
-    const p = ymd.split('-');
-    return p.length === 3 ? `${p[2]}.${p[1]}.${p[0]}` : ymd;
-}
-
 function dataSprzedDni(ile, bazaDataStr) {
     const d = bazaDataStr ? new Date(bazaDataStr + 'T12:00:00') : new Date();
     d.setDate(d.getDate() - ile);
@@ -115,15 +310,31 @@ function dataSprzedDni(ile, bazaDataStr) {
 }
 
 function dzisiajDataString() { return formatujDateYMD(new Date()); }
+
 function biezacyMiesiacString() { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0'); }
+
 function formatujDateTeraz() { const d = new Date(); return formatujDateYMD(d) + ' ' + String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0') + ':' + String(d.getSeconds()).padStart(2, '0'); }
-function biezacyTydzienISO() {
-    const d = new Date(); const t = new Date(d.valueOf());
-    const dayNr = (d.getDay() + 6) % 7; t.setDate(t.getDate() - dayNr + 3);
-    // Rok tygodnia to rok jego czwartku: 1-3 stycznia 2027 to jeszcze tydzień 53 roku 2026.
-    const firstThursday = t.valueOf(), rok = t.getFullYear(); t.setMonth(0, 1);
-    if (t.getDay() !== 4) { t.setMonth(0, 1 + ((4 - t.getDay()) + 7) % 7); }
-    return rok + '-W' + String(1 + Math.ceil((firstThursday - t) / 604800000)).padStart(2, '0');
+
+const dzienZ = ymd => new Date(ymd + 'T12:00:00');
+const opisDnia = (ymd, opcje) => ymd ? dzienZ(ymd).toLocaleDateString('pl-PL', opcje || { weekday: 'long', day: 'numeric', month: 'long' }) : '-';
+
+// "2–3 stycznia", "31 grudnia – 2 stycznia"
+function opisZakresu(od, doDnia, zRokiem) {
+    if (!doDnia || od === doDnia) return opisDnia(od, { day: 'numeric', month: 'long', year: zRokiem ? 'numeric' : undefined });
+    const a = dzienZ(od), b = dzienZ(doDnia), koniec = b.toLocaleDateString('pl-PL', { day: 'numeric', month: 'long', year: zRokiem ? 'numeric' : undefined });
+    if (a.getMonth() === b.getMonth() && a.getFullYear() === b.getFullYear()) return `${a.getDate()}–${koniec}`;
+    return `${a.toLocaleDateString('pl-PL', { day: 'numeric', month: 'long', year: zRokiem && a.getFullYear() !== b.getFullYear() ? 'numeric' : undefined })} – ${koniec}`;
+}
+const nazwaMiesiaca = ym => dzienZ(ym + '-01').toLocaleDateString('pl-PL', { month: 'long', year: 'numeric' });
+const wielka = t => t.charAt(0).toUpperCase() + t.slice(1);
+
+function odmien(n, jeden, dwa, piec) {
+    if (n === 1) return jeden;
+    return n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14) ? dwa : piec;
+}
+function opisCzasu(min) {
+    if (min < 60) return min + ' min';
+    return `${Math.floor(min / 60)} godz.${min % 60 ? ' ' + min % 60 + ' min' : ''}`;
 }
 
 function czyPracownik(rola) {
@@ -262,6 +473,29 @@ function dodajZadanieKonta(zmiany, zadanie) {
     zmiany['zadania_kont/' + db.ref('zadania_kont').push().key] = Object.assign({ czas: formatujDateTeraz() }, zadanie);
 }
 
+// ===== Historia zmian =====
+// Zmiana i wpis do historii idą jednym zapisem, więc nie da się mieć jednego bez drugiego.
+function zapisz(zmiany, co, opis) {
+    const konto = kontoPanelu((firebase.auth().currentUser || {}).email);
+    zmiany['historia_zmian/' + db.ref('historia_zmian').push().key] = { czas: formatujDateTeraz(), kto: konto ? konto.nazwa : '-', co, opis: String(opis || '').slice(0, 1500) };
+    return db.ref().update(zmiany);
+}
+const podSciezka = (sciezka, dane) => Object.fromEntries(Object.entries(dane).map(([k, w]) => [sciezka + '/' + k, w]));
+const wymien = (lista, ile = 12) => lista.slice(0, ile).join(', ') + (lista.length > ile ? ` i jeszcze ${lista.length - ile}` : '');
+function opiszRoznice(stare, nowe, nazwy) {
+    const pokaz = w => typeof w === 'boolean' ? (w ? 'tak' : 'nie') : (w === undefined || w === null || w === '' ? 'brak' : String(w));
+    return Object.entries(nazwy).filter(([k]) => k in nowe && pokaz(stare[k]) !== pokaz(nowe[k])).map(([k, n]) => `${n}: ${pokaz(stare[k])} → ${pokaz(nowe[k])}`).join('; ');
+}
+
+let historiaZmian = [];
+function renderujHistorie() {
+    const szukane = usunPolskieZnaki(el('historia-szukaj').value);
+    const lista = historiaZmian.filter(h => !szukane || usunPolskieZnaki([h.kto, h.co, h.opis, h.czas].join(' ')).includes(szukane));
+    el('ile-zmian').innerText = `${lista.length} ${odmien(lista.length, 'zmiana', 'zmiany', 'zmian')}`;
+    el('tabela-historii').innerHTML = lista.map(h => `<tr><td class="liczba">${ucieczkaHtml(String(h.czas || '').slice(0, 16))}</td><td>${kreska(h.kto)}</td><td><b>${ucieczkaHtml(h.co)}</b></td><td class="tekst">${kreska(h.opis)}</td></tr>`).join('')
+        || pustyWiersz(4, historiaZmian.length ? 'Nic nie pasuje do wyszukiwania.' : 'Tu pojawi się każda zmiana zrobiona w panelu.');
+}
+
 function dodajNoweKonto(zmiany, uid, rekord) {
     const haslo = losujHaslo9Cyfr();
     zmiany['uczniowie/' + uid] = rekord;
@@ -275,73 +509,99 @@ function generujIdKonta(mapa) {
     return k;
 }
 
+
+// ===== Logowanie =====
 firebase.auth().onAuthStateChanged(user => {
-    const loader = document.getElementById('ekran-ladowania');
-    if (user && user.email !== 'admin@posm.pl') { firebase.auth().signOut(); return; }
+    if (user && !kontoPanelu(user.email)) { firebase.auth().signOut(); return; }
     if (user) {
         ukryjEkran('ekran-logowania');
-        pokazEkran('ekran-dashboardu', 'flex');
+        pokazEkran('ekran-dashboardu');
         uruchomSystem();
+        renderujKontaPanelu();
     } else {
         ukryjEkran('ekran-dashboardu');
-        pokazEkran('ekran-logowania', 'flex');
+        pokazEkran('ekran-logowania');
+        if (!strunyWejscia) { strunyWejscia = strunyPodPalcem('struny-wejscie', 60, 'ekran-logowania'); strunyWejscia.przebiegnij(7); }
     }
-    if (loader) {
-        loader.style.opacity = '0';
-        setTimeout(() => { ukryjEkran('ekran-ladowania'); }, 300);
-    }
+    el('ekran-ladowania').style.opacity = '0';
+    setTimeout(() => ukryjEkran('ekran-ladowania'), 300);
 });
+let strunyWejscia = null;
 
-function zaloguj() {
-    const h = document.getElementById('pole-hasla').value.trim();
-    const errEl = document.getElementById('komunikat-bledu');
-    
-    if (!h) { errEl.innerText = "Proszę wpisać hasło."; errEl.classList.remove('hidden'); return; }
-    errEl.classList.add('hidden');
-    
-    const btn = document.querySelector('button[onclick="zaloguj()"]');
-    const orgText = btn ? btn.innerText : 'Odblokuj Panel';
-    if (btn) { btn.innerText = "Sprawdzanie..."; btn.disabled = true; }
-    
-    firebase.auth().signInWithEmailAndPassword("admin@posm.pl", h)
-        .then(() => {
-            if (btn) { btn.innerText = orgText; btn.disabled = false; }
-            errEl.classList.add('hidden');
-            ukryjEkran('ekran-logowania');
-            pokazEkran('ekran-dashboardu', 'flex');
-            uruchomSystem(); 
-        })
-        .catch((error) => {
-            if (btn) { btn.innerText = orgText; btn.disabled = false; }
-            const msg = String(error.message || '');
-            if (
-                error.code === 'auth/wrong-password' ||
-                error.code === 'auth/user-not-found' ||
-                error.code === 'auth/invalid-credential' ||
-                msg.includes('INVALID_LOGIN_CREDENTIALS')
-            ) {
-                errEl.innerText = "Nieprawidłowe hasło dostępu.";
-            } else if (error.code === 'auth/network-request-failed') {
-                errEl.innerText = "Błąd sieci. Sprawdź połączenie z internetem.";
-            } else {
-                errEl.innerText = "Wystąpił błąd autoryzacji.";
-            }
-            errEl.classList.remove('hidden');
-        });
+const czyZleHaslo = err => ['auth/wrong-password', 'auth/user-not-found', 'auth/invalid-credential'].includes(err.code) || String(err.message || '').includes('INVALID_LOGIN_CREDENTIALS');
+
+// Pole jest jedno, a hasło może należeć do każdego z dwóch kont. Zaczynamy od konta używanego ostatnio na tym urządzeniu.
+async function zaloguj() {
+    const haslo = el('pole-hasla').value.trim(), btn = el('btn-zaloguj');
+    const blad = t => { el('komunikat-bledu').innerText = t; pokazGdy('komunikat-bledu', !!t); };
+    if (!haslo) { blad('Wpisz hasło.'); return; }
+    if (btn.disabled) return;
+    blad('');
+    btn.disabled = true;
+    btn.innerText = 'Sprawdzam';
+    const ostatnie = localStorage.getItem('posm_konto_panelu');
+    let powod = null;
+    for (const konto of [...KONTA_PANELU].sort((a, b) => (b.email === ostatnie) - (a.email === ostatnie))) {
+        try {
+            await firebase.auth().signInWithEmailAndPassword(konto.email, haslo);
+            localStorage.setItem('posm_konto_panelu', konto.email);
+            el('pole-hasla').value = '';
+            powod = null;
+            break;
+        } catch (err) {
+            if (!powod || !czyZleHaslo(err)) powod = err;
+            if (err.code === 'auth/network-request-failed') break;
+        }
+    }
+    btn.disabled = false;
+    btn.innerText = 'Zaloguj się';
+    if (!powod) return;
+    if (czyZleHaslo(powod)) blad('To nie jest hasło do panelu.');
+    else if (powod.code === 'auth/network-request-failed') blad('Brak połączenia z internetem.');
+    else if (powod.code === 'auth/too-many-requests') blad('Za dużo prób. Odczekaj kilka minut i spróbuj ponownie.');
+    else blad('Nie udało się zalogować. Spróbuj ponownie.');
 }
 
 function wyloguj() { firebase.auth().signOut().then(() => location.reload()); }
 
-function zmienZakladke(nazwa) {
-    document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
-    const aktywnyBtn = document.getElementById('btn-tab-' + nazwa);
-    if (aktywnyBtn) aktywnyBtn.classList.add('active');
-
-    ['statystyki', 'podglad', 'zgody', 'logi', 'narzedzia'].forEach(id => {
-        if (id === nazwa) { pokazEkran('zakladka-' + id); } 
-        else { ukryjEkran('zakladka-' + id); }
-    });
+function renderujKontaPanelu() {
+    const konto = kontoPanelu((firebase.auth().currentUser || {}).email);
+    el('kto-zalogowany').innerText = el('haslo-czyje').innerText = konto ? konto.nazwa : '';
 }
+
+async function zmienHasloAdmina() {
+    const obecne = el('admin-haslo-obecne').value.trim(), nowe = el('admin-haslo-nowe1').value.trim(), btn = el('btn-zmien-haslo-admin'), user = firebase.auth().currentUser;
+    if (!obecne || !nowe) { pokazAlert('Uwaga', 'Wypełnij wszystkie pola.'); return; }
+    if (nowe.length < 8) { pokazAlert('Uwaga', 'Nowe hasło musi mieć co najmniej 8 znaków.'); return; }
+    if (nowe !== el('admin-haslo-nowe2').value.trim()) { pokazAlert('Uwaga', 'Nowe hasła nie są takie same.'); return; }
+    if (nowe === obecne) { pokazAlert('Uwaga', 'Nowe hasło musi być inne niż obecne.'); return; }
+    btn.disabled = true;
+    try {
+        await user.reauthenticateWithCredential(firebase.auth.EmailAuthProvider.credential(user.email, obecne));
+        await user.updatePassword(nowe);
+        zapisz({}, 'Hasło panelu zmienione', `Konto ${kontoPanelu(user.email).nazwa}`).catch(() => {});
+        ['admin-haslo-obecne', 'admin-haslo-nowe1', 'admin-haslo-nowe2'].forEach(id => { el(id).value = ''; });
+        pokazAlert('Hasło zmienione', 'Przy następnym logowaniu użyj nowego hasła.');
+    } catch (err) {
+        if (czyZleHaslo(err)) pokazAlert('Uwaga', 'Obecne hasło jest nieprawidłowe.'); else pokazBlad(err);
+    } finally { btn.disabled = false; }
+}
+
+// ===== Menu =====
+const ZAKLADKI = ['statystyki', 'podglad', 'zgody', 'logi', 'narzedzia'];
+function zmienZakladke(nazwa) {
+    ZAKLADKI.forEach(id => {
+        const btn = el('btn-tab-' + id);
+        btn.classList.toggle('active', id === nazwa);
+        if (id === nazwa) btn.setAttribute('aria-current', 'page'); else btn.removeAttribute('aria-current');
+        if (id === nazwa) pokazEkran('zakladka-' + id); else ukryjEkran('zakladka-' + id);
+    });
+    document.body.dataset.widok = nazwa;
+    el('btn-tab-' + nazwa).scrollIntoView({ block: 'nearest', inline: 'center' });
+    window.scrollTo(0, 0);
+}
+
+function ikona(nazwa) { return `<svg class="ik" aria-hidden="true"><use href="#i-${nazwa}"/></svg>`; }
 
 function sprawdzAutomatycznyResetPolnoc(dane) {
     const dzis = dzisiajDataString();
@@ -370,12 +630,17 @@ function posortujLogi(dane) {
         .sort((a, b) => String(a.czas).localeCompare(String(b.czas)));
 }
 
+// Pierwsze 8 znaków klucza Firebase to czas dodania wpisu.
+const ZNAKI_KLUCZA = '-0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ_abcdefghijklmnopqrstuvwxyz';
 function dataZKlucza(klucz) {
-    // Pierwsze 8 znaków klucza Firebase to czas dodania wpisu.
-    const znaki = '-0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ_abcdefghijklmnopqrstuvwxyz';
     let ms = 0;
-    for (const z of klucz.slice(0, 8)) ms = ms * 64 + znaki.indexOf(z);
+    for (const z of klucz.slice(0, 8)) ms = ms * 64 + ZNAKI_KLUCZA.indexOf(z);
     return formatujDateYMD(new Date(ms));
+}
+function kluczZCzasu(ms) {
+    let klucz = '';
+    for (let i = 0; i < 8; i++) { klucz = ZNAKI_KLUCZA[ms % 64] + klucz; ms = Math.floor(ms / 64); }
+    return klucz;
 }
 
 // Zwraca wszystkie wpisy z okresu [od, do]: starsze z archiwum, nowsze z pamięci.
@@ -410,52 +675,46 @@ function przetworzPobraneLogi(snap) {
     uzupelnijZwrotyLogow(wszystkieLogi);
     obliczAktywneWydania(wszystkieLogi);
 
-    const zOd = document.getElementById('zeszyt-od');
-    const zDo = document.getElementById('zeszyt-do');
-    
-    if (wszystkieLogi.length > 0) {
-        const ostData = wszystkieLogi[wszystkieLogi.length - 1].czas.substring(0, 10);
-        if (zOd && !zOd.dataset.zmieniono) zOd.value = dataSprzedDni(7, ostData);
-        if (zDo && !zDo.dataset.zmieniono) zDo.value = ostData > dzisiajDataString() ? ostData : dzisiajDataString();
+    if (wszystkieLogi.length) {
+        const ostatni = wszystkieLogi[wszystkieLogi.length - 1].czas.slice(0, 10), zOd = el('zeszyt-od'), zDo = el('zeszyt-do');
+        if (!zOd.dataset.zmieniono) zOd.value = dataSprzedDni(7, ostatni);
+        if (!zDo.dataset.zmieniono) zDo.value = ostatni > dzisiajDataString() ? ostatni : dzisiajDataString();
     }
-
     zastosujFiltry();
     odswiezWidokLive();
     odswiezTabelaLogow();
 }
 
+let brakDostepu = false, brakInternetu = false, licznikRozlaczenia = 0;
+function pokazUwage() {
+    el('pasek-uwagi').innerText = brakDostepu
+        ? 'To konto nie ma dostępu do danych. W Firebase trzeba wkleić nowe reguły bazy.'
+        : 'Brak połączenia. To, co widzisz, może być nieaktualne.';
+    pokazGdy('pasek-uwagi', brakDostepu || brakInternetu);
+}
+function bladOdczytu() { brakDostepu = true; pokazUwage(); }
+
 let systemUruchomiony = false;
 function uruchomSystem() {
     if (systemUruchomiony) return;
     systemUruchomiony = true;
-
+    zmienZakladke('statystyki');
     wygenerujNajblizszeWeekendy();
-    const zgMies = document.getElementById('zgoda-miesiac');
-    if (zgMies && !zgMies.value) zgMies.value = biezacyMiesiacString();
+    wypelnijMiesiace();
+    ['gosc-data-od', 'gosc-data-do'].forEach(id => { el(id).value = dzisiajDataString(); });
 
-    const gDataOd = document.getElementById('gosc-data-od');
-    const gDataDo = document.getElementById('gosc-data-do');
-    if (gDataOd && !gDataOd.value) gDataOd.value = dzisiajDataString();
-    if (gDataDo && !gDataDo.value) gDataDo.value = dzisiajDataString();
-
-    db.ref('uczniowie').on('value', snap => {
-        bazaUczniow = snap.val() || {};
-        renderujTabeleKont();
-        filtrujSelectUczniowZgody();
-    });
-    db.ref('hasla_startowe').on('value', snap => { haslaStartowe = snap.val() || {}; renderujTabeleKont(); });
-    db.ref('zadania_kont').on('value', snap => { zadaniaKont = snap.val() || {}; renderujTabeleKont(); });
-
-    db.ref('statystyki_logi').limitToLast(LIMIT_LOGOW).on('value', przetworzPobraneLogi);
-
-    db.ref('sale_aktualne').on('value', snap => {
-        statusySal = snap.val() || {};
-        sprawdzAutomatycznyResetPolnoc(statusySal);
-        odswiezWidokLive();
-        szukajUcznia();
+    const sluchaj = (sciezka, co) => (typeof sciezka === 'string' ? db.ref(sciezka) : sciezka).on('value', co, bladOdczytu);
+    db.ref('.info/connected').on('value', snap => {
+        clearTimeout(licznikRozlaczenia);
+        if (snap.val()) { brakInternetu = false; pokazUwage(); } else licznikRozlaczenia = setTimeout(() => { brakInternetu = true; pokazUwage(); }, 6000);
     });
 
-    db.ref('usterki_sal').on('value', snap => {
+    sluchaj('uczniowie', snap => { bazaUczniow = snap.val() || {}; renderujTabeleKont(); filtrujSelectUczniowZgody(); renderujNowyRok(); });
+    sluchaj('hasla_startowe', snap => { haslaStartowe = snap.val() || {}; renderujTabeleKont(); });
+    sluchaj('zadania_kont', snap => { zadaniaKont = snap.val() || {}; renderujTabeleKont(); });
+    sluchaj(db.ref('statystyki_logi').limitToLast(LIMIT_LOGOW), przetworzPobraneLogi);
+    sluchaj('sale_aktualne', snap => { statusySal = snap.val() || {}; sprawdzAutomatycznyResetPolnoc(statusySal); odswiezWidokLive(); });
+    sluchaj('usterki_sal', snap => {
         // Zgłoszenia wysyłają uczniowie, więc wpisy z podejrzanym kluczem pomijamy, a pola zamieniamy na zwykły tekst.
         usterkiSal = {};
         Object.entries(snap.val() || {}).forEach(([id, u]) => {
@@ -463,474 +722,39 @@ function uruchomSystem() {
             usterkiSal[id] = Object.assign({}, u, { sala: String(u.sala || '-'), czas: String(u.czas || '') });
         });
         renderujUsterkiLive();
-        odswiezWidokLive();
+        odswiezOknoSali();
     });
-
-    db.ref('zgody_weekendowe').on('value', snap => {
-        const raw = snap.val() || {};
-        const dzis = dzisiajDataString();
-        const bMies = biezacyMiesiacString();
-        const aktywne = {};
-
-        Object.entries(raw).forEach(([id, z]) => {
-            if (!z || typeof z !== 'object') return;
-            if (z.typ === 'miesiac' && z.miesiac && z.miesiac < bMies) { 
-                db.ref('zgody_weekendowe/' + id).remove(); 
-                return; 
-            }
-            if (z.typ !== 'miesiac') {
-                const ost = (z.data_niedziela && z.data_niedziela > (z.data_sobota || '')) ? z.data_niedziela : (z.data_sobota || '');
-                if (ost && ost < dzis) { 
-                    db.ref('zgody_weekendowe/' + id).remove(); 
-                    return; 
-                }
-            }
-            aktywne[id] = z;
+    sluchaj('zgody_weekendowe', snap => {
+        zgodyWeekendowe = zostawAktualne('zgody_weekendowe', snap.val(), z => {
+            if (z.typ === 'miesiac') return !!z.miesiac && z.miesiac < biezacyMiesiacString();
+            const ostatni = [z.data_sobota, z.data_niedziela].filter(Boolean).sort().pop();
+            return !!ostatni && ostatni < dzisiajDataString();
         });
-
-        zgodyWeekendowe = aktywne;
         renderujZgodyAdmin();
     });
-
-    db.ref('zgody_goscie').on('value', snap => {
-        const raw = snap.val() || {};
-        const dzis = dzisiajDataString();
-        const aktywne = {};
-        
-        Object.entries(raw).forEach(([id, z]) => {
-            if (z.data_do && z.data_do < dzis) {
-                db.ref('zgody_goscie/' + id).remove();
-            } else {
-                aktywne[id] = z;
-            }
-        });
-        
-        zgodyGoscie = aktywne;
+    sluchaj('zgody_goscie', snap => {
+        zgodyGoscie = zostawAktualne('zgody_goscie', snap.val(), z => !!z.data_do && z.data_do < dzisiajDataString());
         renderujZgodyGosciAdmin();
     });
-
+    sluchaj(db.ref('historia_zmian').limitToLast(500), snap => { historiaZmian = Object.values(snap.val() || {}).filter(h => h && typeof h === 'object').reverse(); renderujHistorie(); });
+    sluchaj('stan_portierni/kopia', snap => { ostatniaKopia = snap.val(); renderujStanKopii(); });
+    sluchaj('nowy_rok', snap => { nowyRok = snap.val(); renderujNowyRok(); });
+    // Historię trzymamy rok.
+    db.ref('historia_zmian').orderByKey().endAt(kluczZCzasu(Date.now() - 365 * 86400000)).once('value').then(snap => {
+        const stare = Object.fromEntries(Object.keys(snap.val() || {}).map(k => [k, null]));
+        if (Object.keys(stare).length) db.ref('historia_zmian').update(stare);
+    }).catch(() => {});
     setInterval(aktualizujLicznikiCzasu, 10000);
 }
 
-window.przelaczTabZgod = function(tab) {
-    if(tab === 'uczniowie') {
-        document.getElementById('tab-btn-uczniowie').className = "flex-1 py-2 rounded-lg bg-emerald-500/20 text-emerald-300 text-xs font-bold transition-all";
-        document.getElementById('tab-btn-goscie').className = "flex-1 py-2 rounded-lg text-slate-400 hover:text-white text-xs font-bold transition-all";
-        pokazEkran('form-zgody-uczniowie', 'flex');
-        ukryjEkran('form-zgody-goscie');
-    } else {
-        document.getElementById('tab-btn-uczniowie').className = "flex-1 py-2 rounded-lg text-slate-400 hover:text-white text-xs font-bold transition-all";
-        document.getElementById('tab-btn-goscie').className = "flex-1 py-2 rounded-lg bg-amber-500/20 text-amber-300 text-xs font-bold transition-all";
-        ukryjEkran('form-zgody-uczniowie');
-        pokazEkran('form-zgody-goscie', 'flex');
-    }
-};
-
-window.dodajZgodeGoscia = async function() {
-    const imie = document.getElementById('gosc-imie').value.trim();
-    const osobaOdp = document.getElementById('gosc-osoba-odp').value.trim();
-    const telefon = document.getElementById('gosc-telefon').value.trim();
-    const dataOd = document.getElementById('gosc-data-od').value;
-    const dataDo = document.getElementById('gosc-data-do').value;
-    const godzOd = document.getElementById('gosc-godz-od').value;
-    const godzDo = document.getElementById('gosc-godz-do').value;
-    const kom = document.getElementById('gosc-komentarz').value.trim();
-    const saleDoz = document.getElementById('gosc-sale-dozwolone').value.trim();
-    const wystawil = document.getElementById('gosc-wystawil').value.trim();
-
-    if(imie.length < 3) { alert("Podaj nazwę wydarzenia lub imię gościa."); return; }
-    if(!dataOd || !dataDo) { alert("Wybierz zakres dat."); return; }
-    if(dataOd > dataDo) { alert("Data 'do' nie może być wcześniejsza niż 'od'."); return; }
-    if(!godzOd || !godzDo) { alert("Wybierz prawidłowe godziny wstępu."); return; }
-
-    const teraz = formatujDateTeraz();
-    
-    await db.ref('zgody_goscie').push({
-        imie_nazwisko: imie,
-        osoba_odp: osobaOdp,
-        telefon: telefon,
-        data_od: dataOd,
-        data_do: dataDo,
-        godz_od: godzOd,
-        godz_do: godzDo,
-        komentarz: kom,
-        sale_dozwolone: saleDoz,
-        wystawil: wystawil,
-        utworzono: teraz
+// Zgody, które minęły, znikają z bazy przy najbliższym otwarciu panelu.
+function zostawAktualne(galaz, dane, minela) {
+    const wynik = {};
+    Object.entries(dane || {}).forEach(([id, z]) => {
+        if (!z || typeof z !== 'object') return;
+        if (minela(z)) db.ref(galaz + '/' + id).remove(); else wynik[id] = z;
     });
-
-    document.getElementById('gosc-imie').value = '';
-    document.getElementById('gosc-osoba-odp').value = '';
-    document.getElementById('gosc-telefon').value = '';
-    document.getElementById('gosc-komentarz').value = '';
-    document.getElementById('gosc-sale-dozwolone').value = '';
-    
-    alert("Wydarzenie / Gość z zewnątrz dodany do systemu.");
-};
-
-window.usunZgodeGoscia = function(id) {
-    if(confirm("Usunąć ten wpis z systemu?")) {
-        db.ref('zgody_goscie/' + id).remove();
-    }
-};
-
-window.otworzEdycjeGoscia = function(id) {
-    const z = zgodyGoscie[id];
-    if(!z) return;
-    
-    document.getElementById('edit-gosc-id').value = id;
-    document.getElementById('edit-gosc-imie').value = z.imie_nazwisko || '';
-    document.getElementById('edit-gosc-od').value = z.data_od || '';
-    document.getElementById('edit-gosc-do').value = z.data_do || '';
-    document.getElementById('edit-gosc-godz-od').value = z.godz_od || '';
-    document.getElementById('edit-gosc-godz-do').value = z.godz_do || '';
-    document.getElementById('edit-gosc-osoba').value = z.osoba_odp || '';
-    document.getElementById('edit-gosc-tel').value = z.telefon || '';
-    document.getElementById('edit-gosc-sale').value = z.sale_dozwolone || '';
-    document.getElementById('edit-gosc-komentarz').value = z.komentarz || '';
-    document.getElementById('edit-gosc-wystawil').value = z.wystawil || '';
-    
-    pokazEkran('modal-edycja-goscia');
-};
-
-window.zapiszEdycjeGoscia = function() {
-    const id = document.getElementById('edit-gosc-id').value;
-    if(!id) return;
-    
-    db.ref('zgody_goscie/' + id).update({
-        imie_nazwisko: document.getElementById('edit-gosc-imie').value.trim(),
-        data_od: document.getElementById('edit-gosc-od').value,
-        data_do: document.getElementById('edit-gosc-do').value,
-        godz_od: document.getElementById('edit-gosc-godz-od').value,
-        godz_do: document.getElementById('edit-gosc-godz-do').value,
-        osoba_odp: document.getElementById('edit-gosc-osoba').value.trim(),
-        telefon: document.getElementById('edit-gosc-tel').value.trim(),
-        sale_dozwolone: document.getElementById('edit-gosc-sale').value.trim(),
-        komentarz: document.getElementById('edit-gosc-komentarz').value.trim(),
-        wystawil: document.getElementById('edit-gosc-wystawil').value.trim()
-    }).then(() => {
-        ukryjEkran('modal-edycja-goscia');
-    });
-};
-
-function renderujZgodyGosciAdmin() {
-    const kontener = document.getElementById('lista-zgod-goscie-admin');
-    if(!kontener) return;
-    kontener.innerHTML = '';
-    
-    const lista = Object.entries(zgodyGoscie)
-        .map(([id, val]) => Object.assign({ id }, val))
-        .sort((a, b) => (b.utworzono || '').localeCompare(a.utworzono || ''));
-
-    if (lista.length === 0) {
-        kontener.innerHTML = '<p class="text-xs text-slate-400 text-center py-6 border border-white/5 bg-slate-950/40 rounded-xl">Brak zgłoszonych grup/gości.</p>';
-        return;
-    }
-
-    lista.forEach(z => {
-        const dataWyswietlana = (z.data_od === z.data_do) 
-            ? formatujDateKrotkaPL(z.data_od) 
-            : `${formatujDateKrotkaPL(z.data_od)} – ${formatujDateKrotkaPL(z.data_do)}`;
-        
-        kontener.innerHTML += `
-            <div class="p-4 rounded-2xl bg-slate-950/60 border border-white/10 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
-                <div class="flex flex-col gap-1 w-full">
-                    <div class="flex items-center gap-2 flex-wrap">
-                        <span class="font-extrabold text-white text-sm">${ucieczkaHtml(z.imie_nazwisko)} <span class="text-amber-400 font-normal text-xs bg-amber-500/10 px-1.5 py-0.5 rounded border border-amber-500/20">Wydarzenie / Gość</span></span>
-                        <span class="emblem emblem-amber bg-transparent border-0 p-0 shadow-none text-[11px]">${dataWyswietlana}</span>
-                    </div>
-                    <div class="text-xs text-slate-300 mt-0.5">
-                        Dostęp: <b>${ucieczkaHtml(z.godz_od)} – ${ucieczkaHtml(z.godz_do)}</b>
-                    </div>
-                    ${z.osoba_odp ? `<div class="text-[11px] text-emerald-300 bg-emerald-500/10 px-2 py-1.5 rounded-lg border border-emerald-500/20 mt-1 inline-block w-max">Odp: <b>${ucieczkaHtml(z.osoba_odp)}</b> ${z.telefon ? `(📞 ${ucieczkaHtml(z.telefon)})` : ''}</div>` : ''}
-                    ${z.sale_dozwolone ? `<div class="text-[11px] text-blue-300 mt-1 font-bold">Dozwolone sale: ${ucieczkaHtml(z.sale_dozwolone)}</div>` : ''}
-                    ${z.komentarz ? `<div class="text-[11px] text-amber-300 mt-1">Uwagi: ${ucieczkaHtml(z.komentarz)}</div>` : ''}
-                    ${z.wystawil ? `<div class="text-[10px] text-zinc-500 mt-1 uppercase">Wystawił(a): ${ucieczkaHtml(z.wystawil)}</div>` : ''}
-                </div>
-                <div class="flex gap-2 shrink-0">
-                    <button onclick="otworzEdycjeGoscia('${z.id}')" class="bg-blue-500/20 hover:bg-blue-600/30 text-blue-300 font-bold px-3 py-2 rounded-xl text-xs transition-colors">Edytuj</button>
-                    <button onclick="usunZgodeGoscia('${z.id}')" class="bg-rose-500/15 hover:bg-rose-600/30 text-rose-300 font-bold px-3 py-2 rounded-xl text-xs transition-colors">Usuń</button>
-                </div>
-            </div>`;
-    });
-}
-
-function wygenerujNajblizszeWeekendy() {
-    const select = document.getElementById('zgoda-prosty-weekend');
-    if (!select) return;
-    
-    select.innerHTML = '';
-    const dzis = new Date();
-    dzis.setHours(12, 0, 0, 0);
-    const pierwszaSobota = new Date(dzis);
-    
-    if (dzis.getDay() === 0) {
-        pierwszaSobota.setDate(dzis.getDate() - 1);
-    } else {
-        pierwszaSobota.setDate(dzis.getDate() + (6 - dzis.getDay()));
-    }
-
-    for (let i = 0; i < 8; i++) {
-        const sob = new Date(pierwszaSobota);
-        sob.setDate(pierwszaSobota.getDate() + i * 7);
-        const ndz = new Date(sob);
-        ndz.setDate(sob.getDate() + 1);
-
-        const sobYMD = formatujDateYMD(sob);
-        const ndzYMD = formatujDateYMD(ndz);
-
-        const opt = document.createElement('option');
-        opt.value = `${sobYMD}|${ndzYMD}`;
-        opt.innerText = `${formatujDateKrotkaPL(sobYMD)} – ${formatujDateKrotkaPL(ndzYMD)}` + (i === 0 ? ' (Najbliższy weekend)' : '');
-        select.appendChild(opt);
-    }
-}
-
-window.wymusDzienTygodnia = function(inputEl, oczekiwanyDzien) {
-    if (!inputEl.value) return;
-    const p = inputEl.value.split('-');
-    const d = new Date(parseInt(p[0], 10), parseInt(p[1], 10) - 1, parseInt(p[2], 10), 12, 0, 0);
-    if (d.getDay() !== oczekiwanyDzien) {
-        alert('W tym polu można wybrać wyłącznie ' + (oczekiwanyDzien === 6 ? 'sobotę' : 'niedzielę') + '!');
-        inputEl.value = '';
-    }
-};
-
-window.przelaczZaawansowaneZgody = function() {
-    czyZaawansowaneZgodyOtwarte = !czyZaawansowaneZgodyOtwarte;
-    const panel = document.getElementById('zgoda-panel-zaawansowany');
-    const btn = document.getElementById('btn-zgoda-zaawansowane');
-    
-    if (!panel) return;
-    
-    if (czyZaawansowaneZgodyOtwarte) {
-        pokazEkran('zgoda-panel-zaawansowany');
-        if (btn) btn.innerText = 'Ukryj opcje zaawansowane';
-    } else {
-        ukryjEkran('zgoda-panel-zaawansowany');
-        const zgodaTyp = document.getElementById('zgoda-typ');
-        if (zgodaTyp) zgodaTyp.value = 'weekend_lista';
-        przelaczTypZgodyUI();
-        if (btn) btn.innerHTML = '<span>Zaawansowane (pojedyncze dni, godziny)</span>';
-    }
-};
-
-window.przelaczTypZgodyUI = function() {
-    const typ = document.getElementById('zgoda-typ')?.value || 'weekend_lista';
-    const boxKonkretny = document.getElementById('zgoda-box-konkretny');
-    const boxMiesiac = document.getElementById('zgoda-box-miesiac');
-    const sekcjaProsta = document.getElementById('zgoda-sekcja-prosta');
-
-    if (boxKonkretny) { ukryjEkran('zgoda-box-konkretny'); }
-    if (boxMiesiac) { ukryjEkran('zgoda-box-miesiac'); }
-
-    if (typ === 'miesiac' && boxMiesiac) {
-        if (sekcjaProsta) ukryjEkran('zgoda-sekcja-prosta');
-        pokazEkran('zgoda-box-miesiac', 'grid');
-    } else if (typ === 'konkretny' && boxKonkretny) {
-        if (sekcjaProsta) ukryjEkran('zgoda-sekcja-prosta');
-        pokazEkran('zgoda-box-konkretny', 'grid');
-    } else {
-        if (sekcjaProsta) pokazEkran('zgoda-sekcja-prosta');
-    }
-};
-
-function aktualizujLicznikZaznaczonychZgody() {
-    const el = document.getElementById('zgoda-licznik-wybranych');
-    if (el) el.innerText = zaznaczeniUczniowieZgody.size;
-}
-
-window.przelaczUczniaZgody = function(uid, isChecked) {
-    if (isChecked) {
-        zaznaczeniUczniowieZgody.add(uid);
-    } else {
-        zaznaczeniUczniowieZgody.delete(uid);
-    }
-    aktualizujLicznikZaznaczonychZgody();
-};
-
-window.zaznaczWidocznychUczniowZgody = function() {
-    document.querySelectorAll('.checkbox-uczen-zgoda').forEach(cb => {
-        cb.checked = true;
-        zaznaczeniUczniowieZgody.add(cb.value);
-    });
-    aktualizujLicznikZaznaczonychZgody();
-};
-
-window.odznaczWszystkichUczniowZgody = function() {
-    zaznaczeniUczniowieZgody.clear();
-    document.querySelectorAll('.checkbox-uczen-zgoda').forEach(cb => {
-        cb.checked = false;
-    });
-    aktualizujLicznikZaznaczonychZgody();
-};
-
-window.filtrujSelectUczniowZgody = function() {
-    const kontener = document.getElementById('zgoda-lista-uczniow');
-    const szukane = (document.getElementById('zgoda-szukaj-ucznia')?.value || '').trim().toLowerCase();
-    
-    const lista = Object.entries(bazaUczniow)
-        .filter(e => e[1] && e[1].imie_nazwisko && !czyPracownik(e[1].rola))
-        .sort((a, b) => a[1].imie_nazwisko.localeCompare(b[1].imie_nazwisko));
-
-    if (kontener) {
-        kontener.innerHTML = '';
-        const fragment = document.createDocumentFragment();
-        
-        lista.forEach(([uid, u]) => {
-            const opis = `${u.imie_nazwisko} (${u.klasa || '-'})`;
-            if (szukane && !opis.toLowerCase().includes(szukane)) return;
-            
-            const czyZaznaczony = zaznaczeniUczniowieZgody.has(uid) ? 'checked' : '';
-            const lbl = document.createElement('label');
-            lbl.className = "flex items-center gap-2.5 px-3 py-2 hover:bg-white/5 cursor-pointer select-none text-xs rounded-lg";
-            lbl.innerHTML = `<input type="checkbox" value="${ucieczkaHtml(uid)}" ${czyZaznaczony} onchange="przelaczUczniaZgody(this.value, this.checked)" class="checkbox-uczen-zgoda w-4 h-4 accent-emerald-500 rounded shrink-0">` +
-                `<span class="font-semibold text-white truncate">${ucieczkaHtml(u.imie_nazwisko)} <span class="text-slate-400 font-normal">(${ucieczkaHtml(u.klasa || '-')})</span></span>`;
-            fragment.appendChild(lbl);
-        });
-        kontener.appendChild(fragment);
-    }
-};
-
-window.dodajZgodeWeekendowa = async function() {
-    let wybrani = Array.from(zaznaczeniUczniowieZgody).filter(uid => bazaUczniow[uid]);
-    
-    if (wybrani.length === 0) { alert("Zaznacz przynajmniej jednego ucznia na liście."); return; }
-
-    const prostyEl = document.getElementById('zgoda-prosty-weekend');
-    const typ = (czyZaawansowaneZgodyOtwarte || !prostyEl) ? (document.getElementById('zgoda-typ')?.value || 'konkretny') : 'weekend_lista';
-    const sobOd = document.getElementById('zgoda-sob-od')?.value || '17:00';
-    const sobDo = document.getElementById('zgoda-sob-do')?.value || '19:00';
-    const ndzOd = document.getElementById('zgoda-ndz-od')?.value || '08:00';
-    const ndzDo = document.getElementById('zgoda-ndz-do')?.value || '19:00';
-    const komentarz = (document.getElementById('zgoda-komentarz')?.value || '').trim();
-    const wystawil = (document.getElementById('zgoda-wystawil')?.value || '').trim();
-
-    let daneTerminu = {};
-
-    if (typ === 'weekend_lista' && prostyEl) {
-        const p = prostyEl.value;
-        if (!p) { alert("Wybierz weekend."); return; }
-        const czesci = p.split('|');
-        daneTerminu = { typ: 'konkretny', data_sobota: czesci[0] || '', data_niedziela: czesci[1] || '' };
-    } else if (typ === 'konkretny') {
-        const dSob = document.getElementById('zgoda-data-sob')?.value || '';
-        const dNdz = document.getElementById('zgoda-data-ndz')?.value || '';
-        if (!dSob && !dNdz) { alert("Wybierz datę soboty lub niedzieli."); return; }
-        daneTerminu = { typ: 'konkretny', data_sobota: dSob, data_niedziela: dNdz };
-    } else {
-        const mies = document.getElementById('zgoda-miesiac')?.value;
-        if (!mies) { alert("Wybierz miesiąc obowiązywania zgody."); return; }
-        daneTerminu = { typ: 'miesiac', miesiac: mies, dni_miesiaca: document.getElementById('zgoda-dni-miesiaca')?.value || 'oba' };
-    }
-
-    const teraz = formatujDateTeraz();
-    const updates = {};
-
-    wybrani.forEach(uid => {
-        const u = bazaUczniow[uid];
-        const nowyKlucz = db.ref('zgody_weekendowe').push().key;
-        updates[nowyKlucz] = Object.assign({
-            uid: uid, imie_nazwisko: u.imie_nazwisko, klasa: u.klasa || '-',
-            sob_od: sobOd, sob_do: sobDo, ndz_od: ndzOd, ndz_do: ndzDo,
-            komentarz: komentarz, wystawil: wystawil, utworzono: teraz
-        }, daneTerminu);
-    });
-
-    await db.ref('zgody_weekendowe').update(updates);
-    
-    if (document.getElementById('zgoda-komentarz')) { document.getElementById('zgoda-komentarz').value = ''; }
-    odznaczWszystkichUczniowZgody();
-    alert("Wydano zgodę weekendową dla " + wybrani.length + " osób.");
-};
-
-window.usunZgodeWeekendowa = function(idZgody) { 
-    if(confirm("Usunąć ten wpis z systemu?")) db.ref('zgody_weekendowe/' + idZgody).remove(); 
-};
-window.wyczyscWszystkieZgody = function() { if (confirm("Czy na pewno chcesz usunąć wszystkie wydane zgody weekendowe?")) { db.ref('zgody_weekendowe').remove(); } };
-
-window.otworzEdycjeZgodyUcznia = function(id) {
-    const z = zgodyWeekendowe[id];
-    if(!z) return;
-    
-    document.getElementById('edit-zgoda-u-id').value = id;
-    document.getElementById('edit-zu-imie').innerText = z.imie_nazwisko;
-    document.getElementById('edit-zu-sob-od').value = z.sob_od || '';
-    document.getElementById('edit-zu-sob-do').value = z.sob_do || '';
-    document.getElementById('edit-zu-ndz-od').value = z.ndz_od || '';
-    document.getElementById('edit-zu-ndz-do').value = z.ndz_do || '';
-    document.getElementById('edit-zu-kom').value = z.komentarz || '';
-    document.getElementById('edit-zu-wystawil').value = z.wystawil || '';
-    
-    pokazEkran('modal-edycja-zgody-uczen');
-};
-
-window.zapiszEdycjeZgodyUcznia = function() {
-    const id = document.getElementById('edit-zgoda-u-id').value;
-    if(!id) return;
-    
-    db.ref('zgody_weekendowe/' + id).update({
-        sob_od: document.getElementById('edit-zu-sob-od').value,
-        sob_do: document.getElementById('edit-zu-sob-do').value,
-        ndz_od: document.getElementById('edit-zu-ndz-od').value,
-        ndz_do: document.getElementById('edit-zu-ndz-do').value,
-        komentarz: document.getElementById('edit-zu-kom').value.trim(),
-        wystawil: document.getElementById('edit-zu-wystawil').value.trim()
-    }).then(() => {
-        ukryjEkran('modal-edycja-zgody-uczen');
-    });
-};
-
-function renderujZgodyAdmin() {
-    const kontener = document.getElementById('lista-zgod-admin');
-    const badge = document.getElementById('badge-zgody-nav');
-    
-    if (!kontener) return;
-    kontener.innerHTML = '';
-    
-    const lista = Object.entries(zgodyWeekendowe)
-        .map(([id, val]) => Object.assign({ id }, val))
-        .sort((a, b) => (b.utworzono || '').localeCompare(a.utworzono || ''));
-        
-    if (lista.length > 0) {
-        if (badge) { badge.innerText = lista.length; pokazEkran('badge-zgody-nav', 'inline-flex'); }
-    } else {
-        if (badge) ukryjEkran('badge-zgody-nav');
-        kontener.innerHTML = '<p class="text-xs text-slate-400 text-center py-6">Brak aktywnych zgód weekendowych.</p>';
-        return;
-    }
-
-    lista.forEach(z => {
-        let opisTerminu = '';
-        if (z.typ === 'miesiac') {
-            const dniTekst = z.dni_miesiaca === 'sobota' ? 'Soboty' : (z.dni_miesiaca === 'niedziela' ? 'Niedziele' : 'Soboty i Niedziele');
-            opisTerminu = `<span class="emblem emblem-emerald">Miesiąc: ${ucieczkaHtml(z.miesiac)} (${dniTekst})</span>`;
-        } else {
-            const czesci = [];
-            if (z.data_sobota) czesci.push('Sob ' + formatujDateKrotkaPL(z.data_sobota));
-            if (z.data_niedziela) czesci.push('Ndz ' + formatujDateKrotkaPL(z.data_niedziela));
-            opisTerminu = `<span class="emblem emblem-blue">${ucieczkaHtml(czesci.join(' – '))}</span>`;
-        }
-
-        kontener.innerHTML += `<div class="p-4 rounded-2xl bg-slate-950/60 border border-white/10 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
-            <div class="flex flex-col gap-1 w-full">
-                <div class="flex items-center gap-2 flex-wrap">
-                    <span class="font-extrabold text-white text-sm">${ucieczkaHtml(z.imie_nazwisko)} <span class="text-slate-400 font-normal">(${ucieczkaHtml(z.klasa)})</span></span>
-                    ${opisTerminu}
-                </div>
-                <div class="text-xs text-slate-300 mt-0.5">
-                    ${(z.data_sobota || z.typ === 'miesiac') ? `Sobota: <b>${ucieczkaHtml(z.sob_od)}–${ucieczkaHtml(z.sob_do)}</b> ` : ''}
-                    ${(z.data_niedziela || z.typ === 'miesiac') ? `Niedziela: <b>${ucieczkaHtml(z.ndz_od)}–${ucieczkaHtml(z.ndz_do)}</b>` : ''}
-                </div>
-                ${z.komentarz ? `<div class="text-[11px] text-amber-300 mt-1">Uwagi: ${ucieczkaHtml(z.komentarz)}</div>` : ''}
-                ${z.wystawil ? `<div class="text-[10px] text-zinc-500 mt-1 uppercase">Wystawił(a): ${ucieczkaHtml(z.wystawil)}</div>` : ''}
-            </div>
-            <div class="flex gap-2 shrink-0">
-                <button onclick="otworzEdycjeZgodyUcznia('${z.id}')" class="bg-blue-500/20 hover:bg-blue-600/30 text-blue-300 font-bold px-3 py-2 rounded-xl text-xs transition-colors">Edytuj</button>
-                <button onclick="usunZgodeWeekendowa('${z.id}')" class="bg-rose-500/15 hover:bg-rose-600/30 text-rose-300 font-bold px-3 py-2 rounded-xl text-xs transition-colors">Usuń</button>
-            </div>
-        </div>`;
-    });
+    return wynik;
 }
 
 function uzupelnijZwrotyLogow(logi) {
@@ -975,938 +799,882 @@ function rozbijDaneUcznia(ktoStr) {
     return { imieNazwisko: imie, klasa: klasa, instrument: instr };
 }
 
-window.ustawTrybFiltru = function(tryb) {
+// ===== Sale =====
+const statusSali = nr => { const d = statusySal[nr]; return typeof d === 'string' ? d : (d && d.status) || 'WOLNA'; };
+const klasaStatusu = st => st === 'ZAJĘTA' ? 'zajeta' : (st === 'ZABLOKOWANA' ? 'blokada' : 'wolna');
+const ktoWSali = nr => { const d = statusySal[nr]; return d && typeof d === 'object' ? String(d.kto || '') : ''; };
+function startSali(nr) {
+    const d = statusySal[nr];
+    return d && d.czas ? parsowacCzas(d.czas) : (aktywneWydania[nr] || 0);
+}
+const minutyOd = start => Math.max(0, Math.floor((Date.now() - start) / 60000));
+
+const godzinaZ = ms => String(new Date(ms).getHours()).padStart(2, '0') + ':' + String(new Date(ms).getMinutes()).padStart(2, '0');
+const wszystkieKlucze = grupySal.flatMap(g => g.sale);
+const pustyWiersz = (kolumn, tekst) => `<tr><td colspan="${kolumn}" class="pusto">${tekst}</td></tr>`;
+const kreska = t => t && t !== '-' ? ucieczkaHtml(t) : '<span class="cichy">-</span>';
+const NAZWY_STANOW = { wolna: 'Wolna', zajeta: 'Zajęta', blokada: 'Blokada' };
+
+function odswiezWidokLive() {
+    const ile = st => wszystkieKlucze.filter(nr => klasaStatusu(statusSali(nr)) === st).length;
+    el('ile-wolnych').innerText = ile('wolna');
+    el('ile-zajetych').innerText = ile('zajeta');
+    el('ile-blokad').innerText = ile('blokada');
+    el('live-container').innerHTML = grupySal.map(g => {
+        const wolne = g.sale.filter(nr => statusSali(nr) === 'WOLNA').length;
+        return `<section><h2>${g.nazwa} <small>${wolne} z ${g.sale.length} ${odmien(g.sale.length, 'wolny', 'wolne', 'wolnych')}</small></h2><div class="siatka-sal">${g.sale.map(kafelekSali).join('')}</div></section>`;
+    }).join('');
+    const wydane = wszystkieKlucze.filter(nr => statusSali(nr) !== 'WOLNA').sort((a, b) => (statusSali(a) === 'ZABLOKOWANA') - (statusSali(b) === 'ZABLOKOWANA') || startSali(a) - startSali(b));
+    el('tabela-kluczy').innerHTML = wydane.map(wierszKlucza).join('') || pustyWiersz(7, 'Wszystkie klucze są na portierni.');
+    szukajUcznia();
+    odswiezOknoSali();
+}
+
+const czyKluczPracownika = nr => /\((nauczyciel|pracownik|administracja|obsługa|gość)/i.test(ktoWSali(nr));
+function kafelekSali(nr) {
+    const st = klasaStatusu(statusSali(nr)), start = startSali(nr);
+    const srodek = {
+        wolna: () => '<svg class="klucz-wolny" viewBox="14 40 20 28" aria-hidden="true"><use href="#kluczyk" width="48" height="78"/></svg>',
+        zajeta: () => `<span class="kto-ma">${ucieczkaHtml(rozbijDaneUcznia(ktoWSali(nr)).imieNazwisko)}</span><small>${start ? `Od ${godzinaZ(start)}, <span class="czas-trwania" data-start="${start}" data-minuty>${minutyOd(start)} min</span>` : ''}</small>`,
+        blokada: () => `<span class="kto-ma">${ucieczkaHtml(ktoWSali(nr) || 'Blokada')}</span>`
+    }[st]();
+    return `<button type="button" id="live-sala-${nr}" onclick="pokazHistorieSali(${doKliku(nr)})" class="kafel ${st}${nr.length > 4 ? ' dlugi' : ''}"><b>${ucieczkaHtml(nr)}</b>${srodek}<span class="znaki">${st === 'zajeta' && czyKluczPracownika(nr) ? '<i class="kropka-pracownika" title="Pracownik szkoły"></i>' : ''}${maUsterke(nr) ? '<svg class="ik usterka-znak" role="img" aria-label="Usterka"><use href="#i-usterka"/></svg>' : ''}</span><span class="sr">, ${NAZWY_STANOW[st].toLowerCase()}</span></button>`;
+}
+
+function wierszKlucza(nr) {
+    const st = klasaStatusu(statusSali(nr)), start = st === 'wolna' ? 0 : startSali(nr), os = st === 'zajeta' ? rozbijDaneUcznia(ktoWSali(nr)) : { imieNazwisko: st === 'blokada' ? ktoWSali(nr) || 'Bez podanego powodu' : '-', klasa: '-', instrument: '-' };
+    const dzis = start && formatujDateYMD(new Date(start)) === dzisiajDataString();
+    return `<tr><td><button type="button" onclick="pokazHistorieSali(${doKliku(nr)})" class="nr-sali">${ucieczkaHtml(nr)}</button></td><td>${znacznikStanu(st, NAZWY_STANOW[st])}</td><td><b>${kreska(os.imieNazwisko)}</b></td><td>${kreska(os.klasa)}</td><td>${kreska(os.instrument)}</td><td class="liczba">${start ? (dzis ? '' : ucieczkaHtml(opisDnia(formatujDateYMD(new Date(start)), { day: 'numeric', month: 'short' })) + ', ') + godzinaZ(start) : '-'}</td><td class="liczba">${st === 'zajeta' && start ? `<span class="czas-trwania" data-start="${start}">${opisCzasu(minutyOd(start))}</span>` : '-'}</td></tr>`;
+}
+const znacznikStanu = (klasa, tekst) => `<span class="stan"><i class="punkt-stanu ${klasa}"></i>${tekst}</span>`;
+
+// Jedno pole szuka po osobie, klasie, instrumencie i numerze sali. Znaleziona sala pokazuje się także wtedy, gdy jest wolna.
+function szukajUcznia() {
+    const szukane = usunPolskieZnaki(el('searchInput').value).replace(/^sala\s+/, '');
+    const pasuje = nr => usunPolskieZnaki(nr) === szukane || (nr.length > 4 && usunPolskieZnaki(nr).includes(szukane)) || (statusSali(nr) !== 'WOLNA' && usunPolskieZnaki(ktoWSali(nr)).includes(szukane));
+    const wyniki = szukane ? wszystkieKlucze.filter(pasuje) : [];
+    wszystkieKlucze.forEach(nr => { const k = el('live-sala-' + nr); if (k) k.classList.toggle('podswietlona-sala', wyniki.includes(nr)); });
+    pokazGdy('wynikiSzukania', !!szukane);
+    el('tabela-wynikow').innerHTML = wyniki.map(wierszKlucza).join('') || pustyWiersz(7, 'Nie ma takiej sali, a nikt taki nie ma teraz klucza.');
+}
+
+function aktualizujLicznikiCzasu() {
+    document.querySelectorAll('.czas-trwania').forEach(e => { const min = minutyOd(+e.dataset.start); e.innerText = 'minuty' in e.dataset ? min + ' min' : opisCzasu(min); });
+}
+
+const listaUsterek = () => Object.entries(usterkiSal).map(([id, u]) => Object.assign({}, u, { id })).sort((a, b) => b.czas.localeCompare(a.czas));
+const maUsterke = nr => Object.values(usterkiSal).some(u => u.sala === nr);
+
+function renderujUsterkiLive() {
+    const lista = listaUsterek();
+    el('badge-usterki-nav').innerText = el('licznik-usterek').innerText = lista.length;
+    pokazGdy('badge-usterki-nav', lista.length > 0);
+    pokazGdy('sekcja-usterek-live', lista.length > 0);
+    el('lista-usterek-live').innerHTML = lista.map(u => `<tr><td><button type="button" onclick="pokazHistorieSali(${doKliku(u.sala)})" class="nr-sali">${ucieczkaHtml(u.sala)}</button></td><td class="tekst"><b>${ucieczkaHtml(u.opis)}</b></td><td>${ucieczkaHtml(u.kto || 'Uczeń')}</td><td class="liczba">${ucieczkaHtml(u.czas || '-')}</td><td class="prawo"><button type="button" onclick="usunUsterke(${doKliku(u.id)})" class="maly">Naprawione</button></td></tr>`).join('');
+    odswiezWidokLive();
+}
+
+function usunUsterke(id) {
+    const u = usterkiSal[id];
+    if (!u) return;
+    pokazConfirm('Usterka naprawiona?', `${nazwaSali(u.sala)}: ${u.opis}\n\nZgłoszenie zniknie z listy.`, 'Naprawione', () => zapisz({ ['usterki_sal/' + id]: null }, 'Usterka naprawiona', `${nazwaSali(u.sala)}: ${u.opis}`).catch(pokazBlad));
+}
+
+// ===== Okno jednej sali =====
+let otwartaSala = null, stanOknaSali = '';
+function pokazHistorieSali(nr) {
+    otwartaSala = nr;
+    stanOknaSali = '';
+    pokazEkran('modal-historia');
+    odswiezOknoSali();
+}
+
+function odswiezOknoSali() {
+    if (!otwartaSala || !otwarteOkna.some(o => o.id === 'modal-historia')) return;
+    const nr = otwartaSala, st = klasaStatusu(statusSali(nr)), start = startSali(nr), os = rozbijDaneUcznia(ktoWSali(nr));
+    el('modal-sala-tytul').innerText = nazwaSali(nr);
+    el('modal-obecny-stan').innerHTML = znacznikStanu(st, st === 'blokada' ? 'Zablokowana' : NAZWY_STANOW[st]) + {
+        wolna: () => '',
+        zajeta: () => `<dl><div><dt>Osoba</dt><dd>${ucieczkaHtml(os.imieNazwisko)}${os.klasa !== '-' ? ` (${ucieczkaHtml(os.klasa)})` : ''}</dd></div><div><dt>Instrument</dt><dd>${ucieczkaHtml(os.instrument)}</dd></div>${start ? `<div><dt>Czas</dt><dd><span class="czas-trwania" data-start="${start}">${opisCzasu(minutyOd(start))}</span>, od ${godzinaZ(start)}</dd></div>` : ''}</dl>`,
+        blokada: () => `<dl><div><dt>Powód</dt><dd>${ucieczkaHtml(ktoWSali(nr) || 'Nie podano')}</dd></div>${start ? `<div><dt>Od</dt><dd>${ucieczkaHtml(opisDnia(formatujDateYMD(new Date(start)), { day: 'numeric', month: 'long' }))}, ${godzinaZ(start)}</dd></div>` : ''}</dl>`
+    }[st]();
+    el('modal-usterki-sali').innerHTML = listaUsterek().filter(u => u.sala === nr).map(u => `<div class="ramka"><span class="stan"><svg class="ik usterka-znak" aria-hidden="true"><use href="#i-usterka"/></svg>Zgłoszona usterka</span><p>${ucieczkaHtml(u.opis)}</p><div class="pod-usterka"><small>${ucieczkaHtml(u.kto || 'Uczeń')}, ${ucieczkaHtml(u.czas)}</small><button type="button" onclick="usunUsterke(${doKliku(u.id)})" class="maly">Naprawione</button></div></div>`).join('');
+
+    // Pole z powodem rysujemy tylko przy zmianie stanu, żeby nie kasować wpisywanego tekstu.
+    if (stanOknaSali !== nr + st) {
+        stanOknaSali = nr + st;
+        el('modal-panel-blokady').innerHTML = st === 'blokada'
+            ? '<button type="button" onclick="odblokujSale()" class="glowny">Odblokuj salę</button>'
+            : '<div><label for="input-powod-blokady">Zablokuj salę</label><div class="pole-z-przyciskiem"><input type="text" id="input-powod-blokady" class="pole" placeholder="Powód blokady..." autocomplete="off"><button type="button" onclick="zablokujSale()" class="maly">Zablokuj</button></div></div>';
+    }
+    const dzis = dzisiajDataString(), logi = wszystkieLogi.filter(l => l.sala === nr && l.czas.startsWith(dzis));
+    el('modal-historia-lista').innerHTML = logi.slice().reverse().map(l => `<tr><td class="liczba">${ucieczkaHtml(l.czas.slice(11, 16))}</td><td>${znacznikLogu(l)}</td><td>${kreska(ktoWLogu(l).imieNazwisko)}</td></tr>`).join('') || pustyWiersz(3, 'Brak wpisów z dzisiaj.');
+}
+
+function zmienBlokade(nr, status, powod, akcja, ktoLog) {
+    const teraz = formatujDateTeraz(), zmiany = {};
+    zmiany['sale_aktualne/' + nr] = { status, kto: powod, czas: teraz };
+    zmiany['statystyki_logi/' + db.ref('statystyki_logi').push().key] = { sala: nr, akcja, czas: teraz, kto: ktoLog };
+    return wyslijRaz('blokada', () => zapisz(zmiany, status === 'WOLNA' ? 'Sala odblokowana' : 'Sala zablokowana', nazwaSali(nr) + (powod ? `: ${powod}` : '')));
+}
+function zablokujSale() {
+    const nr = otwartaSala, powod = el('input-powod-blokady').value.trim() || 'Blokada administracyjna';
+    const zablokuj = () => zmienBlokade(nr, 'ZABLOKOWANA', powod, 'ZABLOKOWANA', `Administracja (${powod})`);
+    if (statusSali(nr) !== 'ZAJĘTA') { zablokuj(); return; }
+    pokazConfirm('Ktoś ma ten klucz', `${rozbijDaneUcznia(ktoWSali(nr)).imieNazwisko} nie zwrócił(a) jeszcze klucza. Po zablokowaniu system przestanie pokazywać, kto go ma.`, 'Zablokuj mimo to', zablokuj);
+}
+function odblokujSale() { zmienBlokade(otwartaSala, 'WOLNA', '', 'ODBLOKOWANA', 'Administracja (Odblokowanie)'); }
+
+// ===== Zgody =====
+function wygenerujNajblizszeWeekendy() {
+    const sobota = new Date();
+    sobota.setHours(12, 0, 0, 0);
+    sobota.setDate(sobota.getDate() + (sobota.getDay() === 0 ? -1 : 6 - sobota.getDay()));
+    el('zgoda-prosty-weekend').innerHTML = Array.from({ length: 8 }, (_, i) => {
+        const sob = new Date(sobota), ndz = new Date(sobota);
+        sob.setDate(sobota.getDate() + i * 7);
+        ndz.setDate(sobota.getDate() + i * 7 + 1);
+        const a = formatujDateYMD(sob), b = formatujDateYMD(ndz);
+        return `<option value="${a}|${b}">${opisZakresu(a, b)}${i === 0 ? ' (najbliższy)' : ''}</option>`;
+    }).join('');
+}
+
+function wypelnijMiesiace() {
+    const opcje = (ile, krok) => Array.from({ length: ile }, (_, i) => {
+        const d = new Date(); d.setHours(12, 0, 0, 0); d.setDate(1); d.setMonth(d.getMonth() + i * krok);
+        const ym = formatujDateYMD(d).slice(0, 7);
+        return `<option value="${ym}">${wielka(nazwaMiesiaca(ym))}</option>`;
+    }).join('');
+    el('zgoda-miesiac').innerHTML = opcje(12, 1);
+    el('pdf-miesiac').innerHTML = el('in-month').innerHTML = opcje(24, -1);
+}
+
+function przelaczTabZgod(tab) {
+    ['uczniowie', 'goscie'].forEach(t => {
+        el('tab-btn-' + t).classList.toggle('active', t === tab);
+        el('tab-btn-' + t).setAttribute('aria-pressed', t === tab);
+        pokazGdy('form-zgody-' + t, t === tab);
+    });
+}
+
+function wymusDzienTygodnia(pole, dzien) {
+    if (!pole.value || dzienZ(pole.value).getDay() === dzien) return;
+    pokazAlert('Zły dzień', `${wielka(opisDnia(pole.value))}. W tym polu można wybrać tylko ${dzien === 6 ? 'sobotę' : 'niedzielę'}.`);
+    pole.value = '';
+}
+
+let zaawansowaneZgody = false;
+function przelaczZaawansowaneZgody() {
+    zaawansowaneZgody = !zaawansowaneZgody;
+    pokazGdy('zgoda-panel-zaawansowany', zaawansowaneZgody);
+    if (!zaawansowaneZgody) el('zgoda-typ').value = 'weekend_lista';
+    przelaczTypZgodyUI();
+    el('btn-zgoda-zaawansowane').innerText = zaawansowaneZgody ? 'Ukryj opcje zaawansowane' : 'Zaawansowane (pojedyncze dni, godziny)';
+    el('btn-zgoda-zaawansowane').setAttribute('aria-expanded', zaawansowaneZgody);
+}
+function przelaczTypZgodyUI() {
+    const typ = el('zgoda-typ').value;
+    pokazGdy('zgoda-sekcja-prosta', typ === 'weekend_lista');
+    pokazGdy('zgoda-box-konkretny', typ === 'konkretny');
+    pokazGdy('zgoda-box-miesiac', typ === 'miesiac');
+}
+
+function filtrujSelectUczniowZgody() {
+    const szukane = usunPolskieZnaki(el('zgoda-szukaj-ucznia').value);
+    const lista = Object.entries(bazaUczniow).filter(([, u]) => u && u.imie_nazwisko && !czyPracownik(u.rola) && (!szukane || usunPolskieZnaki(`${u.imie_nazwisko} ${u.klasa || ''}`).includes(szukane)))
+        .sort((a, b) => a[1].imie_nazwisko.localeCompare(b[1].imie_nazwisko, 'pl'));
+    el('zgoda-lista-uczniow').innerHTML = lista.map(([uid, u]) => `<label><input type="checkbox" value="${ucieczkaHtml(uid)}" ${zaznaczeniUczniowieZgody.has(uid) ? 'checked' : ''} onchange="przelaczUczniaZgody(this.value, this.checked)"><span>${ucieczkaHtml(u.imie_nazwisko)}</span><small>${ucieczkaHtml(u.klasa || '-')}</small></label>`).join('') || '<p class="pusto">Nie ma takiego ucznia.</p>';
+    policzZaznaczonych();
+}
+function policzZaznaczonych() { el('zgoda-licznik-wybranych').innerText = [...zaznaczeniUczniowieZgody].filter(uid => bazaUczniow[uid]).length; }
+function przelaczUczniaZgody(uid, zaznaczony) {
+    if (zaznaczony) zaznaczeniUczniowieZgody.add(uid); else zaznaczeniUczniowieZgody.delete(uid);
+    policzZaznaczonych();
+}
+function zaznaczWidocznychUczniowZgody() {
+    document.querySelectorAll('#zgoda-lista-uczniow input').forEach(cb => { cb.checked = true; zaznaczeniUczniowieZgody.add(cb.value); });
+    policzZaznaczonych();
+}
+function odznaczWszystkichUczniowZgody() { zaznaczeniUczniowieZgody.clear(); filtrujSelectUczniowZgody(); }
+
+const godzinyOk = (od, doG) => !!od && !!doG && od < doG;
+
+function dodajZgodeWeekendowa() {
+    const wybrani = [...zaznaczeniUczniowieZgody].filter(uid => bazaUczniow[uid]), typ = el('zgoda-typ').value;
+    if (!wybrani.length) { pokazAlert('Kto dostaje zgodę?', 'Zaznacz na liście co najmniej jednego ucznia.'); return; }
+    let termin;
+    if (typ === 'weekend_lista') {
+        const [sob, ndz] = el('zgoda-prosty-weekend').value.split('|');
+        termin = { typ: 'konkretny', data_sobota: sob, data_niedziela: ndz };
+    } else if (typ === 'konkretny') {
+        termin = { typ: 'konkretny', data_sobota: el('zgoda-data-sob').value, data_niedziela: el('zgoda-data-ndz').value };
+        if (!termin.data_sobota && !termin.data_niedziela) { pokazAlert('Na kiedy?', 'Wybierz datę soboty lub niedzieli.'); return; }
+        if ([termin.data_sobota, termin.data_niedziela].sort().pop() < dzisiajDataString()) { pokazAlert('Ten dzień już minął', 'Wybierz dzisiejszą albo późniejszą datę.'); return; }
+    } else termin = { typ: 'miesiac', miesiac: el('zgoda-miesiac').value, dni_miesiaca: el('zgoda-dni-miesiaca').value };
+
+    const godziny = { sob_od: el('zgoda-sob-od').value, sob_do: el('zgoda-sob-do').value, ndz_od: el('zgoda-ndz-od').value, ndz_do: el('zgoda-ndz-do').value };
+    if ((maSobote(termin) && !godzinyOk(godziny.sob_od, godziny.sob_do)) || (maNiedziele(termin) && !godzinyOk(godziny.ndz_od, godziny.ndz_do))) { pokazAlert('Sprawdź godziny', 'Godzina końca musi być późniejsza niż początku.'); return; }
+
+    const zmiany = {}, wspolne = Object.assign({ komentarz: el('zgoda-komentarz').value.trim(), wystawil: el('zgoda-wystawil').value.trim(), utworzono: formatujDateTeraz() }, godziny, termin);
+    wybrani.forEach(uid => {
+        const u = bazaUczniow[uid];
+        zmiany['zgody_weekendowe/' + db.ref('zgody_weekendowe').push().key] = Object.assign({ uid, imie_nazwisko: u.imie_nazwisko, klasa: u.klasa || '-' }, wspolne);
+    });
+    wyslijRaz('zgoda', () => zapisz(zmiany, 'Zgoda wydana', `${opisTerminuZgody(wspolne)}: ${wymien(wybrani.map(uid => bazaUczniow[uid].imie_nazwisko))}`).then(() => {
+        el('zgoda-komentarz').value = '';
+        odznaczWszystkichUczniowZgody();
+        pokazAlert('Zgoda wydana', wybrani.length === 1 ? bazaUczniow[wybrani[0]].imie_nazwisko : `Dostało ją ${wybrani.length} ${odmien(wybrani.length, 'osoba', 'osoby', 'osób')}.`);
+    }));
+}
+
+const przyciskiWpisu = (edytuj, usun, id) => `<td class="prawo"><button type="button" onclick="${edytuj}(${doKliku(id)})" class="maly">Edytuj</button><button type="button" onclick="${usun}(${doKliku(id)})" class="maly grozny">Usuń</button></td>`;
+const wedlugDodania = zbior => Object.entries(zbior).map(([id, z]) => Object.assign({}, z, { id })).sort((a, b) => (b.utworzono || '').localeCompare(a.utworzono || ''));
+const maSobote = z => z.typ === 'miesiac' ? z.dni_miesiaca !== 'niedziela' : !!z.data_sobota;
+const maNiedziele = z => z.typ === 'miesiac' ? z.dni_miesiaca !== 'sobota' : !!z.data_niedziela;
+const opisTerminuZgody = z => z.typ === 'miesiac' ? `${wielka(nazwaMiesiaca(z.miesiac))}, ${maSobote(z) && maNiedziele(z) ? 'soboty i niedziele' : (maSobote(z) ? 'soboty' : 'niedziele')}` : opisZakresu(...[z.data_sobota, z.data_niedziela].filter(Boolean));
+const krotkiDzien = d => ucieczkaHtml(opisDnia(d, { weekday: 'short', day: 'numeric', month: 'short' }));
+
+function renderujZgodyAdmin() {
+    const lista = wedlugDodania(zgodyWeekendowe);
+    el('badge-zgody-nav').innerText = lista.length;
+    pokazGdy('badge-zgody-nav', lista.length > 0);
+    el('lista-zgod-admin').innerHTML = lista.map(z => {
+        const mies = z.typ === 'miesiac', dni = [], godz = [];
+        if (maSobote(z)) { dni.push(mies ? 'soboty' : krotkiDzien(z.data_sobota)); godz.push(`Sb ${ucieczkaHtml(z.sob_od)}–${ucieczkaHtml(z.sob_do)}`); }
+        if (maNiedziele(z)) { dni.push(mies ? 'niedziele' : krotkiDzien(z.data_niedziela)); godz.push(`Nd ${ucieczkaHtml(z.ndz_od)}–${ucieczkaHtml(z.ndz_do)}`); }
+        return `<tr><td><b>${ucieczkaHtml(z.imie_nazwisko)}</b></td><td>${kreska(z.klasa)}</td><td>${mies ? ucieczkaHtml(wielka(nazwaMiesiaca(z.miesiac))) + '<br>' + dni.join(', ') : dni.join('<br>')}</td><td class="liczba">${godz.join('<br>')}</td><td class="tekst">${kreska(z.komentarz)}</td><td class="tekst">${kreska(z.wystawil)}</td>${przyciskiWpisu('otworzEdycjeZgodyUcznia', 'usunZgodeWeekendowa', z.id)}</tr>`;
+    }).join('') || pustyWiersz(7, 'Brak aktywnych zgód weekendowych.');
+}
+
+function usunZgodeWeekendowa(id) {
+    const z = zgodyWeekendowe[id];
+    if (z) pokazConfirm('Usunąć zgodę?', `${z.imie_nazwisko} nie dostanie klucza na podstawie tej zgody.`, 'Usuń', () => zapisz({ ['zgody_weekendowe/' + id]: null }, 'Zgoda usunięta', `${z.imie_nazwisko}, ${opisTerminuZgody(z)}`).catch(pokazBlad));
+}
+function wyczyscWszystkieZgody() {
+    const ile = Object.keys(zgodyWeekendowe).length;
+    if (!ile) { pokazAlert('Lista jest pusta', 'Nikt nie ma teraz zgody weekendowej.'); return; }
+    pokazConfirm('Usunąć wszystkie zgody?', `Zniknie ${ile} ${odmien(ile, 'zgoda weekendowa', 'zgody weekendowe', 'zgód weekendowych')}. Tego nie da się cofnąć.`, 'Usuń wszystkie', () => zapisz({ zgody_weekendowe: null }, 'Usunięte wszystkie zgody', wymien(Object.values(zgodyWeekendowe).map(z => z.imie_nazwisko), 30)).catch(pokazBlad));
+}
+
+function otworzEdycjeZgodyUcznia(id) {
+    const z = zgodyWeekendowe[id];
+    if (!z) return;
+    el('edit-zu-id').value = id;
+    el('edit-zu-imie').innerText = z.imie_nazwisko;
+    pokazGdy('edit-zu-sobota', maSobote(z));
+    pokazGdy('edit-zu-niedziela', maNiedziele(z));
+    [['sob-od', 'sob_od'], ['sob-do', 'sob_do'], ['ndz-od', 'ndz_od'], ['ndz-do', 'ndz_do'], ['kom', 'komentarz'], ['wystawil', 'wystawil']].forEach(([p, k]) => { el('edit-zu-' + p).value = z[k] || ''; });
+    pokazEkran('modal-edycja-zgody-uczen');
+}
+function zapiszEdycjeZgodyUcznia() {
+    const id = el('edit-zu-id').value, z = zgodyWeekendowe[id], w = p => el('edit-zu-' + p).value.trim();
+    if (!z) { ukryjEkran('modal-edycja-zgody-uczen'); return; }
+    if ((maSobote(z) && !godzinyOk(w('sob-od'), w('sob-do'))) || (maNiedziele(z) && !godzinyOk(w('ndz-od'), w('ndz-do')))) { pokazAlert('Sprawdź godziny', 'Godzina końca musi być późniejsza niż początku.'); return; }
+    const nowe = { sob_od: w('sob-od'), sob_do: w('sob-do'), ndz_od: w('ndz-od'), ndz_do: w('ndz-do'), komentarz: w('kom'), wystawil: w('wystawil') };
+    const roznice = opiszRoznice(z, nowe, { sob_od: 'Sobota od', sob_do: 'Sobota do', ndz_od: 'Niedziela od', ndz_do: 'Niedziela do', komentarz: 'Uwagi', wystawil: 'Wystawił(a)' });
+    if (!roznice) { ukryjEkran('modal-edycja-zgody-uczen'); return; }
+    wyslijRaz('zgoda', () => zapisz(podSciezka('zgody_weekendowe/' + id, nowe), 'Zgoda zmieniona', `${z.imie_nazwisko}: ${roznice}`).then(() => ukryjEkran('modal-edycja-zgody-uczen')));
+}
+
+// ===== Goście i wydarzenia =====
+const POLA_GOSCIA = { 'imie': 'imie_nazwisko', 'data-od': 'data_od', 'data-do': 'data_do', 'godz-od': 'godz_od', 'godz-do': 'godz_do', 'sale-dozwolone': 'sale_dozwolone', 'osoba-odp': 'osoba_odp', 'telefon': 'telefon', 'komentarz': 'komentarz', 'wystawil': 'wystawil' };
+
+// Ten sam zestaw pól jest w formularzu po lewej (gosc-) i w oknie edycji (edit-gosc-).
+function czytajGoscia(przedrostek) {
+    const dane = {};
+    Object.entries(POLA_GOSCIA).forEach(([p, k]) => { dane[k] = el(przedrostek + p).value.trim(); });
+    if (dane.imie_nazwisko.length < 3) { pokazAlert('Kto lub co?', 'Podaj nazwę wydarzenia lub imię gościa.'); return null; }
+    if (!dane.data_od || !dane.data_do || dane.data_od > dane.data_do) { pokazAlert('Sprawdź daty', 'Data końca nie może być wcześniejsza niż początku.'); return null; }
+    if (dane.data_do < dzisiajDataString()) { pokazAlert('Ten termin już minął', 'Wybierz dzisiejszą albo późniejszą datę.'); return null; }
+    if (!dane.godz_od || !dane.godz_do) { pokazAlert('Sprawdź godziny', 'Podaj, od której i do której godziny.'); return null; }
+    return dane;
+}
+function dodajZgodeGoscia() {
+    const dane = czytajGoscia('gosc-');
+    if (!dane) return;
+    dane.utworzono = formatujDateTeraz();
+    wyslijRaz('gosc', () => zapisz({ ['zgody_goscie/' + db.ref('zgody_goscie').push().key]: dane }, 'Gość lub wydarzenie dodane', `${dane.imie_nazwisko}, ${opisZakresu(dane.data_od, dane.data_do)}`).then(() => {
+        ['imie', 'osoba-odp', 'telefon', 'komentarz', 'sale-dozwolone'].forEach(p => { el('gosc-' + p).value = ''; });
+        pokazAlert('Dodano', `${dane.imie_nazwisko} pojawi się w podpowiedziach na portierni.`);
+    }));
+}
+function otworzEdycjeGoscia(id) {
+    const z = zgodyGoscie[id];
+    if (!z) return;
+    el('edit-gosc-id').value = id;
+    Object.entries(POLA_GOSCIA).forEach(([p, k]) => { el('edit-gosc-' + p).value = z[k] || ''; });
+    pokazEkran('modal-edycja-goscia');
+}
+function zapiszEdycjeGoscia() {
+    const dane = czytajGoscia('edit-gosc-');
+    if (!dane) return;
+    const id = el('edit-gosc-id').value, stare = zgodyGoscie[id];
+    const roznice = stare && opiszRoznice(stare, dane, { imie_nazwisko: 'Nazwa', data_od: 'Data od', data_do: 'Data do', godz_od: 'Od godziny', godz_do: 'Do godziny', sale_dozwolone: 'Sale', osoba_odp: 'Osoba odpowiedzialna', telefon: 'Telefon', komentarz: 'Uwagi', wystawil: 'Wystawił(a)' });
+    if (!roznice) { ukryjEkran('modal-edycja-goscia'); return; }
+    wyslijRaz('gosc', () => zapisz(podSciezka('zgody_goscie/' + id, dane), 'Gość lub wydarzenie zmienione', `${stare.imie_nazwisko}: ${roznice}`).then(() => ukryjEkran('modal-edycja-goscia')));
+}
+function renderujZgodyGosciAdmin() {
+    el('lista-zgod-goscie-admin').innerHTML = wedlugDodania(zgodyGoscie).map(z => `<tr><td class="tekst"><b>${ucieczkaHtml(z.imie_nazwisko)}</b></td><td class="liczba">${ucieczkaHtml(opisZakresu(z.data_od, z.data_do))}<br>${ucieczkaHtml(z.godz_od)}–${ucieczkaHtml(z.godz_do)}</td><td class="tekst">${kreska(z.sale_dozwolone)}</td><td class="tekst">${kreska([z.osoba_odp, z.telefon].filter(Boolean).join(', '))}</td><td class="tekst">${kreska(z.komentarz)}</td><td class="tekst">${kreska(z.wystawil)}</td>${przyciskiWpisu('otworzEdycjeGoscia', 'usunZgodeGoscia', z.id)}</tr>`).join('') || pustyWiersz(7, 'Brak zgłoszonych grup i gości.');
+}
+function usunZgodeGoscia(id) {
+    const z = zgodyGoscie[id];
+    if (z) pokazConfirm('Usunąć zgłoszenie?', `${z.imie_nazwisko} zniknie z listy na portierni.`, 'Usuń', () => zapisz({ ['zgody_goscie/' + id]: null }, 'Gość lub wydarzenie usunięte', `${z.imie_nazwisko}, ${opisZakresu(z.data_od, z.data_do)}`).catch(pokazBlad));
+}
+
+// ===== Zeszyt =====
+const ktoWLogu = l => rozbijDaneUcznia(String(l.kto || '-').replace(/\s*\[Zwrot automatyczny\]/, ''));
+function opisAkcji(l) {
+    if (l.akcja === 'ZAJĘTA') return 'Wydany';
+    if (l.akcja === 'ZABLOKOWANA') return 'Blokada';
+    if (l.akcja === 'ODBLOKOWANA') return 'Odblokowanie';
+    return l.auto_reset || String(l.kto || '').includes('Zwrot automatyczny') ? 'Zwrot automatyczny' : 'Zwrócony';
+}
+const znacznikLogu = l => znacznikStanu({ 'ZAJĘTA': 'zajeta', 'ZABLOKOWANA': 'blokada' }[l.akcja] || 'wolna', opisAkcji(l));
+
+let numerZeszytu = 0, limitWierszyZeszytu = 300, okresZeszytu = '';
+async function logiZeszytu() {
+    const szukane = usunPolskieZnaki(el('zeszyt-szukaj').value).replace(/^sala\s+/, ''), akcja = el('zeszyt-akcja').value;
+    const logi = await pobierzLogiZOkresu(el('zeszyt-od').value || '0000-00-00', el('zeszyt-do').value || dzisiajDataString());
+    return logi.filter(l => (!akcja || (akcja === 'BLOKADY' ? /BLOKOWANA/.test(l.akcja) : l.akcja === akcja)) && (!szukane || usunPolskieZnaki(l.sala) === szukane || usunPolskieZnaki(l.kto).includes(szukane)));
+}
+async function odswiezTabelaLogow() {
+    const tbody = el('tabela-logow'), numer = ++numerZeszytu, od = el('zeszyt-od').value;
+    const okres = ['zeszyt-od', 'zeszyt-do', 'zeszyt-szukaj', 'zeszyt-akcja'].map(id => el(id).value).join('|');
+    if (okresZeszytu !== okres) { okresZeszytu = okres; limitWierszyZeszytu = 300; }
+    if (granicaPamieci && od <= granicaPamieci && !tbody.children.length) tbody.innerHTML = pustyWiersz(6, 'Pobieranie z archiwum...');
+    try {
+        const logi = await logiZeszytu();
+        if (numer === numerZeszytu) renderTbodyLogow(logi);
+    } catch (err) {
+        if (numer === numerZeszytu) tbody.innerHTML = pustyWiersz(6, 'Nie udało się pobrać wpisów. Sprawdź internet i spróbuj ponownie.');
+    }
+}
+function pokazWiecejLogow() { limitWierszyZeszytu += 1000; odswiezTabelaLogow(); }
+
+function renderTbodyLogow(logi) {
+    el('ile-wpisow').innerText = `${logi.length} ${odmien(logi.length, 'wpis', 'wpisy', 'wpisów')}`;
+    el('tabela-logow').innerHTML = (logi.slice(-limitWierszyZeszytu).reverse().map(l => {
+        const os = ktoWLogu(l);
+        return `<tr><td class="liczba">${ucieczkaHtml(l.czas.slice(0, 16))}</td><td><b>${ucieczkaHtml(l.sala)}</b></td><td>${znacznikLogu(l)}</td><td><b>${kreska(os.imieNazwisko)}</b></td><td>${kreska(os.klasa)}</td><td>${kreska(os.instrument)}</td></tr>`;
+    }).join('') || pustyWiersz(6, 'Brak wpisów dla wybranych dni i filtrów.'))
+        + (logi.length > limitWierszyZeszytu ? `<tr><td colspan="6" class="pusto">Pokazano ${limitWierszyZeszytu} z ${logi.length} wpisów. <button type="button" onclick="pokazWiecejLogow()" class="maly">Pokaż więcej</button></td></tr>` : '');
+}
+
+async function zapiszExcel(nazwaArkusza, kolumny, wiersze, plik) {
+    const wb = new ExcelJS.Workbook(), sh = wb.addWorksheet(nazwaArkusza);
+    sh.columns = kolumny.map(([header, width]) => ({ header, width }));
+    sh.getRow(1).font = { bold: true };
+    sh.addRows(wiersze);
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([await wb.xlsx.writeBuffer()], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
+    a.download = plik;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+}
+
+function pobierzExcel() {
+    return wyslijRaz('excel', async () => {
+        const logi = await logiZeszytu();
+        if (!logi.length) { pokazAlert('Nie ma czego pobrać', 'W wybranych dniach nie ma żadnych wpisów.'); return; }
+        await zapiszExcel('Zeszyt', [['Dzień', 13], ['Godzina', 10], ['Sala', 20], ['Co się stało', 20], ['Imię i nazwisko', 30], ['Klasa', 16], ['Instrument', 24]],
+            logi.map(l => { const os = ktoWLogu(l); return [l.czas.slice(0, 10), l.czas.slice(11, 16), l.sala, opisAkcji(l), os.imieNazwisko, os.klasa, os.instrument]; }),
+            `Zeszyt_POSM_${el('zeszyt-od').value}_${el('zeszyt-do').value}.xlsx`);
+    });
+}
+
+function wyczyscZeszytLogow() {
+    pokazConfirm('Usunąć cały zeszyt?', 'Zniknie historia wszystkich kluczy, statystyki i podsumowania miesiąca, których portiernia jeszcze nie policzyła. Tego nie da się cofnąć.', 'Usuń na zawsze', () => {
+        zapisz({ statystyki_logi: null }, 'Zeszyt wyczyszczony', 'Usunięta cała historia kluczy').then(() => { archiwumLogow = {}; pokazAlert('Zeszyt usunięty', 'Od teraz zapisują się nowe wpisy.'); }).catch(pokazBlad);
+    }, 'USUŃ');
+}
+
+// ===== Analityka =====
+let obecnyTryb = 'last7', kotwicaOkresu = dzisiajDataString(), rosnaco = false, rankingSal = [], filtrowaneLogi = [];
+function granicePeriodu() {
+    const d = dzienZ(kotwicaOkresu);
+    if (obecnyTryb === 'last7') return [dataSprzedDni(6), dzisiajDataString()];
+    if (obecnyTryb === 'day') return [kotwicaOkresu, kotwicaOkresu];
+    if (obecnyTryb === 'week') { const pon = new Date(d); pon.setDate(d.getDate() - (d.getDay() + 6) % 7); const nd = new Date(pon); nd.setDate(pon.getDate() + 6); return [formatujDateYMD(pon), formatujDateYMD(nd)]; }
+    if (obecnyTryb === 'month') return [kotwicaOkresu.slice(0, 7) + '-01', formatujDateYMD(new Date(d.getFullYear(), d.getMonth() + 1, 0, 12))];
+    return [el('range-start').value || dataSprzedDni(30), el('range-end').value || dzisiajDataString()];
+}
+function ustawTrybFiltru(tryb) {
+    if (tryb === 'range' && obecnyTryb !== 'range') { const [od, doDnia] = granicePeriodu(); el('range-start').value = od; el('range-end').value = doDnia > dzisiajDataString() ? dzisiajDataString() : doDnia; }
     obecnyTryb = tryb;
-    ['last7', 'day', 'week', 'month', 'range'].forEach(f => {
-        const btn = document.getElementById('btn-' + f);
-        if (btn) btn.classList.toggle('active', f === tryb);
-        
-        const inp = document.getElementById('in-' + f);
-        if (inp) {
-            if (f === tryb && tryb !== 'last7') {
-                pokazEkran('in-' + f, f === 'range' ? 'flex' : 'block');
-            } else {
-                ukryjEkran('in-' + f);
-            }
+    ['last7', 'day', 'week', 'month', 'range'].forEach(t => { el('btn-' + t).classList.toggle('active', t === tryb); el('btn-' + t).setAttribute('aria-pressed', t === tryb); });
+    pokazGdy('okres-krok', ['day', 'week', 'month'].includes(tryb));
+    pokazGdy('in-day', tryb !== 'month');
+    pokazGdy('in-month', tryb === 'month');
+    pokazGdy('in-range', tryb === 'range');
+    zastosujFiltry();
+}
+function wybranoDzien(dzien) {
+    if (/^\d{4}-\d\d-\d\d$/.test(dzien)) kotwicaOkresu = dzien > dzisiajDataString() ? dzisiajDataString() : dzien;
+    zastosujFiltry();
+}
+function przesunOkres(krok) {
+    const d = dzienZ(kotwicaOkresu);
+    if (obecnyTryb === 'month') { d.setDate(1); d.setMonth(d.getMonth() + krok); } else d.setDate(d.getDate() + krok * (obecnyTryb === 'week' ? 7 : 1));
+    kotwicaOkresu = formatujDateYMD(d);
+    if (kotwicaOkresu > dzisiajDataString()) kotwicaOkresu = dzisiajDataString();
+    zastosujFiltry();
+}
+
+// Liczby z kafelków. Ta sama funkcja liczy wybrany okres i poprzedni, więc porównanie jest uczciwe.
+function przejdzWydania(logi, wydanie, zwrot) {
+    const sesje = {};
+    logi.forEach(l => {
+        const ms = parsowacCzas(l.czas);
+        if (l.akcja === 'ZAJĘTA') { wydanie(l, new Date(ms)); sesje[l.sala] = ms; }
+        else if (l.akcja === 'WOLNA') {
+            const dlugosc = (ms - sesje[l.sala]) / 60000;
+            if (dlugosc >= 10 && dlugosc <= 480 && opisAkcji(l) === 'Zwrócony') zwrot(l, dlugosc);
+            delete sesje[l.sala];
         }
     });
+}
+function podsumujLogi(logi) {
+    const sale = {}, dni = Array(7).fill(0);
+    let suma = 0, minuty = 0, sesji = 0;
+    przejdzWydania(logi, (l, d) => { suma++; sale[l.sala] = (sale[l.sala] || 0) + 1; dni[(d.getDay() + 6) % 7]++; }, (l, m) => { minuty += m; sesji++; });
+    return { suma, sale, sredni: sesji ? Math.round(minuty / sesji) : 0, dzien: suma ? DNI[dni.indexOf(Math.max(...dni))] : '-' };
+}
 
-    const dDay = document.getElementById('in-day');
-    if (tryb === 'day' && dDay && !dDay.value) dDay.value = dzisiajDataString();
-    
-    const dWeek = document.getElementById('in-week');
-    if (tryb === 'week' && dWeek && !dWeek.value) dWeek.value = biezacyTydzienISO();
-    
-    const dMonth = document.getElementById('in-month');
-    if (tryb === 'month' && dMonth && !dMonth.value) dMonth.value = biezacyMiesiacString();
-    
-    if (tryb === 'range') {
-        const dStart = document.getElementById('range-start');
-        const dEnd = document.getElementById('range-end');
-        if (dStart && !dStart.value) dStart.value = dataSprzedDni(7);
-        if (dEnd && !dEnd.value) dEnd.value = dzisiajDataString();
+// Poprzedni okres tej samej długości. Trwający okres porównujemy tylko z tym, co minęło do tej samej godziny.
+function poprzedniOkres(od, doDnia) {
+    const dzis = dzisiajDataString(), trwa = doDnia >= dzis, koniec = trwa ? dzis : doDnia;
+    const dni = Math.round((dzienZ(koniec) - dzienZ(od)) / 86400000) + 1, godzina = trwa ? formatujDateTeraz().slice(11) : '23:59:59';
+    if (obecnyTryb === 'month') {
+        const ostatni = dataSprzedDni(1, od), pierwszy = ostatni.slice(0, 7) + '-01', tyle = dataSprzedDni(1 - dni, pierwszy);
+        return trwa && tyle <= ostatni ? [pierwszy, tyle, godzina] : [pierwszy, ostatni, '23:59:59'];
     }
-    
-    zastosujFiltry();
-};
-
-function wGetDateStrings(wStr) {
-    if (!wStr || !wStr.includes('-W')) return { start: dataSprzedDni(7), end: dzisiajDataString() };
-    const p = wStr.split('-W');
-    const y = parseInt(p[0], 10);
-    const w = parseInt(p[1], 10);
-    const simple = new Date(y, 0, 1 + (w - 1) * 7);
-    
-    if (simple.getDay() <= 4) {
-        simple.setDate(simple.getDate() - simple.getDay() + 1);
-    } else {
-        simple.setDate(simple.getDate() + 8 - simple.getDay());
-    }
-    
-    const end = new Date(simple);
-    end.setDate(simple.getDate() + 6);
-    return { start: formatujDateYMD(simple), end: formatujDateYMD(end) };
+    const krok = obecnyTryb === 'range' ? dni : 7;
+    return [dataSprzedDni(krok, od), dataSprzedDni(krok, koniec), godzina];
+}
+let poprzednieSale = null;
+function wyczyscPorownanie() {
+    poprzednieSale = null;
+    ['ulubiona', 'sredni-czas', 'godzina', 'dzien', 'suma'].forEach(id => { el('por-' + id).innerText = ''; });
+    el('okres-porownanie').innerText = '';
+}
+async function porownajOkresy(od, doDnia, logi, numer) {
+    if (od > dzisiajDataString()) return;
+    const [a, b, godzina] = poprzedniOkres(od, doDnia);
+    const [logiPrzed, pierwszy] = await Promise.all([pobierzLogiZOkresu(a, b), db.ref('statystyki_logi').orderByChild('czas').limitToFirst(1).once('value')]);
+    if (numer !== numerFiltrowania) return;
+    const wczesniej = logiPrzed.filter(l => l.czas <= `${b} ${godzina}`), najstarszy = (Object.values(pierwszy.val() || {})[0] || {}).czas || '';
+    const teraz = podsumujLogi(logi), przed = podsumujLogi(wczesniej);
+    // Zeszyt zaczyna się w środku poprzedniego okresu: procenty byłyby zmyślone. Trzy dni zapasu na weekend i wolne.
+    if (!przed.suma || najstarszy.slice(0, 10) > dataSprzedDni(-3, a)) { el('okres-porownanie').innerText = 'za mało wcześniejszych danych, żeby porównać'; return; }
+    el('okres-porownanie').innerText = 'w porównaniu z: ' + opisZakresu(a, b);
+    poprzednieSale = przed.sale;
+    const roznica = teraz.suma - przed.suma, minuty = teraz.sredni - przed.sredni, ile = przed.suma < 20 ? Math.abs(roznica) : Math.round(Math.abs(roznica) / przed.suma * 100) + '%';
+    el('por-suma').innerText = roznica && ile !== '0%' ? `o ${ile} ${roznica > 0 ? 'więcej' : 'mniej'} (było ${przed.suma.toLocaleString('pl-PL')})` : 'Bez zmian';
+    el('por-sredni-czas').innerText = !teraz.sredni || !przed.sredni ? '' : (minuty ? `o ${opisCzasu(Math.abs(minuty))} ${minuty > 0 ? 'dłużej' : 'krócej'}` : 'Bez zmian');
+    const byla = (id, w) => { el('por-' + id).innerText = el('info-' + id).innerText === w ? 'Bez zmian' : 'Wcześniej ' + w; };
+    byla('ulubiona', Object.entries(przed.sale).sort((x, y) => y[1] - x[1])[0][0]);
+    if (obecnyTryb !== 'day') byla('dzien', przed.dzien);
+    byla('godzina', szczytGodzin(wczesniej));
+    renderujTabeleSal();
 }
 
 let numerFiltrowania = 0;
 async function zastosujFiltry() {
     const numer = ++numerFiltrowania;
-    let sStr = dataSprzedDni(6);
-    let eStr = dzisiajDataString();
-
-    if (obecnyTryb === 'day') {
-        sStr = eStr = document.getElementById('in-day').value || dzisiajDataString();
-    } else if (obecnyTryb === 'week') {
-        const r = wGetDateStrings(document.getElementById('in-week').value);
-        sStr = r.start;
-        eStr = r.end;
-    } else if (obecnyTryb === 'month') {
-        const v = document.getElementById('in-month').value || biezacyMiesiacString();
-        sStr = v + '-01';
-        eStr = v + '-31';
-    } else if (obecnyTryb === 'range') {
-        sStr = document.getElementById('range-start').value || dataSprzedDni(7);
-        eStr = document.getElementById('range-end').value || dzisiajDataString();
-    }
-
-    const infSuma = document.getElementById('info-suma');
-    if (infSuma && granicaPamieci && sStr <= granicaPamieci) infSuma.innerText = '...';
+    let [od, doDnia] = granicePeriodu();
+    el('in-day').value = kotwicaOkresu;
+    el('in-month').value = kotwicaOkresu.slice(0, 7);
+    el('okres-dalej').disabled = doDnia >= dzisiajDataString();
+    el('okres-opis').innerText = granicaPamieci && od <= granicaPamieci ? 'Wczytuję starsze dane' : opisZakresu(od, doDnia, true);
     try {
-        let logi = await pobierzLogiZOkresu(sStr, eStr);
-        if (obecnyTryb === 'last7' && logi.length === 0 && wszystkieLogi.length > 0) {
-            const ostData = wszystkieLogi[wszystkieLogi.length - 1].czas.substring(0, 10);
-            logi = await pobierzLogiZOkresu(dataSprzedDni(6, ostData), ostData);
+        let logi = await pobierzLogiZOkresu(od, doDnia);
+        // Po feriach ostatnie 7 dni są puste, więc pokazujemy ostatni tydzień, w którym coś się działo.
+        if (obecnyTryb === 'last7' && !logi.length && wszystkieLogi.length) {
+            doDnia = wszystkieLogi[wszystkieLogi.length - 1].czas.slice(0, 10);
+            od = dataSprzedDni(6, doDnia);
+            logi = await pobierzLogiZOkresu(od, doDnia);
         }
         // W międzyczasie mógł zostać wybrany inny okres.
-        if (numer === numerFiltrowania) przetworzIDokrysuj(logi);
+        if (numer !== numerFiltrowania) return;
+        el('okres-opis').innerText = opisZakresu(od, doDnia, true);
+        wyczyscPorownanie();
+        przetworzIDokrysuj(logi);
+        porownajOkresy(od, doDnia, logi, numer).catch(() => {});
     } catch (err) {
-        if (numer === numerFiltrowania && infSuma) infSuma.innerText = 'Błąd';
+        if (numer === numerFiltrowania) el('okres-opis').innerText = 'Nie udało się pobrać danych. Sprawdź internet.';
     }
 }
 
-window.przeliczTylkoWykres2 = function() {
-    const el = document.getElementById('granulacja-czasu');
-    const gran = el ? parseInt(el.value, 10) : 15;
-    const mW = {};
-    
-    aktualnieFiltrowaneLogi.forEach(l => {
-        if (l.akcja === 'ZAJĘTA') {
-            const d = new Date(parsowacCzas(l.czas));
-            const min = Math.floor(d.getMinutes() / gran) * gran;
-            const strG = String(d.getHours()).padStart(2, '0') + ":" + String(min).padStart(2, '0');
-            mW[strG] = (mW[strG] || 0) + 1;
-        }
-    });
-    
-    const cM = Object.entries(mW).sort((a, b) => a[0].localeCompare(b[0]));
-    daneWykresow[2] = {
-        e: cM.map(i => i[0]),
-        w: cM.map(i => i[1]),
-        k: ['#3b82f6', 'rgba(59,130,246,0.1)'],
-        r: '#3b82f6'
-    };
-    rysuj(2);
+const DNI = ['Poniedziałek', 'Wtorek', 'Środa', 'Czwartek', 'Piątek', 'Sobota', 'Niedziela'], DNI_KROTKO = ['Pn', 'Wt', 'Śr', 'Cz', 'Pt', 'Sb', 'Nd'];
+const PRZEDZIALY = [[20, '10–20'], [30, '20–30'], [40, '30–40'], [50, '40–50'], [60, '50–60'], [90, '60–90'], [120, '90–120'], [481, '120+']];
+
+const daneWykresow = {}, instancjeW = {};
+const konfWyk = {
+    1: { idx: 0, opcje: [['bar', 'Słupkowy'], ['pie', 'Kołowy'], ['doughnut', 'Pierścień']] },
+    2: { idx: 0, opcje: [['line', 'Liniowy'], ['bar', 'Słupkowy']] },
+    3: { idx: 1, opcje: [['bar', 'Słupkowy'], ['pie', 'Kołowy'], ['doughnut', 'Pierścień']] },
+    4: { idx: 0, opcje: [['line', 'Liniowy'], ['bar', 'Słupkowy']] }
 };
 
-function przetworzIDokrysuj(dane) {
-    aktualnieFiltrowaneLogi = dane;
-    const sW = {};
-    const mW = {};
-    const dW = {'Poniedziałek':0,'Wtorek':0,'Środa':0,'Czwartek':0,'Piątek':0,'Sobota':0,'Niedziela':0};
-    const nDni = ['Niedziela','Poniedziałek','Wtorek','Środa','Czwartek','Piątek','Sobota'];
-    const sesje = {};
-    const rCzasu = {'10-20m':0,'20-30m':0,'30-40m':0,'40-50m':0,'50-60m':0,'60-90m':0,'90-120m':0,'>120m':0};
-    
-    let sCalk = 0;
-    let ilCalk = 0;
-    
-    const granEl = document.getElementById('granulacja-czasu');
-    const gran = granEl ? parseInt(granEl.value, 10) : 15;
-
-    dane.forEach(l => {
-        const ms = parsowacCzas(l.czas);
-        if (l.akcja === 'ZAJĘTA') {
-            sW[l.sala] = (sW[l.sala] || 0) + 1;
-            const d = new Date(ms);
-            const min = Math.floor(d.getMinutes() / gran) * gran;
-            const strG = String(d.getHours()).padStart(2, '0') + ":" + String(min).padStart(2, '0');
-            
-            mW[strG] = (mW[strG] || 0) + 1;
-            if (nDni[d.getDay()]) {
-                dW[nDni[d.getDay()]]++;
-            }
-            sesje[l.sala] = ms;
-        } else if (l.akcja === 'WOLNA') {
-            if (sesje[l.sala] && !l.auto_reset && !(l.kto && l.kto.includes('Zwrot automatyczny'))) {
-                const diff = (ms - sesje[l.sala]) / 60000;
-                if (diff >= 10 && diff <= 480) {
-                    sCalk += diff;
-                    ilCalk++;
-                    if (diff <= 20) rCzasu['10-20m']++;
-                    else if (diff <= 30) rCzasu['20-30m']++;
-                    else if (diff <= 40) rCzasu['30-40m']++;
-                    else if (diff <= 50) rCzasu['40-50m']++;
-                    else if (diff <= 60) rCzasu['50-60m']++;
-                    else if (diff <= 90) rCzasu['60-90m']++;
-                    else if (diff <= 120) rCzasu['90-120m']++;
-                    else rCzasu['>120m']++;
-                }
-            }
-            delete sesje[l.sala];
-        }
+function wydaniaWgGodzin(logi, co) {
+    const ile = {};
+    logi.forEach(l => {
+        if (l.akcja !== 'ZAJĘTA') return;
+        const d = new Date(parsowacCzas(l.czas)), m = d.getHours() * 60 + Math.floor(d.getMinutes() / co) * co;
+        ile[m] = (ile[m] || 0) + 1;
     });
-
-    globalnyRankingSal = Object.entries(sW).sort((a, b) => b[1] - a[1]);
-    const pM = Object.entries(mW).sort((a, b) => b[1] - a[1]);
-    const pD = Object.entries(dW).sort((a, b) => b[1] - a[1]);
-    const avg = ilCalk > 0 ? Math.round(sCalk / ilCalk) : 0;
-
-    const elSuma = document.getElementById('info-suma');
-    if (elSuma) elSuma.innerText = dane.filter(l => l.akcja === 'ZAJĘTA').length;
-    
-    const elTopS = document.getElementById('info-ulubiona');
-    if (elTopS) elTopS.innerText = globalnyRankingSal.length ? globalnyRankingSal[0][0] : '-';
-    
-    const elTopG = document.getElementById('info-godzina');
-    if (elTopG) elTopG.innerText = pM.length ? pM[0][0] : '-';
-    
-    const elTopD = document.getElementById('info-dzien');
-    if (elTopD) elTopD.innerText = pD[0][1] > 0 ? pD[0][0] : '-';
-    
-    const elSredn = document.getElementById('info-sredni-czas');
-    if (elSredn) elSredn.innerText = avg > 0 ? (avg + ' min') : '-';
-
-    odswiezTylkoRanking1();
-    
-    const cM = Object.entries(mW).sort((a, b) => a[0].localeCompare(b[0]));
-    daneWykresow[2] = { e: cM.map(i => i[0]), w: cM.map(i => i[1]), k: ['#3b82f6', 'rgba(59,130,246,0.1)'], r: '#3b82f6' };
-    
-    const dniLabel = ['Poniedziałek','Wtorek','Środa','Czwartek','Piątek','Sobota','Niedziela'];
-    daneWykresow[3] = { e: dniLabel, w: dniLabel.map(d => dW[d]), k: ['#f59e0b', 'rgba(245,158,11,0.1)'], r: '#f59e0b' };
-    
-    daneWykresow[4] = { e: Object.keys(rCzasu), w: Object.values(rCzasu), k: ['#f43f5e', 'rgba(244,63,94,0.1)'], r: '#f43f5e' };
-
+    return ile;
+}
+const godzinaZMinut = m => String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0');
+function szczytGodzin(logi) {
+    const ile = wydaniaWgGodzin(logi, +el('granulacja-czasu').value), klucze = Object.keys(ile).map(Number);
+    return klucze.length ? godzinaZMinut(klucze.sort((a, b) => ile[b] - ile[a] || a - b)[0]) : '-';
+}
+function przeliczTylkoWykres2() {
+    const co = +el('granulacja-czasu').value, ile = wydaniaWgGodzin(filtrowaneLogi, co);
+    // Przedziały bez wydań też muszą być na osi, inaczej linia udaje, że ich nie było.
+    const klucze = Object.keys(ile).map(Number), od = Math.min(...klucze), osie = klucze.length ? Array.from({ length: (Math.max(...klucze) - od) / co + 1 }, (_, i) => od + i * co) : [];
+    daneWykresow[2] = { e: osie.map(godzinaZMinut), w: osie.map(m => ile[m] || 0) };
     rysuj(2);
-    rysuj(3);
-    rysuj(4);
-    generujHeatmapPlynna(dane);
 }
 
-window.toggleRankingMode = function() {
-    trybWykresu1 = (trybWykresu1 === 'top') ? 'bot' : 'top';
-    const btn = document.getElementById('btn-ranking-mode');
-    if (btn) btn.innerText = (trybWykresu1 === 'top') ? "Najczęstsze" : "Najrzadsze";
-    odswiezTylkoRanking1();
-};
+function przetworzIDokrysuj(logi) {
+    filtrowaneLogi = logi;
+    const sale = {}, dni = Array(7).fill(0), dlugosci = PRZEDZIALY.map(() => 0), mapa = DNI.map(() => ({}));
+    let suma = 0, minuty = 0, ileSesji = 0;
+    const sala = nr => sale[nr] || (sale[nr] = { nr, ile: 0, minuty: 0, sesje: 0, ostatnio: '' });
+    przejdzWydania(logi, (l, d) => {
+        const dzien = (d.getDay() + 6) % 7, s = sala(l.sala);
+        suma++; s.ile++; s.ostatnio = l.czas;
+        dni[dzien]++;
+        mapa[dzien][d.getHours()] = (mapa[dzien][d.getHours()] || 0) + 1;
+    }, (l, dlugosc) => {
+        minuty += dlugosc; ileSesji++; dlugosci[PRZEDZIALY.findIndex(p => dlugosc <= p[0])]++;
+        const s = sala(l.sala); s.minuty += dlugosc; s.sesje++;
+    });
+    saleDoLicznika.forEach(sala);
+    rankingSal = Object.values(sale).sort((a, b) => b.ile - a.ile);
+    const najDzien = Math.max(...dni);
 
+    el('info-suma').innerText = suma.toLocaleString('pl-PL');
+    el('info-ulubiona').innerText = suma ? rankingSal[0].nr : '-';
+    el('info-sredni-czas').innerText = ileSesji ? opisCzasu(Math.round(minuty / ileSesji)) : '-';
+    el('info-dzien').innerText = suma ? DNI[dni.indexOf(najDzien)] : '-';
+    el('info-godzina').innerText = szczytGodzin(logi);
+    przeliczTylkoWykres2();
+    daneWykresow[3] = { e: DNI, w: dni };
+    daneWykresow[4] = { e: PRZEDZIALY.map(p => p[1] + ' min'), w: dlugosci };
+    rysuj(3);
+    rysuj(4);
+    odswiezTylkoRanking1();
+    rysujHeatmape(mapa);
+    renderujTabeleSal();
+}
+
+function toggleRankingMode() { rosnaco = !rosnaco; odswiezTylkoRanking1(); }
 function odswiezTylkoRanking1() {
-    const zbiur = trybWykresu1 === 'top' ? globalnyRankingSal.slice(0, 15) : globalnyRankingSal.slice().reverse().slice(0, 15);
-    daneWykresow[1] = { 
-        e: zbiur.map(i => String(i[0])), 
-        w: zbiur.map(i => i[1]), 
-        k: ['#3b82f6', '#4f46e5'], 
-        r: '#3b82f6' 
-    };
+    const lista = (rosnaco ? rankingSal.slice().reverse() : rankingSal.filter(s => s.ile)).slice(0, 15);
+    el('btn-ranking-mode').innerText = rosnaco ? 'Najrzadsze' : 'Najczęstsze';
+    daneWykresow[1] = { e: lista.map(s => String(s.nr)), w: lista.map(s => s.ile) };
     rysuj(1);
 }
 
+function zmienTyp(nr, krok) {
+    const k = konfWyk[nr];
+    k.idx = (k.idx + krok + k.opcje.length) % k.opcje.length;
+    el('nazwa-typu-' + nr).innerText = k.opcje[k.idx][1];
+    rysuj(nr);
+}
+
+// Wszystkie wykresy pokazują jedną rzecz (liczbę wydań), więc mają jeden kolor. Najwyższa wartość jest pełna, reszta jaśniejsza.
 function rysuj(nr) {
-    const canvasEl = document.getElementById('wykres' + nr);
-    if (!canvasEl) return;
-    
+    if (!daneWykresow[nr]) return;
+    const styl = getComputedStyle(document.documentElement), kolor = n => styl.getPropertyValue(n).trim(), rgb = kolor('--struna-wolna').split(/\s+/).join(',');
+    const typ = konfWyk[nr].opcje[konfWyk[nr].idx][0], kolo = typ === 'pie' || typ === 'doughnut', karta = kolor('--karta');
+    let { e, w } = daneWykresow[nr];
+    if (kolo && e.length > 8) { w = w.slice(0, 7).concat(w.slice(7).reduce((a, b) => a + b, 0)); e = e.slice(0, 7).concat('Pozostałe z listy'); }
+    const max = Math.max(...w, 0), suma = w.reduce((a, b) => a + b, 0), jest = suma > 0;
     if (instancjeW[nr]) instancjeW[nr].destroy();
-    
-    const ctx = canvasEl.getContext('2d');
-    const d = daneWykresow[nr] || { e: [], w: [], k: ['#3b82f6', 'transparent'], r: '#3b82f6' };
-    const typ = konfWyk[nr].opcje[konfWyk[nr].idx].id;
-    
-    const isDark = document.documentElement.classList.contains('dark-theme');
-    const txtColor = isDark ? '#cbd5e1' : '#334155';
-    const tickColor = isDark ? '#94a3b8' : '#64748b';
-    const gridColor = isDark ? 'rgba(255,255,255,0.05)' : 'rgba(15,23,42,0.08)';
-    const borderCol = isDark ? '#0f172a' : '#ffffff';
-
-    const paleta = ['#3b82f6','#6366f1','#10b981','#f59e0b','#a855f7','#f43f5e','#0ea5e9','#14b8a6','#fbbf24','#34d399'];
-    const grad = ctx.createLinearGradient(0, 0, 0, 300);
-    grad.addColorStop(0, d.k[0]);
-    grad.addColorStop(1, d.k[1] || 'transparent');
-
+    const ctx = el('wykres' + nr).getContext('2d'), odcien = i => `rgba(${rgb},${(1 - .84 * i / Math.max(1, e.length - 1)).toFixed(2)})`;
+    Chart.defaults.font.family = getComputedStyle(document.body).fontFamily;
     instancjeW[nr] = new Chart(ctx, {
         type: typ,
         data: {
-            labels: d.e.length ? d.e : ['Brak danych'],
+            labels: jest ? e : ['Brak danych'],
             datasets: [{
-                label: 'Ilość',
-                data: d.w.length ? d.w : [0],
-                backgroundColor: (typ === 'pie' || typ === 'doughnut') ? paleta : grad,
-                borderColor: typ === 'line' ? d.r : borderCol,
-                borderWidth: typ === 'line' ? 2.5 : 1,
-                fill: typ === 'line',
-                tension: 0.35,
-                borderRadius: typ === 'bar' ? 6 : 0
+                data: jest ? w : [0],
+                backgroundColor: kolo ? e.map((_, i) => odcien(i)) : (typ === 'line' ? `rgba(${rgb},.12)` : w.map(x => `rgba(${rgb},${x === max ? 1 : .42})`)),
+                hoverBackgroundColor: kolo ? undefined : `rgba(${rgb},.8)`,
+                borderColor: typ === 'line' ? `rgb(${rgb})` : karta, borderWidth: 2, borderSkipped: 'start',
+                fill: typ === 'line', cubicInterpolationMode: 'monotone', pointRadius: typ === 'line' && w.length < 12 ? 4 : 0, pointHoverRadius: 6, pointBackgroundColor: `rgb(${rgb})`, pointBorderColor: karta, pointBorderWidth: 2,
+                borderRadius: typ === 'bar' ? 5 : 0, maxBarThickness: 34
             }]
         },
         options: {
-            responsive: true,
-            maintainAspectRatio: false,
+            responsive: true, maintainAspectRatio: false, animation: false,
+            interaction: { mode: kolo ? 'nearest' : 'index', intersect: kolo },
             plugins: {
-                legend: {
-                    display: typ !== 'bar' && typ !== 'line',
-                    position: 'right',
-                    labels: { color: txtColor }
-                }
+                legend: { display: kolo && jest, position: 'right', labels: { color: kolor('--tekst'), boxWidth: 12, boxHeight: 12, padding: 9, generateLabels: () => e.map((n, i) => ({ text: `${n}  ${w[i]}`, fillStyle: odcien(i), strokeStyle: 'transparent', fontColor: kolor('--tekst'), index: i })) }, onClick: () => {} },
+                tooltip: { displayColors: false, backgroundColor: kolor('--tekst'), titleColor: kolor('--tlo'), bodyColor: kolor('--tlo'), cornerRadius: 10, padding: 10, callbacks: {
+                    title: t => (nr === 1 && !/^P/.test(t[0].label) ? nazwaSali(t[0].label) : t[0].label),
+                    label: t => { const n = kolo ? t.parsed : t.parsed.y, co = nr === 4 ? odmien(n, 'wypożyczenie', 'wypożyczenia', 'wypożyczeń') : odmien(n, 'wydanie', 'wydania', 'wydań'); return `${n} ${co}` + (suma ? ` (${Math.round(n / suma * 100)}%)` : ''); } } }
             },
-            scales: (typ === 'pie' || typ === 'doughnut') ? {} : {
-                y: { beginAtZero: true, grid: { color: gridColor }, ticks: { color: tickColor, precision: 0 } },
-                x: { grid: { display: false }, ticks: { color: txtColor } }
+            scales: kolo ? {} : {
+                y: { beginAtZero: true, border: { display: false }, grid: { color: kolor('--linia') }, ticks: { color: kolor('--cichy'), precision: 0, maxTicksLimit: 6 } },
+                x: { border: { color: kolor('--linia') }, grid: { display: false }, ticks: { color: kolor('--cichy'), maxRotation: nr === 2 ? 0 : 50, autoSkip: nr === 2, autoSkipPadding: 14 } }
             }
         }
     });
 }
 
-window.zmienTyp = function(nr, kier) {
-    konfWyk[nr].idx = (konfWyk[nr].idx + kier + konfWyk[nr].opcje.length) % konfWyk[nr].opcje.length;
-    const nazwaEl = document.getElementById('nazwa-typu-' + nr);
-    if (nazwaEl) nazwaEl.innerText = konfWyk[nr].opcje[konfWyk[nr].idx].n;
-    rysuj(nr);
-};
+// Mapa ruchu: ciągłe pole koloru pod liczbami. Środek każdej kratki ma dokładnie kolor swojej liczby, a między kratkami kolor przechodzi płynnie.
+let ostatniaMapa = null;
+const obserwatorMapy = new ResizeObserver(() => ulozPoleMapy());
+const skalaCiepla = () => { const s = getComputedStyle(document.documentElement); return [0, 1, 2, 3, 4, 5].map(i => s.getPropertyValue('--cieplo-' + i).trim().match(/[0-9a-f]{2}/gi).map(x => parseInt(x, 16))); };
+function kolorCiepla(skala, moc) {
+    const p = Math.min(1, Math.max(0, moc)) * (skala.length - 1), i = Math.min(skala.length - 2, Math.floor(p));
+    return skala[i].map((x, k) => Math.round(x + (skala[i + 1][k] - x) * (p - i)));
+}
+const jasnosc = rgb => rgb.map(x => { x /= 255; return x <= .04045 ? x / 12.92 : ((x + .055) / 1.055) ** 2.4; }).reduce((a, x, i) => a + x * [.2126, .7152, .0722][i], 0);
+function rysujHeatmape(mapa) {
+    ostatniaMapa = mapa;
+    const uzyte = mapa.flatMap(d => Object.keys(d).map(Number)), odH = Math.min(7, ...uzyte), doH = Math.max(20, ...uzyte);
+    const godziny = Array.from({ length: doH - odH + 1 }, (_, i) => odH + i), max = Math.max(1, ...mapa.flatMap(d => Object.values(d)));
+    const razem = lista => lista.reduce((a, b) => a + b, 0), skala = skalaCiepla(), moce = mapa.map(d => godziny.map(h => (d[h] || 0) / max));
+    el('heatmapa').innerHTML = `<div class="mapa-srodek"><canvas aria-hidden="true"></canvas><table><thead><tr><th></th>${godziny.map(h => `<th scope="col">${h}</th>`).join('')}<th scope="col">Razem</th></tr></thead><tbody>${mapa.map((d, i) => `<tr><th scope="row"><span>${DNI[i]}</span><abbr>${DNI_KROTKO[i]}</abbr></th>${godziny.map((h, k) => {
+        const w = d[h] || 0;
+        return `<td class="pole-mapy${jasnosc(kolorCiepla(skala, moce[i][k])) > .18 ? '' : ' na-ciemnym'}" title="${DNI[i]}, ${h}:00–${h + 1}:00: ${w}">${w || ''}</td>`;
+    }).join('')}<td class="razem">${razem(Object.values(d))}</td></tr>`).join('')}<tr class="razem"><th scope="row">Razem</th>${godziny.map(h => `<td class="razem">${razem(mapa.map(d => d[h] || 0))}</td>`).join('')}<td class="razem">${razem(mapa.flatMap(d => Object.values(d)))}</td></tr></tbody></table></div>`;
 
-function generujHeatmapPlynna(logi) {
-    const gridG = document.getElementById('heatmap-godziny');
-    const gridD = document.getElementById('heatmap-dni');
-    const gridB = document.getElementById('heatmap-bg');
-    const gridO = document.getElementById('heatmap-overlay');
-    
-    if (!gridG || !gridD || !gridB || !gridO) return;
-
-    const dni = ['Poniedziałek','Wtorek','Środa','Czwartek','Piątek','Sobota','Niedziela'];
-    const sloty = [];
-    for (let h = 7; h <= 20; h++) {
-        for (let m = 0; m < 60; m += 15) {
-            sloty.push(`${h}_${m}`);
-        }
+    const G = 16, plotno = el('heatmapa').querySelector('canvas'), kol = godziny.length, wier = mapa.length;
+    plotno.width = kol * G; plotno.height = wier * G;
+    const ctx = plotno.getContext('2d'), obraz = ctx.createImageData(plotno.width, plotno.height), gladko = x => x * x * (3 - 2 * x), w = (y, x) => moce[Math.min(wier - 1, Math.max(0, y))][Math.min(kol - 1, Math.max(0, x))];
+    for (let py = 0; py < plotno.height; py++) for (let px = 0; px < plotno.width; px++) {
+        const x = (px + .5) / G - .5, y = (py + .5) / G - .5, x0 = Math.floor(x), y0 = Math.floor(y), fx = gladko(x - x0), fy = gladko(y - y0);
+        const moc = (w(y0, x0) * (1 - fx) + w(y0, x0 + 1) * fx) * (1 - fy) + (w(y0 + 1, x0) * (1 - fx) + w(y0 + 1, x0 + 1) * fx) * fy;
+        obraz.data.set([...kolorCiepla(skala, moc), 255], (py * plotno.width + px) * 4);
     }
-
-    const heat = {};
-    let maxV = 0;
-    dni.forEach(d => {
-        heat[d] = {};
-        sloty.forEach(s => heat[d][s] = 0);
-    });
-
-    logi.forEach(l => {
-        if (l.akcja === 'ZAJĘTA') {
-            const d = new Date(parsowacCzas(l.czas));
-            const idx = d.getDay() === 0 ? 6 : d.getDay() - 1;
-            const h = d.getHours();
-            
-            if (idx >= 0 && idx <= 6 && h >= 7 && h <= 20) {
-                const mFormat = Math.floor(d.getMinutes() / 15) * 15;
-                const k = `${h}_${mFormat}`;
-                heat[dni[idx]][k]++;
-                if (heat[dni[idx]][k] > maxV) {
-                    maxV = heat[dni[idx]][k];
-                }
-            }
-        }
-    });
-
-    gridG.innerHTML = '';
-    for (let h = 7; h <= 20; h++) {
-        gridG.innerHTML += `<div class="flex-1 text-center text-xs font-bold text-slate-400">${h}:00</div>`;
-    }
-    
-    gridD.innerHTML = '';
-    dni.forEach(d => {
-        gridD.innerHTML += `<div class="flex-1 flex items-center justify-end text-right">${d}</div>`;
-    });
-
-    const tmpl = `repeat(${sloty.length}, minmax(0, 1fr))`;
-    gridB.style.gridTemplateColumns = tmpl;
-    gridO.style.gridTemplateColumns = tmpl;
-    gridB.innerHTML = '';
-    gridO.innerHTML = '';
-
-    function pobierzKolor(v, max) {
-        if (!max || !v) return 'rgba(16, 185, 129, 0.85)';
-        const r = v / max;
-        const st = [
-            {p:0, c:[16,185,129]},
-            {p:0.2, c:[234,179,8]},
-            {p:0.45, c:[249,115,22]},
-            {p:0.7, c:[239,68,68]},
-            {p:1, c:[127,29,29]}
-        ];
-        let s1 = st[0], s2 = st[st.length - 1];
-        for (let i = 0; i < st.length - 1; i++) {
-            if (r >= st[i].p && r <= st[i+1].p) {
-                s1 = st[i];
-                s2 = st[i+1];
-                break;
-            }
-        }
-        const pct = (s2.p - s1.p) === 0 ? 0 : (r - s1.p) / (s2.p - s1.p);
-        const rC = Math.round(s1.c[0] + pct * (s2.c[0] - s1.c[0]));
-        const gC = Math.round(s1.c[1] + pct * (s2.c[1] - s1.c[1]));
-        const bC = Math.round(s1.c[2] + pct * (s2.c[2] - s1.c[2]));
-        return `rgb(${rC}, ${gC}, ${bC})`;
-    }
-
-    dni.forEach(d => {
-        sloty.forEach(s => {
-            const v = heat[d][s];
-            const kolorStr = pobierzKolor(v, maxV);
-            gridB.innerHTML += `<div style="background-color:${kolorStr}; width:115%; height:115%;"></div>`;
-            
-            const tooltipStr = `${d} ${s.replace('_',':').replace(':0',':00')} (${v})`;
-            gridO.innerHTML += `<div class="pointer-events-auto w-full h-full" title="${tooltipStr}"></div>`;
-        });
-    });
+    ctx.putImageData(obraz, 0, 0);
+    obserwatorMapy.disconnect();
+    obserwatorMapy.observe(el('heatmapa').querySelector('table'));
+    ulozPoleMapy();
+}
+function ulozPoleMapy() {
+    const pola = el('heatmapa').querySelectorAll('.pole-mapy'), plotno = el('heatmapa').querySelector('canvas');
+    if (!pola.length || !pola[0].offsetWidth) return;
+    const a = pola[0], b = pola[pola.length - 1];
+    Object.assign(plotno.style, { left: a.offsetLeft + 'px', top: a.offsetTop + 'px', width: b.offsetLeft + b.offsetWidth - a.offsetLeft + 'px', height: b.offsetTop + b.offsetHeight - a.offsetTop + 'px' });
 }
 
-function pobierzUsterkiSali(nr) {
-    return Object.entries(usterkiSal)
-        .filter(([, u]) => u && u.sala === nr)
-        .map(([id, u]) => Object.assign({ id }, u));
+const KOLUMNY_SAL = [['nr', 'Sala'], ['ile', 'Wydania'], ['zmiana', 'Zmiana'], ['udzial', 'Udział'], ['minuty', 'Łączny czas'], ['srednio', 'Średni czas'], ['ostatnio', 'Ostatnie wydanie']];
+let sortSal = 'ile', sortSalRosnaco = false;
+function sortujSale(klucz) {
+    sortSalRosnaco = sortSal === klucz ? !sortSalRosnaco : klucz === 'nr';
+    sortSal = klucz;
+    renderujTabeleSal();
+    el('glowa-sal').querySelector(`[data-k="${klucz}"]`).focus();
+}
+const opisZmiany = z => z === null ? '-' : (z ? `${z > 0 ? '+' : '−'}${Math.abs(z)}` : '<span class="cichy">0</span>');
+function renderujTabeleSal() {
+    const suma = rankingSal.reduce((a, s) => a + s.ile, 0), zmiana = s => poprzednieSale ? s.ile - (poprzednieSale[s.nr] || 0) : null;
+    const wartosc = s => sortSal === 'udzial' ? s.ile : sortSal === 'zmiana' ? zmiana(s) || 0 : (sortSal === 'srednio' ? s.minuty / (s.sesje || 1) : s[sortSal]);
+    const lista = rankingSal.slice().sort((a, b) => {
+        const x = wartosc(a), y = wartosc(b), wynik = typeof x === 'number' ? x - y : String(x).localeCompare(String(y), 'pl', { numeric: true });
+        return (sortSalRosnaco ? wynik : -wynik) || String(a.nr).localeCompare(String(b.nr), 'pl', { numeric: true });
+    });
+    el('glowa-sal').innerHTML = `<tr>${KOLUMNY_SAL.map(([k, n]) => `<th scope="col"${k === sortSal ? ` aria-sort="${sortSalRosnaco ? 'ascending' : 'descending'}"` : ''}><button type="button" data-k="${k}" onclick="sortujSale('${k}')">${n}</button></th>`).join('')}</tr>`;
+    el('tabela-sal').innerHTML = lista.map(s => `<tr><td><button type="button" onclick="pokazHistorieSali(${doKliku(s.nr)})" class="nr-sali">${ucieczkaHtml(s.nr)}</button></td><td class="liczba"><b>${s.ile}</b></td><td class="liczba">${opisZmiany(zmiana(s))}</td><td><div class="pasek-udzialu"><i style="width:${(s.ile / Math.max(1, rankingSal[0].ile) * 100).toFixed(1)}%"></i></div><span class="liczba">${suma ? (s.ile / suma * 100).toLocaleString('pl-PL', { maximumFractionDigits: 1 }) : 0}%</span></td><td class="liczba">${s.minuty ? opisCzasu(Math.round(s.minuty)) : '-'}</td><td class="liczba">${s.sesje ? opisCzasu(Math.round(s.minuty / s.sesje)) : '-'}</td><td class="liczba">${ucieczkaHtml(s.ostatnio.slice(0, 16)) || '-'}</td></tr>`).join('');
 }
 
-window.usunUsterke = function(id, nr) {
-    db.ref('usterki_sal/' + id).remove().then(() => {
-        if (nr) pokazHistorieSali(nr);
-    });
-};
-
-function renderujUsterkiLive() {
-    const lista = Object.entries(usterkiSal)
-        .map(([id, u]) => Object.assign({ id }, u))
-        .sort((a, b) => (b.czas || '').localeCompare(a.czas || ''));
-        
-    const badge = document.getElementById('badge-usterki-nav');
-    const sekcja = document.getElementById('sekcja-usterek-live');
-    const kontener = document.getElementById('lista-usterek-live');
-    const licznik = document.getElementById('licznik-usterek');
-    
-    if (lista.length > 0) {
-        if (badge) { badge.innerText = lista.length; pokazEkran('badge-usterki-nav', 'inline-flex'); }
-        if (sekcja) { pokazEkran('sekcja-usterek-live'); }
-        if (licznik) licznik.innerText = lista.length;
-        
-        if (kontener) {
-            kontener.innerHTML = lista.map(u => {
-                return `<div class="bg-slate-950/70 border border-amber-400/35 rounded-2xl p-4 flex flex-col justify-between gap-2">
-                    <div>
-                        <div class="flex justify-between items-center mb-1.5">
-                            <span onclick="pokazHistorieSali(${doKliku(u.sala)})" class="cursor-pointer emblem emblem-amber">${bezPrefiksuSala.includes(u.sala) ? '' : 'Sala '}${ucieczkaHtml(u.sala)}</span>
-                            <span class="text-[11px] text-slate-400">${ucieczkaHtml(u.czas || '-')}</span>
-                        </div>
-                        <p class="text-xs sm:text-sm text-white font-semibold mb-1">${ucieczkaHtml(u.opis)}</p>
-                        <p class="text-[11px] text-slate-300">Zgłosił(a): <strong class="text-white">${ucieczkaHtml(u.kto || 'Uczeń')}</strong></p>
-                    </div>
-                    <button onclick="usunUsterke('${u.id}')" class="mt-2 w-full btn-primary-gradient font-bold py-2 rounded-xl text-xs">Oznacz jako naprawione</button>
-                </div>`;
-            }).join('');
-        }
-    } else {
-        if (badge) ukryjEkran('badge-usterki-nav');
-        if (sekcja) { ukryjEkran('sekcja-usterek-live'); }
-    }
+function generujPDF() {
+    const mc = el('pdf-miesiac').value, btn = el('btn-generuj-pdf');
+    if (btn.disabled) return;
+    btn.disabled = true;
+    btn.innerText = 'Przygotowuję';
+    const gotowe = () => { btn.disabled = false; btn.innerText = 'Generuj PDF'; };
+    pobierzLogiZOkresu(mc + '-01', mc + '-31').then(logi => {
+        if (!logi.length) { gotowe(); pokazAlert('Nie ma danych', `${wielka(nazwaMiesiaca(mc))} nie ma żadnych wpisów w zeszycie.`); return; }
+        procesujPDF(logi, mc, el('pdf-autor').value.trim() || 'Nie podano', el('pdf-komentarz').value.trim(), gotowe);
+    }).catch(err => { gotowe(); pokazBlad(err); });
 }
 
-window.zablokujSale = function(nr) {
-    const el = document.getElementById('input-powod-blokady');
-    const powod = (el && el.value.trim()) ? el.value.trim() : "Blokada administracyjna";
-    const teraz = formatujDateTeraz();
-    
-    db.ref('sale_aktualne/' + nr).set({ status: 'ZABLOKOWANA', kto: powod, czas: teraz });
-    db.ref('statystyki_logi').push({ 
-        sala: nr, 
-        akcja: 'ZABLOKOWANA', 
-        czas: teraz, 
-        kto: `Administracja (${powod})` 
-    });
-    
-    setTimeout(() => pokazHistorieSali(nr), 150);
-};
-
-window.odblokujSale = function(nr) {
-    const teraz = formatujDateTeraz();
-    db.ref('sale_aktualne/' + nr).set({ status: 'WOLNA', kto: '', czas: teraz });
-    db.ref('statystyki_logi').push({ 
-        sala: nr, 
-        akcja: 'ODBLOKOWANA', 
-        czas: teraz, 
-        kto: 'Administracja (Odblokowanie)' 
-    });
-    
-    setTimeout(() => pokazHistorieSali(nr), 150);
-};
-
-window.pokazHistorieSali = function(nr) {
-    const modalTytul = document.getElementById('modal-sala-tytul');
-    if (modalTytul) {
-        modalTytul.innerHTML = bezPrefiksuSala.includes(nr)
-            ? `<span class="text-blue-400">${ucieczkaHtml(nr)}</span>`
-            : `Sala <span class="text-blue-400">${ucieczkaHtml(nr)}</span>`;
-    }
-    
-    const stanEl = document.getElementById('modal-obecny-stan');
-    const ustEl = document.getElementById('modal-usterki-sali');
-    const blokEl = document.getElementById('modal-panel-blokady');
-    const listaEl = document.getElementById('modal-historia-lista');
-    
-    if (listaEl) listaEl.innerHTML = '';
-    
-    const dS = statusySal[nr];
-    const st = (typeof dS === 'string') ? dS : (dS && dS.status ? dS.status : 'WOLNA');
-    const kto = (dS && typeof dS === 'object') ? (dS.kto || "") : "";
-    const czasPobrania = (dS && typeof dS === 'object') ? dS.czas : null;
-
-    if (stanEl) {
-        if (st === 'ZAJĘTA') {
-            const start = aktywneWydania[nr] || (czasPobrania ? parsowacCzas(czasPobrania) : 0);
-            const minuty = start > 0 ? Math.max(0, Math.floor((Date.now() - start) / 60000)) : 0;
-            const parsed = rozbijDaneUcznia(kto);
-            stanEl.innerHTML = `
-                <div class="mb-2"><span class="emblem emblem-rose"><span class="status-dot dot-rose"></span>Zajęta</span></div>
-                <div class="text-white font-bold">Osoba: ${ucieczkaHtml(parsed.imieNazwisko)} (${ucieczkaHtml(parsed.klasa)})</div>
-                <div class="text-slate-300">Instrument: ${ucieczkaHtml(parsed.instrument)}</div>
-                <div class="text-slate-400 mt-1">Czas: <span class="text-blue-300 font-bold">${minuty} min</span> (od ${ucieczkaHtml(czasPobrania || '-')})</div>`;
-        } else if (st === 'ZABLOKOWANA') {
-            stanEl.innerHTML = `
-                <div class="mb-2"><span class="emblem emblem-purple"><span class="status-dot dot-purple"></span>Zablokowana</span></div>
-                <div class="text-white font-bold">Powód: ${ucieczkaHtml(kto || 'Blokada')}</div>
-                <div class="text-slate-400 mt-1">Od: ${ucieczkaHtml(czasPobrania || '-')}</div>`;
-        } else {
-            stanEl.innerHTML = '<span class="emblem emblem-emerald"><span class="status-dot dot-emerald"></span>Wolna</span>';
-        }
-    }
-
-    const usterkiSali = pobierzUsterkiSali(nr);
-    if (ustEl) {
-        if (usterkiSali.length > 0) {
-            pokazEkran('modal-usterki-sali');
-            ustEl.innerHTML = usterkiSali.map(u => {
-                return `<div class="p-3.5 rounded-xl bg-amber-500/15 border border-amber-400/35 text-xs">
-                    <div class="flex justify-between font-bold text-amber-300 mb-1">
-                        <span>Zgłoszona usterka</span>
-                        <span>${ucieczkaHtml(u.czas)}</span>
-                    </div>
-                    <div class="text-white mb-2">${ucieczkaHtml(u.opis)}</div>
-                    <div class="flex justify-between items-center">
-                        <span class="text-slate-300">Zgłosił(a): <b>${ucieczkaHtml(u.kto || 'Uczeń')}</b></span>
-                        <button onclick="usunUsterke(${doKliku(u.id)}, ${doKliku(nr)})" class="btn-primary-gradient font-bold px-3 py-1 rounded-lg text-[11px]">Naprawione</button>
-                    </div>
-                </div>`;
-            }).join('');
-        } else {
-            ukryjEkran('modal-usterki-sali');
-        }
-    }
-
-    if (blokEl) {
-        if (st === 'ZABLOKOWANA') {
-            blokEl.innerHTML = `<button onclick="odblokujSale(${doKliku(nr)})" class="btn-primary-gradient w-full font-bold py-2.5 rounded-xl text-xs">Odblokuj salę</button>`;
-        } else {
-            blokEl.innerHTML = `
-                <label class="block text-[10px] font-bold text-slate-400 uppercase mb-1.5">Zablokuj salę</label>
-                <div class="flex gap-2">
-                    <input type="text" id="input-powod-blokady" placeholder="Powód blokady..." class="input-modern flex-grow rounded-xl px-3 py-2 text-xs">
-                    <button onclick="zablokujSale(${doKliku(nr)})" class="btn-secondary-glass font-bold px-4 py-2 rounded-xl text-xs whitespace-nowrap">Zablokuj</button>
-                </div>`;
-        }
-    }
-
-    if (listaEl) {
-        const dStr = dzisiajDataString();
-        const logiDzisiaj = wszystkieLogi.filter(l => l.sala === nr && (l.czas || '').startsWith(dStr));
-
-        if (logiDzisiaj.length === 0) {
-            listaEl.innerHTML = '<p class="text-xs text-slate-500 text-center py-2">Brak wpisów z dzisiaj.</p>';
-        } else {
-            logiDzisiaj.forEach(l => {
-                const godzina = (l.czas.split(' ')[1] || '').substring(0, 5);
-                const parsed = rozbijDaneUcznia(l.kto);
-                
-                let klasaEmblem = 'emblem-emerald';
-                let znakText = 'Zwrócona';
-                
-                if (l.akcja === 'ZAJĘTA') { 
-                    klasaEmblem = 'emblem-rose'; 
-                    znakText = 'Wydana'; 
-                } else if (l.akcja === 'ZABLOKOWANA') { 
-                    klasaEmblem = 'emblem-purple'; 
-                    znakText = 'Blokada'; 
-                }
-
-                listaEl.innerHTML += `
-                    <div class="flex justify-between items-center bg-slate-950/60 p-2.5 rounded-xl border border-white/10 shrink-0 text-xs">
-                        <span class="font-bold text-white">${godzina}</span>
-                        <span class="emblem ${klasaEmblem}">${znakText}</span>
-                        <span class="text-slate-300 truncate max-w-[150px]">${parsed.imieNazwisko !== '-' ? ucieczkaHtml(parsed.imieNazwisko) : ''}</span>
-                    </div>`;
-            });
-            setTimeout(() => { listaEl.scrollTop = listaEl.scrollHeight; }, 50);
-        }
-    }
-
-    pokazEkran('modal-historia');
-};
-
-window.zamknijHistorieSali = function() {
-    ukryjEkran('modal-historia');
-};
-
-function odswiezWidokLive() {
-    const con = document.getElementById('live-container');
-    if (!con) return;
-    con.innerHTML = '';
-    
-    grupySal.forEach(grupa => {
-        const sekcja = document.createElement('div');
-        let htmlStr = '';
+function procesujPDF(lPdf, mc, autor, kom, gotowe) {
+    setTimeout(() => {
+        const sW = {}; const mW = {}; const dW = {'Poniedziałek':0,'Wtorek':0,'Środa':0,'Czwartek':0,'Piątek':0,'Sobota':0,'Niedziela':0};
+        const nDni = ['Niedziela','Poniedziałek','Wtorek','Środa','Czwartek','Piątek','Sobota'];
+        const sesjeTemp = {};
         
-        grupa.sale.forEach(nr => {
-            const dS = statusySal[nr];
-            const st = (typeof dS === 'string') ? dS : (dS && dS.status ? dS.status : 'WOLNA');
-            const maUsterke = pobierzUsterkiSali(nr).length > 0;
-            const znaczUsterki = maUsterke ? '<span class="absolute top-2 right-2 w-2.5 h-2.5 rounded-full bg-amber-400 shadow-md shadow-amber-400" title="Usterka"></span>' : '';
-
-            const skroty = {
-                'Koncertowa': 'KON',
-                'Kameralna': 'KAM',
-                'Lustrzana': 'LUS',
-                'Kryształowa': 'KRY',
-                'Blokada fortepianu': 'BL.F',
-                'Szatnie': 'SZA',
-                'Organy': 'ORG',
-                'Studio oświetlenie': 'ST.O',
-                'Studio kameralna': 'ST.K',
-                'Dach': 'DACH'
-            };
-            let sN = skroty[nr] || nr;
-
-            if (st === 'ZAJĘTA') {
-                const start = aktywneWydania[nr] || (dS && dS.czas ? parsowacCzas(dS.czas) : 0);
-                let odText = "-", trwText = "-";
-                
-                if (start > 0) { 
-                    const dObj = new Date(start);
-                    odText = String(dObj.getHours()).padStart(2,'0') + ':' + String(dObj.getMinutes()).padStart(2,'0'); 
-                    trwText = Math.max(0, Math.floor((Date.now() - start) / 60000)) + ' min'; 
+        let sumaMinut = 0; let iloscSesji = 0;
+        
+        lPdf.forEach(l => {
+            const ms = parsowacCzas(l.czas);
+            if (l.akcja === 'ZAJĘTA') {
+                sW[l.sala] = (sW[l.sala] || 0) + 1;
+                const dObj = new Date(ms);
+                const sSzczyt = String(dObj.getHours()).padStart(2, '0') + ":" + String(Math.floor(dObj.getMinutes() / 15) * 15).padStart(2, '0');
+                mW[sSzczyt] = (mW[sSzczyt] || 0) + 1;
+                try { dW[nDni[dObj.getDay()]]++; } catch(e) {}
+                sesjeTemp[l.sala] = ms;
+            } else if (l.akcja === 'WOLNA') {
+                if (sesjeTemp[l.sala] && !l.auto_reset && !(l.kto && l.kto.includes('Zwrot automatyczny'))) {
+                    const dt = (ms - sesjeTemp[l.sala]) / 60000;
+                    if (dt >= 10 && dt <= 480) { sumaMinut += dt; iloscSesji++; }
                 }
-                
-                const ktoKrotki = (dS && dS.kto) ? rozbijDaneUcznia(dS.kto).imieNazwisko : '';
-                
-                htmlStr += `<div id="live-sala-${nr}" onclick="pokazHistorieSali('${nr}')" class="relative cursor-pointer transition-all hover:-translate-y-1 flex flex-col items-center justify-center p-2.5 rounded-2xl bg-rose-500/15 border border-rose-500/35 text-rose-300 shadow-lg">
-                    ${znaczUsterki}
-                    <span class="font-extrabold text-sm sm:text-base leading-tight text-white">${sN}</span>
-                    ${ktoKrotki ? `<span class="text-[9px] text-rose-200 truncate max-w-full px-1 font-medium">${ucieczkaHtml(ktoKrotki)}</span>` : ''}
-                    <span class="text-[9px] text-rose-300/80 my-0.5">Od: ${odText}</span>
-                    <span class="text-[10px] font-bold czas-trwania text-rose-200" data-start="${start || ''}">${trwText}</span>
-                </div>`;
-            } else if (st === 'ZABLOKOWANA') {
-                const powodTekst = (dS && dS.kto) ? dS.kto : 'Blokada';
-                htmlStr += `<div id="live-sala-${nr}" onclick="pokazHistorieSali('${nr}')" class="relative cursor-pointer transition-all hover:-translate-y-1 flex flex-col items-center justify-center p-2.5 rounded-2xl bg-purple-500/15 border border-purple-500/35 text-purple-300 shadow-lg">
-                    ${znaczUsterki}
-                    <span class="font-extrabold text-sm sm:text-base text-white">${sN}</span>
-                    <span class="text-[9px] text-purple-200 mt-1 truncate w-full text-center font-semibold">${ucieczkaHtml(powodTekst)}</span>
-                </div>`;
-            } else {
-                htmlStr += `<div id="live-sala-${nr}" onclick="pokazHistorieSali('${nr}')" class="relative cursor-pointer transition-all hover:-translate-y-1 flex flex-col items-center justify-center h-full min-h-[4.5rem] sm:min-h-[5.2rem] rounded-2xl bg-emerald-500/15 border border-emerald-500/35 text-emerald-300 shadow-lg">
-                    ${znaczUsterki}
-                    <span class="font-extrabold text-sm sm:text-base">${sN}</span>
-                </div>`;
+                delete sesjeTemp[l.sala];
             }
         });
         
-        sekcja.innerHTML = `
-            <div class="mb-3">
-                <span class="emblem ${grupa.emblem} mb-3">${grupa.nazwa}</span>
-                <div class="grid grid-cols-3 min-[400px]:grid-cols-4 md:grid-cols-6 lg:grid-cols-10 gap-2 sm:gap-3 mt-2">${htmlStr}</div>
-            </div>`;
-        con.appendChild(sekcja);
-    });
-    
-    aktualizujLicznikiCzasu();
-}
+        const posSal = Object.entries(sW).sort((a, b) => b[1] - a[1]);
+        const posGodz = Object.entries(mW).sort((a, b) => b[1] - a[1]);
+        const posDni = Object.entries(dW).sort((a, b) => b[1] - a[1]);
 
-function aktualizujLicznikiCzasu() {
-    document.querySelectorAll('.czas-trwania').forEach(el => {
-        const sTimestamp = el.getAttribute('data-start');
-        if (sTimestamp && sTimestamp > 0) {
-            el.innerText = Math.max(0, Math.floor((Date.now() - parseInt(sTimestamp, 10)) / 60000)) + ' min';
-        }
-    });
-}
+        document.getElementById('pdf-out-miesiac').innerText = nazwaMiesiaca(mc); 
+        document.getElementById('pdf-out-autor').innerText = autor; 
+        document.getElementById('pdf-out-data').innerText = new Date().toLocaleDateString('pl-PL'); 
+        document.getElementById('pdf-out-kom').innerText = kom;
+        
+        document.getElementById('pdf-out-suma').innerText = lPdf.filter(x => x.akcja === 'ZAJĘTA').length;
+        document.getElementById('pdf-out-top').innerText = posSal.length ? nazwaSali(posSal[0][0]) : '-'; 
+        document.getElementById('pdf-out-bot').innerText = posSal.length ? nazwaSali(posSal[posSal.length - 1][0]) : '-';
+        document.getElementById('pdf-out-godz').innerText = posGodz.length ? posGodz[0][0] : '-'; 
+        document.getElementById('pdf-out-dzien').innerText = posDni[0][1] > 0 ? posDni[0][0] : '-';
+        
+        document.getElementById('pdf-out-total-godz').innerText = Math.round(sumaMinut / 60) + " h"; 
+        document.getElementById('pdf-out-czas').innerText = (iloscSesji > 0 ? Math.round(sumaMinut / iloscSesji) : 0) + " min";
 
-window.wyczyscSzukanie = function() { 
-    const inp = document.getElementById('searchInput');
-    if (inp) inp.value = ''; 
-    szukajUcznia(); 
-};
-
-window.wyczyscZeszytLogow = function() {
-    if(confirm('Usuwanie wszystkich logów\nCzy na pewno chcesz bezpowrotnie usunąć CAŁĄ historię z wirtualnego zeszytu (statystyki i logi)? Tej operacji nie można cofnąć.')) {
-        db.ref('statystyki_logi').remove().then(() => {
-            alert('Sukces: Zeszyt został całkowicie wyczyszczony.');
-            wszystkieLogi = [];
-            granicaPamieci = '';
-            archiwumLogow = {};
-            odswiezTabelaLogow();
-            zastosujFiltry();
-        }).catch(err => {
-            alert('Błąd: ' + err.message);
+        const elementPdf = document.getElementById('pdf-template'); 
+        elementPdf.style.top = "0"; elementPdf.style.left = "0"; elementPdf.style.zIndex = "9999";
+        
+        html2canvas(elementPdf, { scale: 2, useCORS: true }).then(canvas => {
+            const pdfOut = new window.jspdf.jsPDF('p', 'mm', 'a4');
+            const pageWidth = pdfOut.internal.pageSize.getWidth();
+            const pageHeight = (canvas.height * pageWidth) / canvas.width;
+            pdfOut.addImage(canvas.toDataURL('image/png'), 'PNG', 0, 0, pageWidth, pageHeight); 
+            pdfOut.save(`Raport_POSM_${mc}.pdf`);
+            elementPdf.style.top = "-9999px"; elementPdf.style.left = "-9999px"; elementPdf.style.zIndex = "-9999"; 
+            gotowe();
+        }).catch(() => { 
+            elementPdf.style.top = elementPdf.style.left = "-9999px"; elementPdf.style.zIndex = "-9999"; 
+            gotowe();
+            pokazBlad();
         });
-    }
-};
-
-function szukajUcznia() {
-    const inpEl = document.getElementById('searchInput');
-    const box = document.getElementById('wynikiSzukania');
-    const clrBtn = document.getElementById('btn-clear-search');
-    
-    if (!inpEl || !box) return;
-    
-    document.querySelectorAll('[id^="live-sala-"]').forEach(el => el.classList.remove('podswietlona-sala'));
-    
-    const query = inpEl.value.trim().toLowerCase();
-    
-    if (!query) { 
-        ukryjEkran('wynikiSzukania');
-        if (clrBtn) clrBtn.classList.add('hidden'); 
-        return; 
-    }
-    
-    if (clrBtn) clrBtn.classList.remove('hidden'); 
-    const znalezieni = [];
-    
-    for (const [nr, d] of Object.entries(statusySal)) {
-        if (d && typeof d === 'object' && d.status === 'ZAJĘTA' && d.kto) {
-            if (d.kto.toLowerCase().includes(query) || nr.toLowerCase() === query) {
-                znalezieni.push({ sala: nr, kto: d.kto, czas: d.czas || "" });
-                const salaLive = document.getElementById('live-sala-' + nr);
-                if (salaLive) salaLive.classList.add('podswietlona-sala');
-            }
-        }
-    }
-    
-    pokazEkran('wynikiSzukania', 'grid');
-    
-    if (znalezieni.length > 0) {
-        box.innerHTML = znalezieni.map(z => {
-            const minuty = z.czas ? Math.max(0, Math.floor((Date.now() - parsowacCzas(z.czas)) / 60000)) : 0;
-            const parsed = rozbijDaneUcznia(z.kto);
-            return `
-                <div onclick="pokazHistorieSali('${z.sala}')" class="cursor-pointer p-3.5 bg-blue-500/15 hover:bg-blue-500/25 rounded-2xl border border-blue-400/40 flex justify-between items-center transition-all">
-                    <div class="truncate mr-2">
-                        <div class="font-bold text-white text-xs sm:text-sm truncate">${ucieczkaHtml(parsed.imieNazwisko)} <span class="text-blue-300">(${ucieczkaHtml(parsed.klasa)})</span></div>
-                        <div class="text-xs text-slate-300 truncate">${ucieczkaHtml(parsed.instrument)} • ${minuty} min</div>
-                    </div>
-                    <span class="emblem emblem-blue shrink-0">Sala ${z.sala}</span>
-                </div>`;
-        }).join('');
-    } else {
-        box.innerHTML = `<div class="col-span-full text-xs text-slate-400 py-1">Brak wyników dla: <b class="text-white">${ucieczkaHtml(inpEl.value)}</b></div>`;
-    }
+    }, 100);
 }
 
-let numerZeszytu = 0, limitWierszyZeszytu = 300, okresZeszytu = '';
-async function odswiezTabelaLogow() {
-    const tbody = document.getElementById('tabela-logow');
-    if (!tbody) return;
-    const numer = ++numerZeszytu;
-    const odVal = document.getElementById('zeszyt-od')?.value || '0000-00-00';
-    const doVal = document.getElementById('zeszyt-do')?.value || dzisiajDataString();
-    if (okresZeszytu !== odVal + doVal) { okresZeszytu = odVal + doVal; limitWierszyZeszytu = 300; }
-
-    if (granicaPamieci && odVal <= granicaPamieci && !tbody.children.length) {
-        tbody.innerHTML = '<tr><td colspan="6" class="py-8 text-center text-slate-500 text-xs">Pobieranie z archiwum chmury...</td></tr>';
-    }
-    try {
-        const logi = await pobierzLogiZOkresu(odVal, doVal);
-        if (numer === numerZeszytu) renderTbodyLogow(logi);
-    } catch (err) {
-        if (numer === numerZeszytu) tbody.innerHTML = '<tr><td colspan="6" class="py-8 text-center text-rose-400 text-xs">Nie udało się pobrać wpisów. Sprawdź internet i spróbuj ponownie.</td></tr>';
-    }
+// ===== Konta =====
+const NAZWY_ROL = { uczen: 'Uczeń', samorzad: 'Samorząd', nauczyciel: 'Nauczyciel', administracja: 'Administracja', obsluga: 'Obsługa', gosc: 'Gość' };
+const loginOsoby = u => u.login || wygenerujLoginZImienia(u.imie_nazwisko);
+function pobierzNazwiskoDoSortu(imieNazwisko) {
+    const norm = normalizujKolejnoscImieNazwisko(imieNazwisko);
+    const cz = norm.split(' ').filter(Boolean);
+    return cz.length > 1 ? cz[cz.length - 1] : (cz[0] || '');
 }
 
-window.pokazWiecejLogow = function() { limitWierszyZeszytu += 1000; odswiezTabelaLogow(); };
+function pobierzImieDoSortu(imieNazwisko) {
+    return normalizujKolejnoscImieNazwisko(imieNazwisko);
+}
 
-function renderTbodyLogow(daneTablicy) {
-    const tbody = document.getElementById('tabela-logow');
-    if (!tbody) return;
-
-    if (daneTablicy.length === 0) {
-        tbody.innerHTML = '<tr><td colspan="6" class="py-8 text-center text-slate-500 text-xs">Brak zarejestrowanych operacji w wybranym okresie.</td></tr>';
-        return;
-    }
-    
-    tbody.innerHTML = '';
-    const fragment = document.createDocumentFragment();
-    
-    daneTablicy.slice(-limitWierszyZeszytu).reverse().forEach(log => {
-        let klBadge = 'emblem-emerald';
-        if (log.akcja === 'ZAJĘTA') klBadge = 'emblem-rose';
-        else if (log.akcja === 'ZABLOKOWANA') klBadge = 'emblem-purple';
-        else if (log.akcja === 'ODBLOKOWANA') klBadge = 'emblem-blue';
-        
-        const parsed = rozbijDaneUcznia(log.kto);
-        const tr = document.createElement('tr');
-        tr.className = "hover:bg-white/5 transition-colors";
-        
-        tr.innerHTML = `
-            <td class="py-3 px-4 text-slate-400 whitespace-nowrap">${ucieczkaHtml(log.czas)}</td>
-            <td class="py-3 px-4 font-extrabold text-white">${ucieczkaHtml(log.sala)}</td>
-            <td class="py-3 px-4"><span class="emblem ${klBadge}">${ucieczkaHtml(log.akcja)}</span></td>
-            <td class="py-3 px-4 text-white font-semibold whitespace-nowrap">${ucieczkaHtml(parsed.imieNazwisko)}</td>
-            <td class="py-3 px-4 text-slate-300">${ucieczkaHtml(parsed.klasa)}</td>
-            <td class="py-3 px-4 text-slate-300 min-w-[120px]">${ucieczkaHtml(parsed.instrument)}</td>`;
-
-        fragment.appendChild(tr);
+function pobierzPrzefiltrowaneKonta() {
+    const szukane = usunPolskieZnaki(el('filtr-kont-input').value), rola = el('filtr-kont-rola').value, sort = el('sort-kont-select').value;
+    const wgImienia = (a, b) => pobierzImieDoSortu(a[1].imie_nazwisko).localeCompare(pobierzImieDoSortu(b[1].imie_nazwisko), 'pl');
+    return Object.entries(bazaUczniow).filter(([, u]) => u && u.imie_nazwisko && (rola === 'wszystkie' || (u.rola || 'uczen').toLowerCase() === rola)
+        && (!szukane || usunPolskieZnaki([u.imie_nazwisko, loginOsoby(u), u.klasa, formatujInstrumentyUcznia(u)].join(' ')).includes(szukane))).sort((a, b) => {
+        if (sort === 'nazwisko') return pobierzNazwiskoDoSortu(a[1].imie_nazwisko).localeCompare(pobierzNazwiskoDoSortu(b[1].imie_nazwisko), 'pl') || wgImienia(a, b);
+        if (sort === 'klasa') return String(a[1].klasa || '').localeCompare(String(b[1].klasa || ''), 'pl', { numeric: true }) || wgImienia(a, b);
+        return wgImienia(a, b);
     });
-    if (daneTablicy.length > limitWierszyZeszytu) {
-        const tr = document.createElement('tr');
-        tr.innerHTML = `<td colspan="6" class="py-4 text-center text-xs text-slate-400">Pokazano ${limitWierszyZeszytu} z ${daneTablicy.length} wpisów. <button onclick="pokazWiecejLogow()" class="btn-secondary-glass px-3 py-1.5 rounded-lg font-bold ml-2">Pokaż więcej</button></td>`;
-        fragment.appendChild(tr);
-    }
-    
-    tbody.appendChild(fragment);
 }
 
-window.dodajUzytkownikaAdmin = function() {
-    const imieEl = document.getElementById('nowy-user-imie');
-    const klasaEl = document.getElementById('nowy-user-klasa');
-    const rolaEl = document.getElementById('nowy-user-rola');
-    const inst1El = document.getElementById('nowy-user-inst1');
-    const inst2El = document.getElementById('nowy-user-inst2');
-    
-    const imie = normalizujKolejnoscImieNazwisko(imieEl ? imieEl.value : '');
-    const rola = rolaEl ? rolaEl.value : 'uczen';
-    
-    if (imie.length < 3) {
-        alert("Błąd: Wpisz poprawne imię i nazwisko.");
-        return;
-    }
+function renderujTabeleKont() {
+    const lista = pobierzPrzefiltrowaneKonta(), zadania = {};
+    // Zmiany logowania wykonuje portiernia. Dopóki tego nie zrobi, konto ma stan "czeka".
+    Object.values(zadaniaKont).forEach(z => { if (z && z.uid) zadania[z.uid] = z.blad ? 'blad' : (zadania[z.uid] || 'czeka'); });
+    el('ile-kont').innerText = `${lista.length} ${odmien(lista.length, 'konto', 'konta', 'kont')}`;
+    el('tabela-kont-uczniow').innerHTML = lista.map(([uid, u]) => {
+        const stan = zadania[uid], k = doKliku(uid), jazz = czyUczenMaInstrumentJazzowy(u) && !czyPracownik(u.rola);
+        const haslo = u.zmieniono_haslo === true ? '<span class="cichy">Własne hasło</span>' : `<span class="kod">${ucieczkaHtml(haslaStartowe[uid] || '-')}</span>`;
+        const uwaga = stan === 'blad' ? '<small class="blad-konta" title="Portiernia nie mogła zmienić konta. Zresetuj hasło, aby spróbować ponownie.">Błąd konta, zresetuj hasło</small>' : (stan ? '<small title="Zmiana zadziała, gdy włączona będzie aplikacja portierni.">Czeka na portiernię</small>' : '');
+        return `<tr><td><b>${ucieczkaHtml(u.imie_nazwisko)}</b></td><td>${kreska(u.klasa)}</td><td>${ucieczkaHtml(NAZWY_ROL[u.rola || 'uczen'] || u.rola)}</td><td>${kreska(formatujInstrumentyUcznia(u))}${jazz ? ' <span class="jazz">Jazz</span>' : ''}</td><td><span class="kod">${ucieczkaHtml(loginOsoby(u))}</span></td><td>${haslo}${uwaga}</td><td class="prawo"><button type="button" onclick="otworzModalEdycjiUcznia(${k})" class="maly">Edytuj</button><button type="button" onclick="resetujHasloUcznia(${k})" class="maly">Zresetuj</button><button type="button" onclick="usunKonto(${k})" class="maly grozny">Usuń</button></td></tr>`;
+    }).join('') || pustyWiersz(7, 'Nie ma konta, które pasuje do filtrów.');
+}
 
-    const duplikat = znajdzDuplikatUcznia(imie);
-    if (duplikat) {
-        const [, uDup] = duplikat;
-        alert(`Odmowa dodania: Osoba "${uDup.imie_nazwisko}" już istnieje w bazie!\nKlasa / Rola: ${uDup.klasa || '-'} (${uDup.rola || 'uczen'})\nLogin: ${uDup.login || wygenerujLoginZImienia(uDup.imie_nazwisko)}`);
-        return;
-    }
+// Wspólne dla nowego konta i edycji: sprawdza nazwisko i składa rekord. Pracownicy mogą brać każdą salę.
+function czytajKonto(przedrostek, uid) {
+    const w = p => el(przedrostek + p).value, imie = normalizujKolejnoscImieNazwisko(w('imie')), rola = w('rola'), pracownik = czyPracownik(rola);
+    if (imie.length < 3) { pokazAlert('Kto to jest?', 'Wpisz imię i nazwisko.'); return null; }
+    const duplikat = znajdzDuplikatUcznia(imie, uid);
+    if (duplikat) { pokazAlert('Ta osoba ma już konto', `${duplikat[1].imie_nazwisko}\nKlasa: ${duplikat[1].klasa || '-'}\nLogin: ${loginOsoby(duplikat[1])}`); return null; }
+    const klasa = formatujKlase(w('klasa')), i1 = formatujInstrument(w('inst1')) || '-', i2 = formatujInstrument(w('inst2'));
+    return { imie_nazwisko: imie, rola, klasa: pracownik && (klasa === '-' || !uid) ? NAZWY_ROL[rola] : klasa, instrument: i1, instrument2: i2, instrument_2: i2,
+        jazz: pracownik || (uid ? el('edit-uczen-jazz').checked : czyPojedynczyInstrumentJazzowy(i1) || czyPojedynczyInstrumentJazzowy(i2)) };
+}
 
-    let domyslnaKlasa = '-';
-    if (rola === 'nauczyciel') domyslnaKlasa = 'Nauczyciel';
-    else if (rola === 'administracja') domyslnaKlasa = 'Administracja';
-    else if (rola === 'obsluga') domyslnaKlasa = 'Obsługa';
-    else if (rola === 'gosc') domyslnaKlasa = 'Gość';
-    
-    const klasa = (rola !== 'uczen' && rola !== 'samorzad') ? domyslnaKlasa : formatujKlase(klasaEl ? klasaEl.value : '');
-    const inst1 = formatujInstrument((inst1El ? inst1El.value : '').trim()) || '-';
-    const inst2 = formatujInstrument((inst2El ? inst2El.value : '').trim());
+function dodajUzytkownikaAdmin() {
+    const dane = czytajKonto('nowy-user-', null);
+    if (!dane) return;
+    const uid = generujIdKonta(bazaUczniow), zmiany = {}, login = wygenerujUnikalnyLogin(dane.imie_nazwisko, zbiorLoginow());
+    dodajNoweKonto(zmiany, uid, Object.assign(dane, { login, zmieniono_haslo: false }));
+    wyslijRaz('konto', () => zapisz(zmiany, 'Konto dodane', `${dane.imie_nazwisko}, ${NAZWY_ROL[dane.rola]}, klasa ${dane.klasa}`).then(() => {
+        ['imie', 'klasa', 'inst1', 'inst2'].forEach(p => { el('nowy-user-' + p).value = ''; });
+        pokazAlert('Konto dodane', `${dane.imie_nazwisko}\nLogin: ${login}\nHasło startowe: ${zmiany['hasla_startowe/' + uid]}\n\nLogowanie zadziała, gdy portiernia przetworzy zadanie (zwykle kilkanaście sekund).`);
+    }));
+}
 
-    const nowyUid = generujIdKonta(bazaUczniow);
-    const rekord = {
-        imie_nazwisko: imie,
-        klasa: klasa,
-        rola: rola,
-        instrument: inst1,
-        instrument2: inst2,
-        instrument_2: inst2,
-        jazz: czyPracownik(rola) ? true : (czyPojedynczyInstrumentJazzowy(inst1) || czyPojedynczyInstrumentJazzowy(inst2)),
-        login: wygenerujUnikalnyLogin(imie, zbiorLoginow()),
-        zmieniono_haslo: false
-    };
-
-    const zmiany = {};
-    dodajNoweKonto(zmiany, nowyUid, rekord);
-    db.ref().update(zmiany).then(() => {
-        if (imieEl) imieEl.value = '';
-        if (klasaEl) klasaEl.value = '';
-        if (inst1El) inst1El.value = '';
-        if (inst2El) inst2El.value = '';
-        alert("Sukces: Dodano konto do systemu: " + imie + "\nLogowanie zadziała, gdy portiernia przetworzy zadanie (zwykle kilkanaście sekund).");
-    }).catch(err => alert("Błąd: " + err.message));
-};
-
-window.otworzModalEdycjiUcznia = function(uid) {
+function otworzModalEdycjiUcznia(uid) {
     const u = bazaUczniow[uid];
     if (!u) return;
-    
-    document.getElementById('edit-uczen-uid').value = uid;
-    document.getElementById('edit-uczen-imie').value = u.imie_nazwisko || '';
-    document.getElementById('edit-uczen-klasa').value = u.klasa || '';
-    
-    const rolaSelect = document.getElementById('edit-uczen-rola');
-    if (rolaSelect) rolaSelect.value = u.rola || 'uczen';
-    
-    document.getElementById('edit-uczen-inst1').value = u.instrument || '';
-    document.getElementById('edit-uczen-inst2').value = u.instrument2 || u.instrument_2 || u.drugi_instrument || '';
-    
-    const cBox = document.getElementById('edit-uczen-jazz');
-    if (cBox) {
-        cBox.checked = czyUczenMaInstrumentJazzowy(u);
-    }
-    
+    el('edit-uczen-uid').value = uid;
+    el('edit-uczen-imie').value = u.imie_nazwisko || '';
+    el('edit-uczen-klasa').value = u.klasa || '';
+    el('edit-uczen-rola').value = NAZWY_ROL[u.rola] ? u.rola : 'uczen';
+    el('edit-uczen-inst1').value = u.instrument || '';
+    el('edit-uczen-inst2').value = u.instrument2 || u.instrument_2 || u.drugi_instrument || '';
+    el('edit-uczen-jazz').checked = czyUczenMaInstrumentJazzowy(u);
     pokazEkran('modal-edycja-ucznia');
-};
+}
+function zapiszEdycjeUcznia() {
+    const uid = el('edit-uczen-uid').value;
+    if (!bazaUczniow[uid]) { ukryjEkran('modal-edycja-ucznia'); return; }
+    const dane = czytajKonto('edit-uczen-', uid);
+    if (!dane) return;
+    const stare = Object.assign({}, bazaUczniow[uid], { jazz: czyUczenMaInstrumentJazzowy(bazaUczniow[uid]), rola: NAZWY_ROL[bazaUczniow[uid].rola || 'uczen'] || bazaUczniow[uid].rola });
+    const roznice = opiszRoznice(stare, Object.assign({}, dane, { rola: NAZWY_ROL[dane.rola] }), { imie_nazwisko: 'Imię i nazwisko', klasa: 'Klasa', rola: 'Rola', instrument: 'Instrument', instrument2: 'Drugi instrument', jazz: 'Sale jazzowe' });
+    if (!roznice) { ukryjEkran('modal-edycja-ucznia'); return; }
+    wyslijRaz('konto', () => zapisz(podSciezka('uczniowie/' + uid, dane), 'Konto zmienione', `${stare.imie_nazwisko}: ${roznice}`).then(() => ukryjEkran('modal-edycja-ucznia')));
+}
 
-window.zamknijModalEdycjiUcznia = function() {
-    ukryjEkran('modal-edycja-ucznia');
-};
+function usunKonto(uid) {
+    const u = bazaUczniow[uid];
+    if (!u) return;
+    pokazConfirm('Usunąć konto?', `${u.imie_nazwisko} nie będzie się już mógł(mogła) zalogować. Tego nie da się cofnąć.`, 'Usuń konto', () => {
+        const zmiany = {};
+        dodajUsuniecieKonta(zmiany, uid);
+        zapisz(zmiany, 'Konto usunięte', `${u.imie_nazwisko}, klasa ${u.klasa || '-'}`).catch(pokazBlad);
+    });
+}
+function dodajUsuniecieKonta(zmiany, uid) {
+    ['uczniowie/', 'hasla_startowe/', 'gablota/', 'wybory_podsumowania/', 'powiadomienia/'].forEach(g => { zmiany[g + uid] = null; });
+    dodajZadanieKonta(zmiany, { typ: 'usun', uid });
+}
 
-window.zapiszEdycjeUcznia = function() {
-    const uid = document.getElementById('edit-uczen-uid')?.value;
-    const imie = normalizujKolejnoscImieNazwisko(document.getElementById('edit-uczen-imie')?.value || '');
-    
-    if (!uid || !imie) {
-        alert("Błąd: Podaj imię i nazwisko użytkownika.");
-        return;
-    }
+function resetujHasloUcznia(uid) {
+    const u = bazaUczniow[uid];
+    if (!u) return;
+    pokazConfirm('Nadać nowe hasło?', `Dotychczasowe hasło przestanie działać. Nowe zobaczysz od razu w tabeli, a ${u.imie_nazwisko} ustawi potem własne.`, 'Nadaj hasło', () => {
+        const haslo = losujHaslo9Cyfr(), login = u.login || wygenerujUnikalnyLogin(u.imie_nazwisko, zbiorLoginow(uid));
+        const zmiany = { [`uczniowie/${uid}/login`]: login, [`uczniowie/${uid}/zmieniono_haslo`]: false, ['hasla_startowe/' + uid]: haslo };
+        dodajZadanieKonta(zmiany, { typ: 'ustaw', uid, login, haslo });
+        wyslijRaz('haslo', () => zapisz(zmiany, 'Nowe hasło ucznia', u.imie_nazwisko).then(() => pokazAlert('Nowe hasło', `${u.imie_nazwisko}\nLogin: ${login}\nHasło: ${haslo}\n\nZadziała, gdy portiernia je przetworzy.`)));
+    });
+}
 
-    const duplikat = znajdzDuplikatUcznia(imie, uid);
-    if (duplikat) {
-        const [, uDup] = duplikat;
-        alert(`Odmowa zapisu: Osoba "${uDup.imie_nazwisko}" już istnieje w bazie!\nKlasa / Rola: ${uDup.klasa || '-'} (${uDup.rola || 'uczen'})\nLogin: ${uDup.login || wygenerujLoginZImienia(uDup.imie_nazwisko)}`);
-        return;
-    }
-    
-    const rola = document.getElementById('edit-uczen-rola')?.value || 'uczen';
-    
-    let domyslnaKlasa = '-';
-    if (rola === 'nauczyciel') domyslnaKlasa = 'Nauczyciel';
-    else if (rola === 'administracja') domyslnaKlasa = 'Administracja';
-    else if (rola === 'obsluga') domyslnaKlasa = 'Obsługa';
-    else if (rola === 'gosc') domyslnaKlasa = 'Gość';
-    
-    let klasa = formatujKlase(document.getElementById('edit-uczen-klasa')?.value || '');
-    
-    if ((rola !== 'uczen' && rola !== 'samorzad') && klasa === '-') {
-        klasa = domyslnaKlasa;
-    }
-    
-    const i1 = formatujInstrument(document.getElementById('edit-uczen-inst1')?.value || '') || '-';
-    const i2 = formatujInstrument(document.getElementById('edit-uczen-inst2')?.value || '');
-    
-    const cBox = document.getElementById('edit-uczen-jazz');
-    const jazzRecznie = cBox ? cBox.checked : false;
+function synchronizujKontaUczniow() {
+    pokazConfirm('Przebudować loginy?', 'Osoby wpisane dwa razy zostaną połączone w jedno konto (zostanie to z wypożyczoną salą albo własnym hasłem). Zapis „Nazwisko Imię” zmieni się na „Imię Nazwisko”, a brakujące loginy się uzupełnią. Hasła zostaną bez zmian.', 'Przebuduj', uporzadkujKonta);
+}
 
-    db.ref('uczniowie/' + uid).update({
-        imie_nazwisko: imie,
-        klasa: klasa,
-        instrument: i1,
-        instrument2: i2,
-        instrument_2: i2,
-        jazz: jazzRecznie,
-        rola: rola
-    }).then(() => {
-        zamknijModalEdycjiUcznia();
-    }).catch(err => alert("Błąd: " + err.message));
-};
-
-window.usunKonto = function(uid, imie) {
-    if(confirm(`Usuwanie konta\nCzy na pewno chcesz trwale usunąć konto: ${imie}? Tej operacji nie można cofnąć.`)) {
-        const zmiany = { ['uczniowie/' + uid]: null, ['hasla_startowe/' + uid]: null, ['gablota/' + uid]: null, ['wybory_podsumowania/' + uid]: null };
-        dodajZadanieKonta(zmiany, { typ: 'usun', uid: uid });
-        db.ref().update(zmiany).then(() => {
-            alert(`Sukces: Konto ${imie} zostało pomyślnie usunięte z bazy.`);
-        }).catch(err => {
-            alert("Błąd: " + err.message);
-        });
-    }
-};
-
-window.synchronizujKontaUczniow = function() {
-    const zgoda = confirm(
-        "Czy na pewno chcesz przebudować loginy i uporządkować bazę?\n\n" +
-        "Ta operacja wykona następujące zmiany:\n" +
-        "• Usunie zduplikowane konta o tym samym imieniu i nazwisku (zostawi konto z aktywną salą lub zmienionym hasłem).\n" +
-        "• Zamieni wpisy w formacie 'Nazwisko Imię' na 'Imię Nazwisko' (na podstawie listy popularnych imion).\n" +
-        "• Uzupełni brakujące loginy i rozdzieli powtarzające się. Pozostałe loginy i wszystkie hasła zostaną bez zmian.\n" +
-        "• Ujednolici format klas (np. 4A) oraz pierwszą wielką literę w nazwach instrumentów."
-    );
-    if (!zgoda) return;
-
+function uporzadkujKonta() {
     const grupy = {};
     for (const [uid, u] of Object.entries(bazaUczniow)) {
         if (!u || !u.imie_nazwisko) continue;
@@ -1922,16 +1690,11 @@ window.synchronizujKontaUczniow = function() {
     for (const lista of Object.values(grupy)) {
         let wybrany = lista[0];
         if (lista.length > 1) {
-            const zSala = lista.find(([, u]) => czyMaAktywnaSale(u));
-            if (zSala) {
-                wybrany = zSala;
-            } else {
-                const zHaslem = lista.find(([, u]) => u.zmieniono_haslo === true);
-                if (zHaslem) wybrany = zHaslem;
-            }
+            const zSala = lista.filter(([, u]) => czyMaAktywnaSale(u)), kandydaci = zSala.length ? zSala : lista;
+            wybrany = kandydaci.find(([, u]) => u.zmieniono_haslo === true) || kandydaci.find(([id]) => haslaStartowe[id]) || kandydaci[0];
             usunieteDuplikaty += (lista.length - 1);
             lista.filter(([id]) => id !== wybrany[0]).forEach(([id]) => {
-                zmiany['hasla_startowe/' + id] = null;
+                ['hasla_startowe/', 'gablota/', 'wybory_podsumowania/'].forEach(g => { zmiany[g + id] = null; });
                 dodajZadanieKonta(zmiany, { typ: 'usun', uid: id });
             });
         }
@@ -1967,142 +1730,139 @@ window.synchronizujKontaUczniow = function() {
     }
     
     zmiany['uczniowie'] = nowaBaza;
-    db.ref().update(zmiany).then(() => {
-        const msgDup = usunieteDuplikaty > 0 ? `\nUsunięto duplikatów: ${usunieteDuplikaty}.` : '\nBrak duplikatów w bazie.';
-        alert('Sukces: Przebudowano loginy i sformatowano dane dla ' + l + ' kont.' + msgDup);
-    });
-};
+    zapisz(zmiany, 'Loginy przebudowane', `Sprawdzone konta: ${l}, usunięte powtórzone: ${usunieteDuplikaty}`).then(() => {
+        pokazAlert('Konta uporządkowane', `Sprawdzono ${l} ${odmien(l, 'konto', 'konta', 'kont')}. ${usunieteDuplikaty ? 'Usunięto powtórzone: ' + usunieteDuplikaty + '.' : 'Nikt się nie powtarzał.'}`);
+    }).catch(pokazBlad);
+}
 
-window.resetujHasloUcznia = function(uid, imie) {
-    const noweH = losujHaslo9Cyfr();
-    if(confirm(`Reset hasła\nCzy na pewno chcesz zresetować hasło dla użytkownika: ${imie}? Nowe hasło będzie wynosić: ${noweH}`)) {
-        const login = (bazaUczniow[uid] && bazaUczniow[uid].login) || wygenerujUnikalnyLogin(imie, zbiorLoginow(uid));
-        const zmiany = {
-            ['uczniowie/' + uid + '/login']: login,
-            ['uczniowie/' + uid + '/zmieniono_haslo']: false,
-            ['hasla_startowe/' + uid]: noweH
-        };
-        dodajZadanieKonta(zmiany, { typ: 'ustaw', uid: uid, login: login, haslo: noweH });
-        db.ref().update(zmiany).catch(err => alert("Błąd: " + err.message));
+// ===== Nowy rok szkolny =====
+// Każdy uczeń dostaje decyzję: zdaje (klasa w górę), zostaje albo kończy szkołę (konto znika). Nic się nie zapisuje przed zatwierdzeniem.
+const DECYZJE = { zdaje: 'Zdaje', zostaje: 'Zostaje', konczy: 'Kończy szkołę' };
+let nowyRok = null, rokOsoby = [];
+function wyzszaKlasa(klasa) {
+    const m = formatujKlase(klasa).match(/^([1-5])(\D*)$/);
+    return m ? (+m[1] + 1) + m[2] : '';
+}
+function otworzNowyRok() {
+    const otworz = () => {
+        rokOsoby = Object.entries(bazaUczniow).filter(([, u]) => u && u.imie_nazwisko && !czyPracownik(u.rola)).map(([uid, u]) => {
+            const klasa = formatujKlase(u.klasa), nowa = wyzszaKlasa(klasa);
+            // Ostatniej klasy nie zgadujemy: ktoś mógł nie zdać, a usunięcia konta nie da się cofnąć.
+            return { uid, imie: u.imie_nazwisko, zapisana: u.klasa || '', klasa, nowa, decyzja: nowa ? 'zdaje' : (/^6/.test(klasa) ? '' : 'zostaje') };
+        }).sort((a, b) => a.klasa.localeCompare(b.klasa, 'pl', { numeric: true }) || pobierzNazwiskoDoSortu(a.imie).localeCompare(pobierzNazwiskoDoSortu(b.imie), 'pl'));
+        if (!rokOsoby.length) { pokazAlert('Nie ma uczniów', 'Najpierw dodaj konta uczniów.'); return; }
+        el('rok-szukaj').value = '';
+        el('rok-filtr').innerHTML = '<option value="">Wszystkie klasy</option><option value="?">Do oznaczenia</option><option value="zostaje">Tylko: zostaje</option><option value="konczy">Tylko: kończy szkołę</option>'
+            + [...new Set(rokOsoby.map(o => o.klasa))].map(k => `<option value="k:${ucieczkaHtml(k)}">Klasa ${ucieczkaHtml(k)}</option>`).join('');
+        renderujRok();
+        pokazEkran('modal-nowy-rok');
+    };
+    if (nowyRok && nowyRok.czas && dataSprzedDni(300) < nowyRok.czas.slice(0, 10)) {
+        pokazConfirm('Klasy były już zmieniane', `${wielka(opisDnia(nowyRok.czas.slice(0, 10), { day: 'numeric', month: 'long', year: 'numeric' }))} uczniowie przeszli do następnych klas. Jeśli zatwierdzisz to jeszcze raz, przeskoczą o dwie.`, 'Otwórz mimo to', otworz);
+    } else otworz();
+}
+function renderujRok() {
+    const szukane = usunPolskieZnaki(el('rok-szukaj').value), filtr = el('rok-filtr').value, klasy = new Map();
+    rokOsoby.forEach((o, i) => {
+        if (szukane && !usunPolskieZnaki(`${o.imie} ${o.klasa}`).includes(szukane)) return;
+        if (filtr && !(filtr === '?' ? !o.decyzja : (filtr.startsWith('k:') ? o.klasa === filtr.slice(2) : o.decyzja === filtr))) return;
+        if (!klasy.has(o.klasa)) klasy.set(o.klasa, []);
+        klasy.get(o.klasa).push(i);
+    });
+    el('tabela-roku').innerHTML = [...klasy].map(([klasa, lista]) => `<tr class="klasa-roku"><th scope="rowgroup" colspan="2">Klasa ${ucieczkaHtml(klasa)} <small>${lista.length} ${odmien(lista.length, 'osoba', 'osoby', 'osób')}</small></th><td><div class="decyzje">${Object.entries(DECYZJE).filter(([d]) => d !== 'zdaje' || rokOsoby[lista[0]].nowa).map(([d, n]) => `<button type="button" class="maly" data-osoby="${lista.join(',')}" data-decyzja="${d}">Wszyscy: ${n.toLowerCase()}</button>`).join('')}</div></td></tr>`
+        + lista.map(i => { const o = rokOsoby[i]; return `<tr data-nr="${i}" data-stan="${o.decyzja}"><td><b>${ucieczkaHtml(o.imie)}</b></td><td class="liczba nowa-klasa">${opisNowejKlasy(o)}</td><td><div class="decyzje" role="radiogroup" aria-label="${ucieczkaHtml(o.imie)}">${Object.entries(DECYZJE).map(([d, n]) => `<label><input type="radio" class="sr" name="rok-${i}" value="${d}"${o.decyzja === d ? ' checked' : ''}${d === 'zdaje' && !o.nowa ? ' disabled' : ''}><span>${n}</span></label>`).join('')}</div></td></tr>`; }).join('')).join('')
+        || pustyWiersz(3, 'Nikt nie pasuje do filtrów.');
+    policzRok();
+}
+const opisNowejKlasy = o => o.decyzja === 'zdaje' ? `${ucieczkaHtml(o.klasa)} → <b>${ucieczkaHtml(o.nowa)}</b>` : (o.decyzja === 'konczy' ? `${ucieczkaHtml(o.klasa)} → konto znika` : ucieczkaHtml(o.klasa));
+function policzRok() {
+    const ile = d => rokOsoby.filter(o => o.decyzja === d).length, brak = ile('');
+    el('rok-podsumowanie').innerText = `Zdaje: ${ile('zdaje')}, zostaje: ${ile('zostaje')}, kończy szkołę: ${ile('konczy')}` + (brak ? `. Do oznaczenia: ${brak}` : '');
+    el('btn-zatwierdz-rok').disabled = brak > 0;
+    pokazGdy('btn-nieoznaczone', brak > 0 && el('rok-filtr').value !== '?');
+}
+function pokazNieoznaczonych() { el('rok-szukaj').value = ''; el('rok-filtr').value = '?'; renderujRok(); el('rok-filtr').focus(); }
+document.addEventListener('change', e => {
+    const wiersz = e.target.closest('#tabela-roku tr[data-nr]');
+    if (!wiersz) return;
+    const o = rokOsoby[+wiersz.dataset.nr];
+    o.decyzja = wiersz.dataset.stan = e.target.value;
+    wiersz.querySelector('.nowa-klasa').innerHTML = opisNowejKlasy(o);
+    policzRok();
+});
+document.addEventListener('click', e => {
+    const btn = e.target.closest('#tabela-roku button[data-osoby]');
+    if (!btn) return;
+    btn.dataset.osoby.split(',').forEach(i => { rokOsoby[+i].decyzja = btn.dataset.decyzja; });
+    const { osoby, decyzja } = btn.dataset;
+    renderujRok();
+    const ten = [...document.querySelectorAll('#tabela-roku button[data-osoby]')].find(b => b.dataset.osoby === osoby && b.dataset.decyzja === decyzja);
+    (ten || el('rok-filtr')).focus();
+});
+function zatwierdzRok() {
+    const grupa = d => rokOsoby.filter(o => o.decyzja === d), zdaje = grupa('zdaje'), zostaje = grupa('zostaje'), konczy = grupa('konczy');
+    if (grupa('').length) return;
+    if (!zdaje.length && !konczy.length) { pokazAlert('Nic się nie zmieni', 'Wszyscy mają zaznaczone, że zostają w swojej klasie.'); return; }
+    const osob = n => `${n} ${odmien(n, 'osoba', 'osoby', 'osób')}`, nazwiska = l => wymien(l.map(o => `${o.imie} (${o.klasa})`), 40);
+    pokazConfirm('Zatwierdzić nowy rok?', [`Do następnej klasy: ${osob(zdaje.length)}.`, zostaje.length ? `Bez zmiany klasy, ${osob(zostaje.length)}: ${nazwiska(zostaje)}.` : '',
+        konczy.length ? `Konta do usunięcia, ${osob(konczy.length)}: ${nazwiska(konczy)}. Usuniętych kont nie da się cofnąć w panelu.` : ''].filter(Boolean).join('\n\n'), 'Zatwierdź', () => zapiszRok(zdaje, zostaje, konczy), 'NOWY ROK');
+}
+function zapiszRok(zdaje, zostaje, konczy) {
+    if ([...zdaje, ...konczy].some(o => !bazaUczniow[o.uid] || (bazaUczniow[o.uid].klasa || '') !== o.zapisana)) {
+        pokazAlert('Konta zmieniły się w międzyczasie', 'Ktoś zmienił klasę albo usunął konto. Nic nie zapisano. Zamknij okno, otwórz je ponownie i zaznacz jeszcze raz.');
+        return;
     }
-};
-
-function pobierzNazwiskoDoSortu(imieNazwisko) {
-    const norm = normalizujKolejnoscImieNazwisko(imieNazwisko);
-    const cz = norm.split(' ').filter(Boolean);
-    return cz.length > 1 ? cz[cz.length - 1] : (cz[0] || '');
+    const zmiany = {}, konto = kontoPanelu((firebase.auth().currentUser || {}).email);
+    zdaje.forEach(o => { zmiany[`uczniowie/${o.uid}/klasa`] = o.nowa; });
+    konczy.forEach(o => dodajUsuniecieKonta(zmiany, o.uid));
+    zmiany.nowy_rok = { czas: formatujDateTeraz(), kto: konto ? konto.nazwa : '-', klasy: Object.fromEntries(zdaje.map(o => [o.uid, { z: o.zapisana, na: o.nowa }])) };
+    const opis = `Do następnej klasy: ${zdaje.length}. Zostaje (${zostaje.length}): ${wymien(zostaje.map(o => o.imie), 20) || '-'}. Usunięte konta (${konczy.length}): ${wymien(konczy.map(o => o.imie), 40) || '-'}`;
+    wyslijRaz('rok', () => zapisz(zmiany, 'Nowy rok szkolny', opis).then(() => {
+        ukryjEkran('modal-nowy-rok');
+        pokazAlert('Nowy rok zapisany', `Do następnej klasy: ${zdaje.length}\nBez zmian: ${zostaje.length}\nUsunięte konta: ${konczy.length}`);
+    }));
 }
-
-function pobierzImieDoSortu(imieNazwisko) {
-    return normalizujKolejnoscImieNazwisko(imieNazwisko);
+const klasyDoCofniecia = () => Object.entries((nowyRok && nowyRok.klasy) || {}).filter(([uid, k]) => bazaUczniow[uid] && bazaUczniow[uid].klasa === k.na);
+function renderujNowyRok() {
+    const jest = !!(nowyRok && nowyRok.czas), dzien = jest ? nowyRok.czas.slice(0, 10) : '';
+    el('rok-stan').innerText = jest ? `Ostatnio: ${opisDnia(dzien, { day: 'numeric', month: 'long', year: 'numeric' })}, ${nowyRok.kto}.` : 'Jeszcze tego nie robiono.';
+    pokazGdy('btn-cofnij-rok', jest && dzien >= dataSprzedDni(30) && klasyDoCofniecia().length > 0);
 }
-
-function pobierzPrzefiltrowaneKonta() {
-    const filtrStr = (document.getElementById('filtr-kont-input')?.value || '').trim().toLowerCase();
-    const filtrRola = document.getElementById('filtr-kont-rola')?.value || 'wszystkie';
-    const sortTryb = document.getElementById('sort-kont-select')?.value || 'imie';
-
-    const wynik = Object.entries(bazaUczniow).filter(([, u]) => {
-        if (!u || !u.imie_nazwisko) return false;
-        const rola = (u.rola || 'uczen').toLowerCase();
-
-        if (filtrRola !== 'wszystkie' && rola !== filtrRola) return false;
-
-        if (filtrStr) {
-            const lg = (u.login || wygenerujLoginZImienia(u.imie_nazwisko)).toLowerCase();
-            const insText = formatujInstrumentyUcznia(u).toLowerCase();
-            const imieL = u.imie_nazwisko.toLowerCase();
-            const klasaL = (u.klasa || '').toLowerCase();
-            if (!imieL.includes(filtrStr) && !lg.includes(filtrStr) && !insText.includes(filtrStr) && !klasaL.includes(filtrStr) && !rola.includes(filtrStr)) {
-                return false;
-            }
-        }
-        return true;
+function cofnijRok() {
+    const lista = klasyDoCofniecia();
+    if (!lista.length) return;
+    pokazConfirm('Cofnąć zmianę klas?', `${lista.length} ${odmien(lista.length, 'uczeń wróci', 'uczniów wróci', 'uczniów wróci')} do poprzedniej klasy. Usunięte konta nie wrócą.`, 'Cofnij', () => {
+        const zmiany = { nowy_rok: null };
+        lista.forEach(([uid, k]) => { zmiany[`uczniowie/${uid}/klasa`] = k.z; });
+        wyslijRaz('rok', () => zapisz(zmiany, 'Cofnięty nowy rok szkolny', `Do poprzedniej klasy wróciło: ${lista.length}`));
     });
-
-    wynik.sort((a, b) => {
-        const uA = a[1], uB = b[1];
-        if (sortTryb === 'nazwisko') {
-            const cmp = pobierzNazwiskoDoSortu(uA.imie_nazwisko).localeCompare(pobierzNazwiskoDoSortu(uB.imie_nazwisko), 'pl');
-            return cmp !== 0 ? cmp : uA.imie_nazwisko.localeCompare(uB.imie_nazwisko, 'pl');
-        }
-        if (sortTryb === 'klasa') {
-            const cmp = String(uA.klasa || '').localeCompare(String(uB.klasa || ''), 'pl', { numeric: true });
-            return cmp !== 0 ? cmp : uA.imie_nazwisko.localeCompare(uB.imie_nazwisko, 'pl');
-        }
-        return pobierzImieDoSortu(uA.imie_nazwisko).localeCompare(pobierzImieDoSortu(uB.imie_nazwisko), 'pl');
-    });
-
-    return wynik;
 }
 
-function renderujTabeleKont() {
-    const tbody = document.getElementById('tabela-kont-uczniow');
-    if (!tbody) return;
-    
-    tbody.innerHTML = '';
-    const fragment = document.createDocumentFragment();
-    const pUczniowie = pobierzPrzefiltrowaneKonta();
-    const stanZadan = {};
-    Object.values(zadaniaKont).forEach(z => { if (z && z.uid) stanZadan[z.uid] = z.blad ? 'blad' : (stanZadan[z.uid] || 'czeka'); });
-
-    pUczniowie.forEach(([uid, u]) => {
-        const lg = u.login || wygenerujLoginZImienia(u.imie_nazwisko);
-        const insText = formatujInstrumentyUcznia(u);
-        const czyJ = czyUczenMaInstrumentJazzowy(u);
-        
-        let badgeZadania = '';
-        if (stanZadan[uid] === 'blad') badgeZadania = ' <span class="emblem emblem-rose ml-1" title="Portiernia nie mogła zmienić konta. Zresetuj hasło, aby spróbować ponownie.">Błąd konta</span>';
-        else if (stanZadan[uid]) badgeZadania = ' <span class="emblem emblem-amber ml-1" title="Zmiana zadziała, gdy włączona będzie aplikacja portierni.">Czeka na portiernię</span>';
-
-        const badgeHs = u.zmieniono_haslo === true 
-            ? '<span class="emblem emblem-emerald">Własne hasło</span>' 
-            : `<span class="emblem emblem-gold font-mono">${ucieczkaHtml(haslaStartowe[uid] || '-')}</span>`;
-            
-        let rolaBadge = '<span class="bg-white/10 text-slate-300 border border-white/15 px-2 py-0.5 rounded text-[10px] uppercase font-bold">Uczeń</span>';
-        if (u.rola === 'samorzad') rolaBadge = '<span class="bg-fuchsia-500/20 text-fuchsia-300 border border-fuchsia-500/30 px-2 py-0.5 rounded text-[10px] uppercase font-bold">Samorząd</span>';
-        else if (u.rola === 'nauczyciel') rolaBadge = '<span class="bg-blue-500/20 text-blue-300 border border-blue-500/30 px-2 py-0.5 rounded text-[10px] uppercase font-bold">Nauczyciel</span>';
-        else if (u.rola === 'administracja') rolaBadge = '<span class="bg-amber-500/20 text-amber-300 border border-amber-500/30 px-2 py-0.5 rounded text-[10px] uppercase font-bold">Admin.</span>';
-        else if (u.rola === 'obsluga') rolaBadge = '<span class="bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 px-2 py-0.5 rounded text-[10px] uppercase font-bold">Obsługa</span>';
-        else if (u.rola === 'gosc') rolaBadge = '<span class="bg-purple-500/20 text-purple-300 border border-purple-500/30 px-2 py-0.5 rounded text-[10px] uppercase font-bold">Gość</span>';
-            
-        const jazzZn = czyJ && !czyPracownik(u.rola) ? ' <span class="emblem emblem-blue ml-1">Jazz</span>' : '';
-        
-        const tr = document.createElement('tr');
-        tr.className = "hover:bg-white/5";
-        
-        tr.innerHTML = `
-            <td class="py-3 px-3 whitespace-nowrap font-bold text-white">${ucieczkaHtml(u.imie_nazwisko)} <span class="text-slate-400 font-normal">(${ucieczkaHtml(u.klasa || '-')})</span></td>
-            <td class="py-3 px-3 whitespace-nowrap">${rolaBadge}</td>
-            <td class="py-3 px-3 text-slate-200 min-w-[120px]">${ucieczkaHtml(insText)}${jazzZn}</td>
-            <td class="py-3 px-3 font-mono text-blue-300 font-semibold">${ucieczkaHtml(lg)}</td>
-            <td class="py-3 px-3">${badgeHs}${badgeZadania}</td>
-            <td class="py-3 px-3 text-right whitespace-nowrap">
-                <button onclick="otworzModalEdycjiUcznia('${uid}')" class="btn-secondary-glass px-2.5 py-1.5 rounded-lg text-[11px] font-bold mr-1">Edytuj</button>
-                <button onclick="resetujHasloUcznia('${uid}', ${doKliku(u.imie_nazwisko)})" class="btn-secondary-glass px-2.5 py-1.5 rounded-lg text-[11px] font-bold mr-1">Zresetuj</button>
-                <button onclick="usunKonto('${uid}', ${doKliku(u.imie_nazwisko)})" class="bg-rose-500/20 text-rose-300 hover:text-white px-2.5 py-1.5 rounded-lg text-[11px] font-bold transition-colors">Usuń</button>
-            </td>`;
-            
-        fragment.appendChild(tr);
-    });
-    
-    tbody.appendChild(fragment);
+// ===== Kopia zapasowa =====
+let ostatniaKopia = null;
+function renderujStanKopii() {
+    const k = ostatniaKopia, stara = !!(k && k.dzien) && k.dzien < dataSprzedDni(3);
+    el('stan-kopii').innerText = !(k && k.czas) ? 'Portiernia nie zrobiła jeszcze żadnej kopii. Potrzebna jest jej nowa wersja.'
+        : `Ostatnia kopia: ${opisDnia(k.dzien, { weekday: 'long', day: 'numeric', month: 'long' })}, ${k.czas.slice(11, 16)}.` + (stara ? ' To już dawno. Sprawdź, czy portiernia jest włączona.' : '');
+    el('stan-kopii').classList.toggle('uwaga-kopii', !(k && k.czas) || stara);
 }
 
-window.importujUczniowZExcela = async function() {
+async function importujUczniowZExcela() {
     const fileInp = document.getElementById('excel-import-input');
     if (!fileInp || !fileInp.files || fileInp.files.length === 0) {
-        alert("Błąd: Najpierw wybierz plik .xlsx z dysku.");
+        pokazAlert("Wybierz plik", "Najpierw wskaż plik .xlsx z dysku.");
         return;
     }
 
+    if (el('btn-import').disabled) return;
+    el('btn-import').disabled = true;
     try {
         const arrayBuffer = await fileInp.files[0].arrayBuffer();
         const wb = new ExcelJS.Workbook();
         await wb.xlsx.load(arrayBuffer);
         
         const sh = wb.worksheets[0];
-        if (!sh) { alert("Błąd: Plik Excel jest pusty."); return; }
+        if (!sh) { pokazAlert("Pusty plik", "W tym pliku nie ma żadnego arkusza."); return; }
         
         const nowiUczniowie = {}, zmiany = {}, zajeteLoginy = zbiorLoginow();
         const dodaneNazwy = new Set(Object.values(bazaUczniow).filter(u => u && u.imie_nazwisko).map(u => normalizujImieNazwisko(u.imie_nazwisko)));
@@ -2169,234 +1929,48 @@ window.importujUczniowZExcela = async function() {
 
         let msgOdrzucone = '';
         if (odrzucone.length > 0) {
-            msgOdrzucone = `\n\nOdrzucono duplikaty (${odrzucone.length}):\n- ` + odrzucone.slice(0, 15).join('\n- ') + (odrzucone.length > 15 ? `\n...i jeszcze ${odrzucone.length - 15}` : '');
+            msgOdrzucone = `\n\nPominięte osoby (${odrzucone.length}):\n- ` + odrzucone.slice(0, 15).join('\n- ') + (odrzucone.length > 15 ? `\n...i jeszcze ${odrzucone.length - 15}` : '');
         }
 
         if (licznikDodanych > 0) {
-            await db.ref().update(zmiany);
+            await zapisz(zmiany, 'Import z Excela', `Dodane konta (${licznikDodanych}): ${wymien(Object.values(nowiUczniowie).map(u => u.imie_nazwisko), 30)}`);
             fileInp.value = '';
-            alert("Ukończono! Pomyślnie zaimportowano kont: " + licznikDodanych + msgOdrzucone);
+            pokazAlert("Konta dodane: " + licznikDodanych, "Logowanie zadziała, gdy portiernia je przetworzy." + msgOdrzucone);
         } else {
-            alert("Nie dodano żadnych nowych kont." + msgOdrzucone);
+            pokazAlert("Nie dodano kont", "W pliku nie ma nowych osób." + msgOdrzucone);
         }
     } catch (e) {
-        alert("Błąd krytyczny: Wystąpił błąd odczytu pliku .xlsx:\n" + e.message);
-    }
-};
+        pokazAlert("Nie udało się wczytać pliku", "Sprawdź, czy to plik .xlsx.\n\n" + e.message);
+    } finally { el('btn-import').disabled = false; }
+}
 
-window.pobierzListeLoginowExcel = async function() {
+function pobierzListeLoginowExcel() {
     const lista = pobierzPrzefiltrowaneKonta();
-    if (lista.length === 0) {
-        alert("Brak kont do wyeksportowania dla aktualnych filtrów.");
-        return;
-    }
-
-    const wb = new ExcelJS.Workbook();
-    const sh = wb.addWorksheet('Loginy Uczniów');
-    
-    sh.columns = [
-        { header: 'Imię i Nazwisko', key: 'imie', width: 28 },
-        { header: 'Rola', key: 'rola', width: 15 },
-        { header: 'Klasa', key: 'klasa', width: 14 },
-        { header: 'Instrument 1', key: 'i1', width: 22 },
-        { header: 'Drugi instrument', key: 'i2', width: 22 },
-        { header: 'Login', key: 'login', width: 24 },
-        { header: 'Hasło startowe', key: 'haslo', width: 18 }
-    ];
-    
-    sh.getRow(1).font = { bold: true };
-    
-    lista.forEach(([uid, u]) => {
-        sh.addRow({
-            imie: u.imie_nazwisko,
-            rola: u.rola || 'uczen',
-            klasa: u.klasa || '-',
-            i1: u.instrument || '-',
-            i2: u.instrument2 || u.instrument_2 || '',
-            login: u.login || wygenerujLoginZImienia(u.imie_nazwisko),
-            haslo: u.zmieniono_haslo ? '(Własne hasło)' : (haslaStartowe[uid] || '-')
-        });
-    });
-        
-    const buffer = await wb.xlsx.writeBuffer();
-    const blob = new Blob([buffer], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(blob);
-    a.download = 'Loginy_POSM.xlsx';
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-};
-
-window.generujPDF = function() {
-    const mcInp = document.getElementById('pdf-miesiac');
-    const autInp = document.getElementById('pdf-autor');
-    const komInp = document.getElementById('pdf-komentarz');
-    
-    const mc = mcInp ? mcInp.value : '';
-    const autor = autInp ? autInp.value || 'Nie podano' : 'Nie podano';
-    const kom = komInp ? komInp.value : '';
-    
-    if (!mc) { 
-        alert("Brakuje danych: Wybierz najpierw miesiąc raportu z kalendarza."); 
-        return; 
-    }
-    
-    const btn = document.getElementById('btn-generuj-pdf');
-    const staryTekst = btn ? btn.innerText : 'Generuj PDF';
-    if (btn) { btn.innerText = "Pobieranie i Generowanie..."; btn.disabled = true; }
-
-    pobierzLogiZOkresu(mc + '-01', mc + '-31').then(logiPdf => {
-        procesujPDF(logiPdf, mc, autor, kom, btn, staryTekst);
-    }).catch(() => {
-        if (btn) { btn.innerText = staryTekst; btn.disabled = false; }
-        alert("Błąd: Nie udało się pobrać danych do raportu. Sprawdź internet i spróbuj ponownie.");
-    });
-};
-
-function procesujPDF(lPdf, mc, autor, kom, btn, staryTekst) {
-    if (lPdf.length === 0) { 
-        alert("Brak logów: Brak danych operacji portierni w wybranym miesiącu (" + mc + ")."); 
-        if (btn) { btn.innerText = staryTekst; btn.disabled = false; }
-        return; 
-    }
-    
-    setTimeout(() => {
-        const sW = {}; const mW = {}; const dW = {'Poniedziałek':0,'Wtorek':0,'Środa':0,'Czwartek':0,'Piątek':0,'Sobota':0,'Niedziela':0};
-        const nDni = ['Niedziela','Poniedziałek','Wtorek','Środa','Czwartek','Piątek','Sobota'];
-        const sesjeTemp = {};
-        
-        let sumaMinut = 0; let iloscSesji = 0;
-        
-        lPdf.forEach(l => {
-            const ms = parsowacCzas(l.czas);
-            if (l.akcja === 'ZAJĘTA') {
-                sW[l.sala] = (sW[l.sala] || 0) + 1;
-                const dObj = new Date(ms);
-                const sSzczyt = String(dObj.getHours()).padStart(2, '0') + ":" + String(Math.floor(dObj.getMinutes() / 15) * 15).padStart(2, '0');
-                mW[sSzczyt] = (mW[sSzczyt] || 0) + 1;
-                try { dW[nDni[dObj.getDay()]]++; } catch(e) {}
-                sesjeTemp[l.sala] = ms;
-            } else if (l.akcja === 'WOLNA') {
-                if (sesjeTemp[l.sala] && !l.auto_reset && !(l.kto && l.kto.includes('Zwrot automatyczny'))) {
-                    const dt = (ms - sesjeTemp[l.sala]) / 60000;
-                    if (dt >= 10 && dt <= 480) { sumaMinut += dt; iloscSesji++; }
-                }
-                delete sesjeTemp[l.sala];
-            }
-        });
-        
-        const posSal = Object.entries(sW).sort((a, b) => b[1] - a[1]);
-        const posGodz = Object.entries(mW).sort((a, b) => b[1] - a[1]);
-        const posDni = Object.entries(dW).sort((a, b) => b[1] - a[1]);
-
-        document.getElementById('pdf-out-miesiac').innerText = mc; 
-        document.getElementById('pdf-out-autor').innerText = autor; 
-        document.getElementById('pdf-out-data').innerText = new Date().toLocaleDateString('pl-PL'); 
-        document.getElementById('pdf-out-kom').innerText = kom;
-        
-        document.getElementById('pdf-out-suma').innerText = lPdf.filter(x => x.akcja === 'ZAJĘTA').length;
-        document.getElementById('pdf-out-top').innerText = posSal.length ? ('Sala ' + posSal[0][0]) : '-'; 
-        document.getElementById('pdf-out-bot').innerText = posSal.length ? ('Sala ' + posSal[posSal.length - 1][0]) : '-';
-        document.getElementById('pdf-out-godz').innerText = posGodz.length ? posGodz[0][0] : '-'; 
-        document.getElementById('pdf-out-dzien').innerText = posDni[0][1] > 0 ? posDni[0][0] : '-';
-        
-        document.getElementById('pdf-out-total-godz').innerText = Math.round(sumaMinut / 60) + " h"; 
-        document.getElementById('pdf-out-czas').innerText = (iloscSesji > 0 ? Math.round(sumaMinut / iloscSesji) : 0) + " min";
-
-        const elementPdf = document.getElementById('pdf-template'); 
-        elementPdf.style.top = "0"; elementPdf.style.left = "0"; elementPdf.style.zIndex = "9999";
-        
-        html2canvas(elementPdf, { scale: 2, useCORS: true }).then(canvas => {
-            const pdfOut = new window.jspdf.jsPDF('p', 'mm', 'a4');
-            const pageWidth = pdfOut.internal.pageSize.getWidth();
-            const pageHeight = (canvas.height * pageWidth) / canvas.width;
-            pdfOut.addImage(canvas.toDataURL('image/png'), 'PNG', 0, 0, pageWidth, pageHeight); 
-            pdfOut.save(`Raport_POSM_${mc}.pdf`);
-            elementPdf.style.top = "-9999px"; elementPdf.style.left = "-9999px"; elementPdf.style.zIndex = "-9999"; 
-            if (btn) { btn.innerText = staryTekst; btn.disabled = false; }
-        }).catch(() => { 
-            elementPdf.style.top = "-9999px"; 
-            if (btn) { btn.innerText = staryTekst; btn.disabled = false; }
-            alert("Błąd: Błąd podczas generowania pliku PDF.");
-        });
-    }, 100);
+    if (!lista.length) { pokazAlert('Nie ma czego pobrać', 'Na liście nie ma żadnych osób.'); return; }
+    wyslijRaz('excel', () => zapiszExcel('Loginy', [['Imię i nazwisko', 30], ['Kim jest', 16], ['Klasa', 14], ['Instrument', 22], ['Drugi instrument', 22], ['Login', 26], ['Hasło startowe', 18]],
+        lista.map(([uid, u]) => [u.imie_nazwisko, NAZWY_ROL[u.rola || 'uczen'] || u.rola, u.klasa || '-', u.instrument || '-', u.instrument2 || u.instrument_2 || '', loginOsoby(u), u.zmieniono_haslo ? '(własne hasło)' : (haslaStartowe[uid] || '-')]), 'Loginy_POSM.xlsx'));
 }
 
+// ===== Wygląd i wersja =====
+function ustawKolorPaska() {
+    document.querySelector('meta[name="theme-color"]').setAttribute('content', document.documentElement.classList.contains('dark-theme') ? '#000000' : '#e3e3e6');
+}
 function aktualizujPrzyciskiMotywu() {
-    const isDark = document.documentElement.classList.contains('dark-theme');
-    const ikonaSlonce = '<svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/></svg>';
-    const ikonaKsiezyc = '<svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>';
-    document.querySelectorAll('.theme-toggle-btn').forEach(btn => {
-        btn.innerHTML = isDark ? ikonaSlonce : ikonaKsiezyc;
-        btn.title = isDark ? 'Przełącz na jasny motyw' : 'Przełącz na ciemny motyw';
-    });
+    const ciemny = document.documentElement.classList.contains('dark-theme');
+    document.querySelectorAll('.theme-toggle-btn').forEach(b => { b.innerText = ciemny ? 'Jasny motyw' : 'Ciemny motyw'; });
+    document.querySelectorAll('.motyw-ikona').forEach(b => { b.innerHTML = ikona(ciemny ? 'slonce' : 'ksiezyc'); b.title = ciemny ? 'Jasny motyw' : 'Ciemny motyw'; b.setAttribute('aria-label', b.title); });
+    zestawyStrun.forEach(z => z.wczytajKolory());
+    ustawKolorPaska();
 }
-
-window.przelaczMotyw = function() {
-    const isDark = document.documentElement.classList.toggle('dark-theme');
-    localStorage.setItem('posm_theme', isDark ? 'dark' : 'light');
+function ustawMotyw(ciemny) {
+    document.documentElement.classList.toggle('dark-theme', ciemny);
+    localStorage.setItem('posm_theme', ciemny ? 'dark' : 'light');
     aktualizujPrzyciskiMotywu();
-    [1, 2, 3, 4].forEach(n => { if (instancjeW[n]) rysuj(n); });
-};
+    [1, 2, 3, 4].forEach(rysuj);
+    if (ostatniaMapa) rysujHeatmape(ostatniaMapa);
+}
+function przelaczMotyw() { ustawMotyw(!document.documentElement.classList.contains('dark-theme')); }
 
-window.addEventListener('DOMContentLoaded', aktualizujPrzyciskiMotywu);
-
-
-window.zmienHasloAdmina = async function() {
-    const obecneEl = document.getElementById('admin-haslo-obecne');
-    const nowe1El = document.getElementById('admin-haslo-nowe1');
-    const nowe2El = document.getElementById('admin-haslo-nowe2');
-    const btn = document.getElementById('btn-zmien-haslo-admin');
-
-    const obecne = (obecneEl ? obecneEl.value : '').trim();
-    const nowe1 = (nowe1El ? nowe1El.value : '').trim();
-    const nowe2 = (nowe2El ? nowe2El.value : '').trim();
-
-    if (!obecne || !nowe1 || !nowe2) {
-        alert("Wypełnij wszystkie pola.");
-        return;
-    }
-    if (nowe1.length < 6) {
-        alert("Nowe hasło musi mieć minimum 6 znaków.");
-        return;
-    }
-    if (nowe1 !== nowe2) {
-        alert("Nowe hasła nie są identyczne.");
-        return;
-    }
-    if (nowe1 === obecne) {
-        alert("Nowe hasło musi różnić się od obecnego.");
-        return;
-    }
-
-    const user = firebase.auth().currentUser;
-    if (!user) {
-        alert("Brak aktywnej sesji. Zaloguj się ponownie.");
-        return;
-    }
-
-    const orgText = btn ? btn.innerText : 'Zmień hasło panelu';
-    if (btn) { btn.innerText = "Zapisywanie..."; btn.disabled = true; }
-
-    try {
-        const cred = firebase.auth.EmailAuthProvider.credential(user.email, obecne);
-        await user.reauthenticateWithCredential(cred);
-        await user.updatePassword(nowe1);
-
-        if (obecneEl) obecneEl.value = '';
-        if (nowe1El) nowe1El.value = '';
-        if (nowe2El) nowe2El.value = '';
-        alert("Hasło do Panelu Dyrekcji zostało zmienione.");
-    } catch (err) {
-        if (err.code === 'auth/wrong-password' || err.code === 'auth/invalid-credential' || String(err.message || '').includes('INVALID_LOGIN_CREDENTIALS')) {
-            alert("Obecne hasło jest nieprawidłowe.");
-        } else if (err.code === 'auth/weak-password') {
-            alert("Hasło jest zbyt słabe (wymagane minimum 6 znaków).");
-        } else {
-            alert("Błąd zmiany hasła: " + err.message);
-        }
-    } finally {
-        if (btn) { btn.innerText = orgText; btn.disabled = false; }
-    }
-};
+// Numer bierzemy z adresu pliku w admin.html, więc zawsze zgadza się z tym, co naprawdę się wczytało.
+document.querySelector('.wersja').innerText = 'Wersja ' + (document.querySelector('script[src^="admin.js"]').src.split('v=')[1] || '-');
+aktualizujPrzyciskiMotywu();
