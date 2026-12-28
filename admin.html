@@ -22,8 +22,8 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:opsz,wght@14..32,400..700&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="style.css?v=28">
-    <link rel="stylesheet" href="admin.css?v=28">
+    <link rel="stylesheet" href="style.css?v=29">
+    <link rel="stylesheet" href="admin.css?v=29">
 
     <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-app.js"></script>
     <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-auth.js"></script>
@@ -325,6 +325,12 @@
                 </section>
             </div>
 
+            <section class="panel formularz-panelu">
+                <h2>Logowania do panelu</h2>
+                <p class="opis">Każde wpisanie poprawnego hasła. Jeśli widzisz urządzenie, którego nikt z Was nie zna, od razu zmień hasło konta z tego wiersza.</p>
+                <div class="tabela niska" tabindex="0"><table><thead><tr><th scope="col">Urządzenie</th><th scope="col">Kod</th><th scope="col">Konto</th></tr></thead><tbody id="tabela-logowan"></tbody></table></div>
+            </section>
+
             <section class="panel">
                 <div class="panel-gora"><h2>Historia zmian <small id="ile-zmian"></small></h2><input type="search" id="historia-szukaj" oninput="renderujHistorie()" placeholder="Szukaj osoby, zmiany lub daty..." aria-label="Szukaj w historii zmian" class="pole szukaj-historii"></div>
                 <div class="tabela" tabindex="0"><table class="tabela-zmian"><thead><tr><th scope="col">Kiedy</th><th scope="col">Kto</th><th scope="col">Co</th><th scope="col">Szczegóły</th></tr></thead><tbody id="tabela-historii"></tbody></table></div>
@@ -478,6 +484,6 @@
         <div style="margin-top:70px; text-align:right; font-size:12px;">Podpis: ............................................</div>
     </div>
 
-    <script src="admin.js?v=28"></script>
+    <script src="admin.js?v=29"></script>
 </body>
 </html>

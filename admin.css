@@ -126,6 +126,7 @@ input[type="checkbox"] { flex: none; width: 18px; height: 18px; margin: 0; accen
 .uwaga-kopii { color: var(--grozny); font-weight: 600; }
 .na-dole { margin-top: auto; }
 .caly-rzad { grid-column: 1 / -1; }
+.nowe-urzadzenie { display: block; margin-top: 2px; font-size: 13px; font-weight: 600; color: var(--grozny); }
 
 /* Nowy rok szkolny */
 .okno-tresc.okno-roku { max-width: 860px; }

@@ -554,6 +554,10 @@ function nazwaUrzadzenia() {
     return z([[/iPhone/, 'iPhone'], [/iPad/, 'iPad'], [/Android/, 'Android'], [/Windows/, 'Windows'], [/Mac OS/, 'Mac'], [/CrOS/, 'Chromebook'], [/Linux/, 'Linux']])
         + ', ' + z([[/Edg/, 'Edge'], [/OPR|Opera/, 'Opera'], [/SamsungBrowser/, 'Samsung Internet'], [/Firefox|FxiOS/, 'Firefox'], [/Chrome|CriOS/, 'Chrome'], [/Safari/, 'Safari']]);
 }
+function losowyKlucz() {
+    const znaki = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789';
+    return [...crypto.getRandomValues(new Uint8Array(24))].map(b => znaki[b % znaki.length]).join('');
+}
 const kodUrzadzenia = id => id.slice(0, 4).toUpperCase();
 function odswiezBlokade() {
     const s = stanProb(), przerwa = !s.id && s.koniec > czasSerwera(), stop = !!s.id || przerwa, btn = el('btn-zaloguj');
@@ -570,8 +574,7 @@ function zapiszBladHasla() {
     const s = stanProb();
     s.zle++;
     if (s.zle >= 2 * PROBY_NA_RAZ) {
-        const znaki = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789';
-        s.id = [...crypto.getRandomValues(new Uint8Array(24))].map(b => znaki[b % znaki.length]).join('');
+        s.id = losowyKlucz();
         s.zgloszone = false;
     } else if (s.zle === PROBY_NA_RAZ) s.koniec = czasSerwera() + PRZERWA_PO_BLEDACH;
     zapiszProby(s);
@@ -606,6 +609,24 @@ async function pilnujBlokady() {
 }
 setInterval(() => { if (!firebase.auth().currentUser && stanProb().koniec) odswiezBlokade(); }, 5000);
 
+// ===== Historia logowań =====
+// Przeglądarka dostaje przy pierwszym logowaniu stały znacznik. Kto go nie ma, loguje się z nowego urządzenia.
+async function zapiszLogowanie(konto) {
+    let id = localStorage.getItem('posm_urzadzenie');
+    const nowe = !/^[A-Za-z0-9]{24}$/.test(id || '');
+    if (nowe) localStorage.setItem('posm_urzadzenie', id = losowyKlucz());
+    const wpis = { czas: firebase.database.ServerValue.TIMESTAMP, kto: konto.nazwa, urzadzenie: nazwaUrzadzenia(), id, nowe };
+    const ref = db.ref('logowania_panelu').push();
+    try { await ref.set(wpis); }
+    catch (e) { setTimeout(() => ref.set(wpis).catch(() => {}), 3000); }
+}
+let logowaniaPanelu = [];
+function renderujLogowania() {
+    const moje = localStorage.getItem('posm_urzadzenie');
+    el('tabela-logowan').innerHTML = logowaniaPanelu.map(l => `<tr><td class="tekst"><b>${kreska(l.urzadzenie)}</b><small class="liczba">${formatujDateTeraz(new Date(Number(l.czas) || 0)).slice(0, 16)}</small>${l.nowe ? '<span class="nowe-urzadzenie">Nowe urządzenie</span>' : ''}</td><td class="liczba"><b>${ucieczkaHtml(kodUrzadzenia(String(l.id || '-')))}</b>${l.id && l.id === moje ? '<small>to tutaj</small>' : ''}</td><td class="tekst">${kreska(l.kto)}</td></tr>`).join('')
+        || pustyWiersz(3, 'Tu pojawi się każde logowanie do panelu.');
+}
+
 // Pole jest jedno, a hasło może należeć do każdego z dwóch kont. Zaczynamy od konta używanego ostatnio na tym urządzeniu.
 async function zaloguj() {
     const haslo = el('pole-hasla').value.trim(), btn = el('btn-zaloguj');
@@ -626,6 +647,7 @@ async function zaloguj() {
             localStorage.removeItem('posm_proby');
             el('pole-hasla').value = '';
             powod = null;
+            zapiszLogowanie(konto);
             break;
         } catch (err) {
             if (!powod || !czyZleHaslo(err)) powod = err;
@@ -826,11 +848,12 @@ function uruchomSystem() {
         renderujZablokowane();
     });
     sluchaj('nowy_rok', snap => { nowyRok = snap.val(); renderujNowyRok(); });
-    // Historię trzymamy rok.
-    db.ref('historia_zmian').orderByKey().endAt(kluczZCzasu(Date.now() - 365 * 86400000)).once('value').then(snap => {
+    sluchaj(db.ref('logowania_panelu').limitToLast(200), snap => { logowaniaPanelu = Object.values(snap.val() || {}).filter(l => l && typeof l === 'object').reverse(); renderujLogowania(); });
+    // Obie historie trzymamy rok.
+    ['historia_zmian', 'logowania_panelu'].forEach(galaz => db.ref(galaz).orderByKey().endAt(kluczZCzasu(Date.now() - 365 * 86400000)).once('value').then(snap => {
         const stare = Object.fromEntries(Object.keys(snap.val() || {}).map(k => [k, null]));
-        if (Object.keys(stare).length) db.ref('historia_zmian').update(stare);
-    }).catch(() => {});
+        if (Object.keys(stare).length) db.ref(galaz).update(stare);
+    }).catch(() => {}));
     setInterval(aktualizujLicznikiCzasu, 10000);
 }
 
