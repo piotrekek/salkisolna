@@ -738,6 +738,8 @@ function uruchomSystem() {
     });
     sluchaj(db.ref('historia_zmian').limitToLast(500), snap => { historiaZmian = Object.values(snap.val() || {}).filter(h => h && typeof h === 'object').reverse(); renderujHistorie(); });
     sluchaj('stan_portierni/kopia', snap => { ostatniaKopia = snap.val(); renderujStanKopii(); });
+    sluchaj('stan_portierni/program', snap => { programPortierni = snap.val(); renderujProgram(); });
+    sluchaj('aktualizacja_portierni/opis', snap => { opisAktualizacji = snap.val(); renderujProgram(); });
     sluchaj('nowy_rok', snap => { nowyRok = snap.val(); renderujNowyRok(); });
     // Historię trzymamy rok.
     db.ref('historia_zmian').orderByKey().endAt(kluczZCzasu(Date.now() - 365 * 86400000)).once('value').then(snap => {
@@ -1845,6 +1847,56 @@ function renderujStanKopii() {
     el('stan-kopii').innerText = !(k && k.czas) ? 'Portiernia nie zrobiła jeszcze żadnej kopii. Potrzebna jest jej nowa wersja.'
         : `Ostatnia kopia: ${opisDnia(k.dzien, { weekday: 'long', day: 'numeric', month: 'long' })}, ${k.czas.slice(11, 16)}.` + (stara ? ' To już dawno. Sprawdź, czy portiernia jest włączona.' : '');
     el('stan-kopii').classList.toggle('uwaga-kopii', !(k && k.czas) || stara);
+}
+
+// ===== Program portierni =====
+// Plik .posm to linia JSON z opisem i podpisem, a za nią program. Podpis sprawdza portiernia, tu tylko pilnujemy pomyłek.
+const CZESC_PROGRAMU = 1024 * 1024;
+let programPortierni = null, opisAktualizacji = null;
+function renderujProgram() {
+    const p = programPortierni || {}, a = p.aktualizacja || {}, czeka = opisAktualizacji && opisAktualizacji.wersja;
+    const nowsza = czeka && (a.wersja !== czeka || a.wyslano !== opisAktualizacji.wyslano);
+    el('stan-programu').innerText = p.wersja ? `Na portierni działa wersja ${p.wersja}, włączona ${opisDnia(String(p.uruchomiona).slice(0, 10), { day: 'numeric', month: 'long' })} o ${String(p.uruchomiona).slice(11, 16)}.` : 'Portiernia nie podała jeszcze swojej wersji. Potrafi to dopiero wersja 27.';
+    const tekst = nowsza ? `Wersja ${czeka} czeka, aż portiernia ją pobierze.` : (a.opis || '');
+    if (!el('btn-wyslij-portiernie').disabled) el('stan-aktualizacji').innerText = tekst;
+    el('stan-aktualizacji').classList.toggle('uwaga-kopii', !nowsza && /^(odrzucona|pendrive|uszkodzona|niepobrana|cofnieta)/.test(a.stan || ''));
+    pokazGdy('btn-wycofaj-portiernie', !!czeka);
+}
+async function wczytajPlikPortierni(plik) {
+    const dane = new Uint8Array(await plik.arrayBuffer()), koniec = dane.indexOf(10);
+    let opis;
+    try { opis = JSON.parse(new TextDecoder().decode(dane.subarray(0, koniec > 0 && koniec < 4000 ? koniec : 0))); } catch (e) { throw new Error('To nie jest plik aktualizacji portierni. Jego nazwa kończy się na .posm.'); }
+    const program = dane.subarray(koniec + 1), skrot = [...new Uint8Array(await crypto.subtle.digest('SHA-256', program))].map(b => b.toString(16).padStart(2, '0')).join('');
+    if (!Number.isInteger(opis.wersja) || !opis.podpis || program.length !== opis.rozmiar || skrot !== opis.sha256) throw new Error('Plik jest uszkodzony albo niepełny. Skopiuj go jeszcze raz.');
+    return { opis: { wersja: opis.wersja, rozmiar: opis.rozmiar, sha256: opis.sha256, srodowisko: String(opis.srodowisko), podpis: String(opis.podpis) }, program };
+}
+const naBase64 = bajty => new Promise((ok, zle) => { const r = new FileReader(); r.onload = () => ok(r.result.slice(r.result.indexOf(',') + 1)); r.onerror = () => zle(r.error); r.readAsDataURL(new Blob([bajty])); });
+async function wyslijPortiernie() {
+    const pole = el('plik-portierni'), btn = el('btn-wyslij-portiernie');
+    if (!pole.files.length) { pokazAlert('Wybierz plik', 'Wskaż plik PORTIERNIA_v….posm z dysku.'); return; }
+    let paczka;
+    try { paczka = await wczytajPlikPortierni(pole.files[0]); } catch (e) { pokazAlert('Zły plik', e.message); return; }
+    const { opis, program } = paczka, p = programPortierni || {};
+    if (p.wersja && opis.wersja <= p.wersja) { pokazAlert('Ta wersja już tam jest', `Portiernia ma wersję ${p.wersja}, a w pliku jest ${opis.wersja}. Program przyjmuje tylko nowsze.`); return; }
+    if (p.srodowisko && p.srodowisko !== opis.srodowisko) { pokazAlert('Ta wersja wymaga pendrive’a', 'Zmieniły się w niej także pliki z folderu _internal. Skopiuj na komputer portierni cały nowy folder programu, oprócz klucza.'); return; }
+    if (btn.disabled) return;
+    btn.disabled = true;
+    try {
+        // Opis idzie na końcu, więc portiernia nigdy nie zobaczy niepełnego pliku.
+        await db.ref('aktualizacja_portierni').remove();
+        const ile = Math.ceil(program.length / CZESC_PROGRAMU);
+        for (let i = 0; i < ile; i++) {
+            el('stan-aktualizacji').innerText = `Wysyłam: ${Math.round(i / ile * 100)}%. Nie zamykaj tej strony.`;
+            await db.ref(`aktualizacja_portierni/pliki/${opis.wersja}/${i}`).set(await naBase64(program.subarray(i * CZESC_PROGRAMU, (i + 1) * CZESC_PROGRAMU)));
+        }
+        await zapisz({ 'aktualizacja_portierni/opis': Object.assign({ wyslano: formatujDateTeraz() }, opis) }, 'Program portierni wysłany', `Wersja ${opis.wersja}`);
+        pole.value = '';
+        pokazAlert('Wysłane', `Portiernia pobierze wersję ${opis.wersja} w ciągu godziny, a podmieni ją przy następnym włączeniu albo w nocy.`);
+    } catch (e) { pokazBlad(e); }
+    finally { btn.disabled = false; renderujProgram(); }
+}
+function wycofajPortiernie() {
+    pokazConfirm('Wycofać tę wersję?', 'Portiernia jej nie pobierze i zostanie przy obecnej.', 'Wycofaj', () => zapisz({ aktualizacja_portierni: null }, 'Program portierni wycofany', `Wersja ${(opisAktualizacji || {}).wersja || '-'}`).catch(pokazBlad));
 }
 
 async function importujUczniowZExcela() {

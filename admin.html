@@ -22,8 +22,8 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:opsz,wght@14..32,400..700&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="style.css?v=26">
-    <link rel="stylesheet" href="admin.css?v=26">
+    <link rel="stylesheet" href="style.css?v=27">
+    <link rel="stylesheet" href="admin.css?v=27">
 
     <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-app.js"></script>
     <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-auth.js"></script>
@@ -307,6 +307,15 @@
                     <p class="opis">Portiernia codziennie zapisuje całą bazę na swoim komputerze, w folderze <b>kopie_bazy</b>. Zostaje 30 ostatnich kopii i po jednej z 6 ostatnich miesięcy.</p>
                     <p id="stan-kopii"></p>
                 </section>
+
+                <section class="panel formularz-panelu caly-rzad">
+                    <h2>Program portierni</h2>
+                    <p class="opis">Tu wysyłasz nową wersję programu na komputer portierni. Podmieni się sama przy starcie albo w nocy, nigdy podczas wydawania kluczy. Gdy się nie uruchomi, wróci poprzednia.</p>
+                    <p id="stan-programu"></p>
+                    <p id="stan-aktualizacji" role="status"></p>
+                    <div><label for="plik-portierni">Plik aktualizacji (.posm)</label><input type="file" id="plik-portierni" accept=".posm" class="pole plik"></div>
+                    <div class="narzedzia na-dole"><button type="button" id="btn-wyslij-portiernie" onclick="wyslijPortiernie()" class="glowny">Wyślij na portiernię</button><button type="button" id="btn-wycofaj-portiernie" onclick="wycofajPortiernie()" class="hidden maly">Wycofaj</button></div>
+                </section>
             </div>
 
             <section class="panel">
@@ -462,6 +471,6 @@
         <div style="margin-top:70px; text-align:right; font-size:12px;">Podpis: ............................................</div>
     </div>
 
-    <script src="admin.js?v=26"></script>
+    <script src="admin.js?v=27"></script>
 </body>
 </html>

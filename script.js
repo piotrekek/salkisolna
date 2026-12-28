@@ -1569,3 +1569,6 @@ window.ustawMotyw = function(ciemny) {
     aktualizujPrzyciskiMotywu();
 };
 window.przelaczMotyw = () => ustawMotyw(!document.documentElement.classList.contains('dark-theme'));
+
+// Numer bierzemy z adresu pliku w index.html, więc zawsze zgadza się z tym, co naprawdę się wczytało.
+document.querySelector('.wersja').innerText = 'Wersja ' + (document.querySelector('script[src^="script.js"]').src.split('v=')[1] || '-');

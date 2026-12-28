@@ -286,6 +286,7 @@ button.plytka:active { transform: scale(.97); }
 .ekranik svg { width: 92px; height: 63px; fill: none; stroke: currentColor; stroke-width: 6; stroke-linecap: round; }
 .motyw[aria-pressed="true"] .ekranik { box-shadow: 0 0 0 3px var(--tlo), 0 0 0 6px var(--tekst); }
 
+.wersja { font-size: 13px; color: var(--cichy); text-align: center; }
 .stopka { display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 28px 24px calc(100px + env(safe-area-inset-bottom)); text-align: center; font-size: 14px; color: var(--cichy); }
 .stopka .znak { width: 60px; height: 41px; stroke-width: 7; }
 
