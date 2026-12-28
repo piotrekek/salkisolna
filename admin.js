@@ -16,6 +16,7 @@ const KONTA_PANELU = [
     { email: 'admin@posm.pl', nazwa: 'Dyrekcja' },
     { email: 'opiekun@posm.pl', nazwa: 'Opiekun strony' }
 ];
+const KONTO_OPIEKUNA = 'opiekun@posm.pl';
 const kontoPanelu = email => KONTA_PANELU.find(k => k.email === email);
 
 let wszystkieLogi = [];
@@ -668,6 +669,7 @@ function wyloguj() { firebase.auth().signOut().then(() => location.reload()); }
 function renderujKontaPanelu() {
     const konto = kontoPanelu((firebase.auth().currentUser || {}).email);
     el('kto-zalogowany').innerText = el('haslo-czyje').innerText = konto ? konto.nazwa : '';
+    document.querySelectorAll('.tylko-opiekun').forEach(x => x.classList.toggle('hidden', !konto || konto.email !== KONTO_OPIEKUNA));
 }
 
 async function zmienHasloAdmina() {
@@ -841,6 +843,7 @@ function uruchomSystem() {
     sluchaj('stan_portierni/kopia', snap => { ostatniaKopia = snap.val(); renderujStanKopii(); });
     sluchaj('stan_portierni/program', snap => { programPortierni = snap.val(); renderujProgram(); });
     sluchaj('aktualizacja_portierni/opis', snap => { opisAktualizacji = snap.val(); renderujProgram(); });
+    sluchaj('ustawienia_strony', snap => { ustawieniaStrony = snap.val() || {}; renderujWidocznosc(); });
     sluchaj(db.ref('zablokowane_urzadzenia').orderByChild('czas').limitToLast(100), snap => {
         // Wpisy dodają niezalogowane urządzenia, więc bierzemy tylko te z poprawnym kluczem.
         zablokowane = [];
@@ -1971,6 +1974,26 @@ function odblokujUrzadzenie(id) {
 }
 function odblokujWszystkie() {
     pokazConfirm('Odblokować wszystkie urządzenia?', 'Na każdym z nich będzie można znowu wpisywać hasło do panelu.', 'Odblokuj wszystkie', () => zapisz({ zablokowane_urzadzenia: null }, 'Urządzenia odblokowane', 'Wszystkie').catch(pokazBlad));
+}
+
+// ===== Co widzą uczniowie: ustawienia_strony = { ukryj_gablote, ukryj_podsumowanie } =====
+const CZESCI_STRONY = [
+    ['ukryj_gablote', 'Gablota', 'Karty zdobyte w podsumowaniach i karta przypięta do profilu.'],
+    ['ukryj_podsumowanie', 'Podsumowanie miesiąca', 'Baner od 1. do 3. dnia miesiąca i zapowiedź następnego podsumowania.']
+];
+let ustawieniaStrony = null;
+function renderujWidocznosc() {
+    if (!ustawieniaStrony) return;
+    const fokus = document.activeElement && document.activeElement.dataset.czesc;
+    el('widocznosc-strony').innerHTML = CZESCI_STRONY.map(([klucz, nazwa, opis]) => {
+        const ukryta = ustawieniaStrony[klucz] === true;
+        return `<div class="widocznosc"><div><b>${nazwa}: ${ukryta ? 'ukryt' : 'widoczn'}${klucz === 'ukryj_gablote' ? 'a' : 'e'}</b><p>${opis}</p></div><button type="button" class="maly" data-czesc="${klucz}" onclick="przelaczWidocznosc('${klucz}')" aria-label="${ukryta ? 'Pokaż' : 'Ukryj'}: ${nazwa}">${ukryta ? 'Pokaż' : 'Ukryj'}</button></div>`;
+    }).join('');
+    if (fokus) el('widocznosc-strony').querySelector(`[data-czesc="${fokus}"]`).focus({ preventScroll: true });
+}
+function przelaczWidocznosc(klucz) {
+    const ukryj = ustawieniaStrony[klucz] !== true, nazwa = CZESCI_STRONY.find(c => c[0] === klucz)[1];
+    zapisz({ ['ustawienia_strony/' + klucz]: ukryj || null }, ukryj ? 'Ukryte u uczniów' : 'Pokazane uczniom', nazwa).catch(pokazBlad);
 }
 
 // ===== Program portierni =====

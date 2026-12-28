@@ -765,6 +765,7 @@ function uruchomWidokTablicy() {
     window.scrollTo(0, 0);
     try {
         zastosujOgraniczeniaKonta();
+        nasluchujWidocznosci();
         odswiezDaneProfiluUI();
         generujTabliceKlasyczna();
         renderujTabliceFizyczna();

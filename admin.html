@@ -22,8 +22,8 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:opsz,wght@14..32,400..700&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="style.css?v=2.0.1">
-    <link rel="stylesheet" href="admin.css?v=2.0.1">
+    <link rel="stylesheet" href="style.css?v=2.0.2">
+    <link rel="stylesheet" href="admin.css?v=2.0.2">
 
     <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-app.js"></script>
     <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-auth.js"></script>
@@ -308,7 +308,13 @@
                     <p id="stan-kopii"></p>
                 </section>
 
-                <section class="panel formularz-panelu caly-rzad">
+                <section class="panel formularz-panelu caly-rzad tylko-opiekun hidden">
+                    <h2>Widoczne u uczniów</h2>
+                    <p class="opis">Tę część i program portierni widzi tylko konto opiekuna strony. Ukrycie niczego nie kasuje, a uczniowie zobaczą zmianę od razu.</p>
+                    <div id="widocznosc-strony"></div>
+                </section>
+
+                <section class="panel formularz-panelu caly-rzad tylko-opiekun hidden">
                     <h2>Program portierni</h2>
                     <p class="opis">Tu wysyłasz nową wersję programu na komputer portierni. Podmieni się sama przy starcie albo w nocy, nigdy podczas wydawania kluczy. Gdy się nie uruchomi, wróci poprzednia.</p>
                     <p id="stan-programu"></p>
@@ -484,6 +490,6 @@
         <div style="margin-top:70px; text-align:right; font-size:12px;">Podpis: ............................................</div>
     </div>
 
-    <script src="admin.js?v=2.0.1"></script>
+    <script src="admin.js?v=2.0.2"></script>
 </body>
 </html>

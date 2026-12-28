@@ -123,6 +123,10 @@ input[type="checkbox"] { flex: none; width: 18px; height: 18px; margin: 0; accen
 
 .tabela .tabela-zmian .tekst { min-width: 260px; max-width: none; width: 60%; }
 .szukaj-historii { flex: 1 1 220px; max-width: 360px; }
+.widocznosc { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 12px 0; border-top: 1px solid var(--pole-moc); }
+.widocznosc b { font-weight: 600; }
+.widocznosc p { color: var(--cichy); }
+.widocznosc .maly { flex: none; min-width: 84px; }
 .uwaga-kopii { color: var(--grozny); font-weight: 600; }
 .na-dole { margin-top: auto; }
 .caly-rzad { grid-column: 1 / -1; }

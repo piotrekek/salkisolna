@@ -78,6 +78,23 @@ const nazwaSali = nr => /^\d/.test(nr) ? 'sala ' + nr : nr;
 const duzaLitera = t => t.charAt(0).toUpperCase() + t.slice(1);
 function poprzedniMiesiac(ms) { const d = new Date(ms); d.setDate(1); d.setMonth(d.getMonth() - 1); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0'); }
 
+// Opiekun strony może ukryć gablotę i podsumowanie. Dopóki nie znamy ustawień, nic nie pokazujemy, żeby nie mignęło.
+// Przy starych regułach bazy odczyt się nie uda i wszystko zostaje widoczne.
+let ukryte = null, baneryGotowe = false;
+const gablotaUkryta = () => !probnaGablota && (!ukryte || ukryte.ukryj_gablote === true);
+const podsumowanieUkryte = () => !ukryte || ukryte.ukryj_podsumowanie === true;
+function nasluchujWidocznosci() {
+    try { ukryte = JSON.parse(localStorage.getItem('posm_ukryte')); } catch (e) { /* Uszkodzony zapis pomijamy. */ }
+    const ustaw = nowe => {
+        ukryte = nowe;
+        try { localStorage.setItem('posm_ukryte', JSON.stringify(nowe)); } catch (e) { /* Pełna pamięć telefonu. */ }
+        odswiezGablote();
+        if (baneryGotowe) renderujBanery();
+        if (gablotaUkryta() && !document.getElementById('modal-gablota').classList.contains('hidden')) ukryjEkran('modal-gablota');
+    };
+    db.ref('ustawienia_strony').on('value', snap => ustaw(snap.val() || {}), () => { if (auth.currentUser) ustaw({}); });
+}
+
 // Od 1. do 3. dnia miesiąca czytamy własne podsumowanie, które policzyła portiernia.
 async function sprawdzPodsumowanie() {
     if (czyKontoToPracownik(zalogowanyUczen)) return;
@@ -89,17 +106,18 @@ async function sprawdzPodsumowanie() {
             if (dane && dane.minuty > 0) podsumowanie = { ...dane, miesiac };
         } catch (e) { /* Stare reguły bazy albo brak sieci: po prostu nie ma podsumowania. */ }
     }
+    baneryGotowe = true;
     renderujBanery();
 }
 
 function renderujBanery() {
-    const dane = podsumowanie || (probnyBaner && losoweStatystyki()), pracownik = czyKontoToPracownik(zalogowanyUczen);
+    const ukryj = podsumowanieUkryte(), dane = (!ukryj && podsumowanie) || (probnyBaner && losoweStatystyki()), pracownik = czyKontoToPracownik(zalogowanyUczen);
     const teraz = new Date(czasSerwera()), zostalo = Math.max(1, DNI_PODSUMOWANIA + 1 - teraz.getDate());
     const paski = `<span class="baner-paski" aria-hidden="true">${ciag(16, i => `<i style="--i:${i}"></i>`)}</span>`;
-    const html = !dane ? '' : `<button type="button" class="baner" style="${Object.entries(zmienneMiesiaca(+dane.miesiac.slice(5) - 1)).map(x => x.join(':')).join(';')}" onclick="otworzPodsumowanie()">${paski}<b>Twój ${MIESIACE[+dane.miesiac.slice(5) - 1]}</b><span>${probnyBaner && !podsumowanie ? 'Podgląd z losowymi danymi' : `Zobacz podsumowanie, ${zostalo === 1 ? 'dziś ostatni dzień' : `jeszcze ${zostalo} dni`}`}</span></button>`;
+    const html = !dane ? '' : `<button type="button" class="baner" style="${Object.entries(zmienneMiesiaca(+dane.miesiac.slice(5) - 1)).map(x => x.join(':')).join(';')}" onclick="otworzPodsumowanie()">${paski}<b>Twój ${MIESIACE[+dane.miesiac.slice(5) - 1]}</b><span>${dane !== podsumowanie ? 'Podgląd z losowymi danymi' : `Zobacz podsumowanie, ${zostalo === 1 ? 'dziś ostatni dzień' : `jeszcze ${zostalo} dni`}`}</span></button>`;
     document.getElementById('baner-salki').innerHTML = html;
     const nastepny = new Date(teraz.getFullYear(), teraz.getMonth() + 1, 1);
-    document.getElementById('baner-konto').innerHTML = html || (pracownik ? '' : `<div class="plytka"><p>Następne podsumowanie ćwiczenia</p><b>1 ${MIESIACA[nastepny.getMonth()]}</b><p>Będzie widoczne przez trzy dni.</p></div>`);
+    document.getElementById('baner-konto').innerHTML = html || (pracownik || ukryj ? '' : `<div class="plytka"><p>Następne podsumowanie ćwiczenia</p><b>1 ${MIESIACA[nastepny.getMonth()]}</b><p>Będzie widoczne przez trzy dni.</p></div>`);
 }
 
 // Typy nazwane od form muzycznych. Wygrywa najmocniejsza cecha miesiąca.
@@ -988,7 +1006,7 @@ async function otwieraniePaczek(el, dalej, paczki, nazwaMies) {
         napisz(zebrane.length > 1 ? 'Twoje karty' : 'Twoja karta');
         ulozZestaw(stol, zebrane);
         stol.querySelectorAll('button').forEach((b, k) => { b.setAttribute('aria-label', opisKarty(zebrane[k]) + '. Objaśnij'); b.onclick = () => pokazObjasnienie(el, zebrane[k]); });
-        mow(`Stuknij kartę, żeby ją poznać. ${stan.prawdziwe ? (zebrane.length > 1 ? 'Wszystkie czekają' : 'Czeka') + ' w gablocie na Koncie.' : ''}`);
+        mow(`Stuknij kartę, żeby ją poznać. ${stan.prawdziwe && !gablotaUkryta() ? (zebrane.length > 1 ? 'Wszystkie czekają' : 'Czeka') + ' w gablocie na Koncie.' : ''}`);
         guzikDalej(el, 'Dalej', () => { if (wr === stan) { wr.punkt = [50, 90]; pokazEkranPodsumowania(wr.nr + 1); } });
     };
     // Otwarte paczki już nie wracają. Gdy otwarte są wszystkie, od razu leżą karty.
@@ -1915,7 +1933,7 @@ const barwyKarty = m => Object.entries(zmienneMiesiaca(+m.slice(5) - 1)).map(x =
 const malaKarta = k => `<span class="karta-los odkryta s${k.s}" style="${barwyKarty(k.m)};${stylKarty(k)}"><span class="obrot">${przodKarty(k)}</span></span>`;
 const wybranaKarta = () => { const [m, id] = String(stanGabloty().wybrana || '').split('/'), k = ((stanGabloty().karty || {})[m] || {})[id]; return k && KARTY[id] && STOPNIE[k.s] ? { id, ...k, m } : null; };
 function ubierzAwatar() {
-    const a = document.getElementById('start-awatar'), k = !czyKontoToPracownik(zalogowanyUczen) && wybranaKarta();
+    const a = document.getElementById('start-awatar'), k = !czyKontoToPracownik(zalogowanyUczen) && !gablotaUkryta() && wybranaKarta();
     a.classList.remove('z-karta', 'k0', 'k1', 'k2', 'k3'); a.querySelectorAll('.znak-karty').forEach(x => x.remove());
     for (const n of [...a.style]) a.style.removeProperty(n);
     if (!k) return;
@@ -1924,9 +1942,9 @@ function ubierzAwatar() {
 }
 function odswiezGablote() {
     const w = kartyWGablocie(), mam = Object.values(w).map(x => x.k), sekcja = document.getElementById('gablota-konto'), wszystkie = Object.keys(KARTY).length;
-    sekcja.classList.toggle('ukryta', czyKontoToPracownik(zalogowanyUczen));
+    sekcja.classList.toggle('ukryta', czyKontoToPracownik(zalogowanyUczen) || gablotaUkryta());
     const ostatnie = mam.sort((a, b) => b.m.localeCompare(a.m) || b.s - a.s).slice(0, 3);
-    sekcja.innerHTML = `<button type="button" id="otworz-gablote" class="gablota-mini" onclick="otworzGablote()"><span class="szyba"><span class="polka">${[0, 1, 2].map(i => ostatnie[i] ? malaKarta(ostatnie[i]) : '<span class="puste"></span>').join('')}</span></span><b>Gablota</b><span>${mam.length ? `${mam.length} z ${wszystkie} kart` : 'Karty trafią tu z paczek w podsumowaniu miesiąca.'}</span></button>`;
+    sekcja.innerHTML = `<button type="button" id="otworz-gablote" class="gablota-mini" onclick="otworzGablote()"><span class="szyba"><span class="polka">${[0, 1, 2].map(i => ostatnie[i] ? malaKarta(ostatnie[i]) : '<span class="puste"></span>').join('')}</span></span><b>Gablota</b><span>${mam.length ? `${mam.length} z ${wszystkie} kart` : podsumowanieUkryte() ? 'Na razie nie ma tu żadnej karty.' : 'Karty trafią tu z paczek w podsumowaniu miesiąca.'}</span></button>`;
     ubierzAwatar();
     if (mam.length) wczytajCzcionki();
 }
