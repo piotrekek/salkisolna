@@ -87,6 +87,11 @@ function ucieczkaHtml(tekst) {
     return String(tekst).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 }
 
+// Wartość wstawiana do onclick="f(...)": najpierw jako napis JavaScript, potem jako atrybut HTML.
+function doKliku(x) {
+    return ucieczkaHtml(JSON.stringify(String(x)));
+}
+
 function usunPolskieZnaki(str) {
     if (!str) return "";
     const mapa = {'ą':'a','ć':'c','ę':'e','ł':'l','ń':'n','ó':'o','ś':'s','ź':'z','ż':'z','Ą':'a','Ć':'c','Ę':'e','Ł':'l','Ń':'n','Ó':'o','Ś':'s','Ź':'z','Ż':'z'};
@@ -115,9 +120,10 @@ function formatujDateTeraz() { const d = new Date(); return formatujDateYMD(d) +
 function biezacyTydzienISO() {
     const d = new Date(); const t = new Date(d.valueOf());
     const dayNr = (d.getDay() + 6) % 7; t.setDate(t.getDate() - dayNr + 3);
-    const firstThursday = t.valueOf(); t.setMonth(0, 1);
+    // Rok tygodnia to rok jego czwartku: 1-3 stycznia 2027 to jeszcze tydzień 53 roku 2026.
+    const firstThursday = t.valueOf(), rok = t.getFullYear(); t.setMonth(0, 1);
     if (t.getDay() !== 4) { t.setMonth(0, 1 + ((4 - t.getDay()) + 7) % 7); }
-    return d.getFullYear() + '-W' + String(1 + Math.ceil((firstThursday - t) / 604800000)).padStart(2, '0');
+    return rok + '-W' + String(1 + Math.ceil((firstThursday - t) / 604800000)).padStart(2, '0');
 }
 
 function czyPracownik(rola) {
@@ -450,7 +456,12 @@ function uruchomSystem() {
     });
 
     db.ref('usterki_sal').on('value', snap => {
-        usterkiSal = snap.val() || {};
+        // Zgłoszenia wysyłają uczniowie, więc wpisy z podejrzanym kluczem pomijamy, a pola zamieniamy na zwykły tekst.
+        usterkiSal = {};
+        Object.entries(snap.val() || {}).forEach(([id, u]) => {
+            if (!u || typeof u !== 'object' || !/^[\w-]+$/.test(id)) return;
+            usterkiSal[id] = Object.assign({}, u, { sala: String(u.sala || '-'), czas: String(u.czas || '') });
+        });
         renderujUsterkiLive();
         odswiezWidokLive();
     });
@@ -1365,8 +1376,8 @@ function renderujUsterkiLive() {
                 return `<div class="bg-slate-950/70 border border-amber-400/35 rounded-2xl p-4 flex flex-col justify-between gap-2">
                     <div>
                         <div class="flex justify-between items-center mb-1.5">
-                            <span onclick="pokazHistorieSali('${u.sala}')" class="cursor-pointer emblem emblem-amber">Sala ${u.sala}</span>
-                            <span class="text-[11px] text-slate-400">${u.czas || '-'}</span>
+                            <span onclick="pokazHistorieSali(${doKliku(u.sala)})" class="cursor-pointer emblem emblem-amber">${bezPrefiksuSala.includes(u.sala) ? '' : 'Sala '}${ucieczkaHtml(u.sala)}</span>
+                            <span class="text-[11px] text-slate-400">${ucieczkaHtml(u.czas || '-')}</span>
                         </div>
                         <p class="text-xs sm:text-sm text-white font-semibold mb-1">${ucieczkaHtml(u.opis)}</p>
                         <p class="text-[11px] text-slate-300">Zgłosił(a): <strong class="text-white">${ucieczkaHtml(u.kto || 'Uczeń')}</strong></p>
@@ -1439,12 +1450,12 @@ window.pokazHistorieSali = function(nr) {
                 <div class="mb-2"><span class="emblem emblem-rose"><span class="status-dot dot-rose"></span>Zajęta</span></div>
                 <div class="text-white font-bold">Osoba: ${ucieczkaHtml(parsed.imieNazwisko)} (${ucieczkaHtml(parsed.klasa)})</div>
                 <div class="text-slate-300">Instrument: ${ucieczkaHtml(parsed.instrument)}</div>
-                <div class="text-slate-400 mt-1">Czas: <span class="text-blue-300 font-bold">${minuty} min</span> (od ${czasPobrania || '-'})</div>`;
+                <div class="text-slate-400 mt-1">Czas: <span class="text-blue-300 font-bold">${minuty} min</span> (od ${ucieczkaHtml(czasPobrania || '-')})</div>`;
         } else if (st === 'ZABLOKOWANA') {
             stanEl.innerHTML = `
                 <div class="mb-2"><span class="emblem emblem-purple"><span class="status-dot dot-purple"></span>Zablokowana</span></div>
                 <div class="text-white font-bold">Powód: ${ucieczkaHtml(kto || 'Blokada')}</div>
-                <div class="text-slate-400 mt-1">Od: ${czasPobrania || '-'}</div>`;
+                <div class="text-slate-400 mt-1">Od: ${ucieczkaHtml(czasPobrania || '-')}</div>`;
         } else {
             stanEl.innerHTML = '<span class="emblem emblem-emerald"><span class="status-dot dot-emerald"></span>Wolna</span>';
         }
@@ -1458,12 +1469,12 @@ window.pokazHistorieSali = function(nr) {
                 return `<div class="p-3.5 rounded-xl bg-amber-500/15 border border-amber-400/35 text-xs">
                     <div class="flex justify-between font-bold text-amber-300 mb-1">
                         <span>Zgłoszona usterka</span>
-                        <span>${u.czas || ''}</span>
+                        <span>${ucieczkaHtml(u.czas)}</span>
                     </div>
                     <div class="text-white mb-2">${ucieczkaHtml(u.opis)}</div>
                     <div class="flex justify-between items-center">
                         <span class="text-slate-300">Zgłosił(a): <b>${ucieczkaHtml(u.kto || 'Uczeń')}</b></span>
-                        <button onclick="usunUsterke('${u.id}', '${nr}')" class="btn-primary-gradient font-bold px-3 py-1 rounded-lg text-[11px]">Naprawione</button>
+                        <button onclick="usunUsterke(${doKliku(u.id)}, ${doKliku(nr)})" class="btn-primary-gradient font-bold px-3 py-1 rounded-lg text-[11px]">Naprawione</button>
                     </div>
                 </div>`;
             }).join('');
@@ -1474,13 +1485,13 @@ window.pokazHistorieSali = function(nr) {
 
     if (blokEl) {
         if (st === 'ZABLOKOWANA') {
-            blokEl.innerHTML = `<button onclick="odblokujSale('${nr}')" class="btn-primary-gradient w-full font-bold py-2.5 rounded-xl text-xs">Odblokuj salę</button>`;
+            blokEl.innerHTML = `<button onclick="odblokujSale(${doKliku(nr)})" class="btn-primary-gradient w-full font-bold py-2.5 rounded-xl text-xs">Odblokuj salę</button>`;
         } else {
             blokEl.innerHTML = `
                 <label class="block text-[10px] font-bold text-slate-400 uppercase mb-1.5">Zablokuj salę</label>
                 <div class="flex gap-2">
                     <input type="text" id="input-powod-blokady" placeholder="Powód blokady..." class="input-modern flex-grow rounded-xl px-3 py-2 text-xs">
-                    <button onclick="zablokujSale('${nr}')" class="btn-secondary-glass font-bold px-4 py-2 rounded-xl text-xs whitespace-nowrap">Zablokuj</button>
+                    <button onclick="zablokujSale(${doKliku(nr)})" class="btn-secondary-glass font-bold px-4 py-2 rounded-xl text-xs whitespace-nowrap">Zablokuj</button>
                 </div>`;
         }
     }
@@ -2068,8 +2079,8 @@ function renderujTabeleKont() {
             <td class="py-3 px-3">${badgeHs}${badgeZadania}</td>
             <td class="py-3 px-3 text-right whitespace-nowrap">
                 <button onclick="otworzModalEdycjiUcznia('${uid}')" class="btn-secondary-glass px-2.5 py-1.5 rounded-lg text-[11px] font-bold mr-1">Edytuj</button>
-                <button onclick="resetujHasloUcznia('${uid}', '${u.imie_nazwisko.replace(/'/g, "\\'")}')" class="btn-secondary-glass px-2.5 py-1.5 rounded-lg text-[11px] font-bold mr-1">Zresetuj</button>
-                <button onclick="usunKonto('${uid}', '${u.imie_nazwisko.replace(/'/g, "\\'")}')" class="bg-rose-500/20 text-rose-300 hover:text-white px-2.5 py-1.5 rounded-lg text-[11px] font-bold transition-colors">Usuń</button>
+                <button onclick="resetujHasloUcznia('${uid}', ${doKliku(u.imie_nazwisko)})" class="btn-secondary-glass px-2.5 py-1.5 rounded-lg text-[11px] font-bold mr-1">Zresetuj</button>
+                <button onclick="usunKonto('${uid}', ${doKliku(u.imie_nazwisko)})" class="bg-rose-500/20 text-rose-300 hover:text-white px-2.5 py-1.5 rounded-lg text-[11px] font-bold transition-colors">Usuń</button>
             </td>`;
             
         fragment.appendChild(tr);
@@ -2378,7 +2389,7 @@ window.zmienHasloAdmina = async function() {
         if (nowe2El) nowe2El.value = '';
         alert("Hasło do Panelu Dyrekcji zostało zmienione.");
     } catch (err) {
-        if (err.code === 'auth/wrong-password' || err.code === 'auth/invalid-credential') {
+        if (err.code === 'auth/wrong-password' || err.code === 'auth/invalid-credential' || String(err.message || '').includes('INVALID_LOGIN_CREDENTIALS')) {
             alert("Obecne hasło jest nieprawidłowe.");
         } else if (err.code === 'auth/weak-password') {
             alert("Hasło jest zbyt słabe (wymagane minimum 6 znaków).");

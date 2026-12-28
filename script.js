@@ -471,6 +471,7 @@ function uruchomAnimacjePowitania(daneUcznia, callback) {
 
 function komunikatBleduLogowania(err) {
     const kod = (err && err.code) || '';
+    if (!kod.startsWith('auth/')) return "Nie udało się wczytać konta. Sprawdź internet i spróbuj ponownie.";
     if (kod === 'auth/too-many-requests') return "Zbyt wiele prób. Odczekaj kilka minut i spróbuj ponownie.";
     if (kod === 'auth/network-request-failed') return "Brak połączenia z internetem.";
     if (kod === 'auth/user-disabled') return "To konto jest zablokowane.";
@@ -792,6 +793,14 @@ function uruchomWidokTablicy() {
     przelaczZakladkeUcznia('salki');
 }
 
+// Stare zgody kasuje dopiero panel dyrekcji, więc do tego czasu ich nie pokazujemy.
+function zgodaMinela(z) {
+    const dzis = terazDataString().slice(0, 10);
+    if (z.typ === 'miesiac') return !!z.miesiac && z.miesiac < dzis.slice(0, 7);
+    const ostatni = [z.data_sobota, z.data_niedziela].filter(Boolean).sort().pop();
+    return !!ostatni && ostatni < dzis;
+}
+
 function renderujZgodyUcznia() {
     const kon = document.getElementById('start-lista-zgod');
     if (!kon) return;
@@ -799,7 +808,7 @@ function renderujZgodyUcznia() {
         kon.innerHTML = '<p>Jako pracownik szkoły masz stały dostęp do wszystkich sal.</p>';
         return;
     }
-    const zgody = Object.values(wszystkieZgody).filter(z => z && z.uid === zalogowanyUid);
+    const zgody = Object.values(wszystkieZgody).filter(z => z && z.uid === zalogowanyUid && !zgodaMinela(z));
     if (zgody.length === 0) { kon.innerHTML = '<p class="cichy">Nie masz teraz żadnych zgód.</p>'; return; }
     kon.innerHTML = zgody.map(z => {
         const ter = z.typ === 'miesiac'
@@ -835,14 +844,35 @@ function renderujWidokStart() {
     });
 }
 
+// Klucze wpisów trafiają do przycisków, więc przepuszczamy tylko zwykłe. Czas ma być napisem, żeby dało się po nim sortować.
+function oczyscWpisy(dane) {
+    const wynik = {};
+    Object.entries(dane || {}).forEach(([id, w]) => {
+        if (!w || typeof w !== 'object' || !/^[\w-]+$/.test(id)) return;
+        wynik[id] = { ...w, czas: String(w.czas || '') };
+        if (w.komentarze) wynik[id].komentarze = oczyscWpisy(w.komentarze);
+    });
+    return wynik;
+}
+
+// Rysuje listę od nowa, ale nie kasuje tego, co ktoś właśnie w niej pisze.
+function rysujZPisanym(kon, html) {
+    const pisane = [...kon.querySelectorAll('input[id], textarea[id]')].filter(p => p.value !== p.defaultValue).map(p => [p.id, p.value]);
+    const f = document.activeElement, fokus = kon.contains(f) && f.id ? [f.id, f.selectionStart, f.selectionEnd] : null;
+    kon.innerHTML = html;
+    pisane.forEach(([id, v]) => { const p = document.getElementById(id); if (p) p.value = v; });
+    const cel = fokus && document.getElementById(fokus[0]);
+    if (cel) { cel.focus({ preventScroll: true }); if (typeof fokus[1] === 'number') cel.setSelectionRange(fokus[1], fokus[2]); }
+}
+
 function nasluchujAnkietIPropozycji() {
     db.ref('samorzad_ankiety').on('value', snap => {
-        wszystkieAnkiety = snap.val() || {};
+        wszystkieAnkiety = oczyscWpisy(snap.val());
         renderujAnkietyUcznia();
         if (zalogowanyUczen && zalogowanyUczen.rola === 'samorzad' && typeof renderujAnkietyZarzadzanie === 'function') renderujAnkietyZarzadzanie();
     });
     db.ref('samorzad_propozycje').on('value', snap => {
-        wszystkiePropozycje = snap.val() || {};
+        wszystkiePropozycje = oczyscWpisy(snap.val());
         renderujPropozycjeUcznia();
         if (zalogowanyUczen && zalogowanyUczen.rola === 'samorzad' && typeof renderujPropozycjeZarzadzanie === 'function') renderujPropozycjeZarzadzanie();
     });
@@ -927,6 +957,14 @@ window.otworzModalNowejPropozycji = () => {
 
 window.zamknijModalNowejPropozycji = () => { ukryjEkran('modal-nowa-propozycja'); };
 
+// Szybkie dwa kliknięcia nie mogą wysłać tego samego dwa razy.
+const wysylane = new Set();
+function wyslijRaz(co, wyslij) {
+    if (wysylane.has(co)) return;
+    wysylane.add(co);
+    wyslij().finally(() => wysylane.delete(co));
+}
+
 window.dodajPropozycje = () => {
     if (zalogowanyUczen && zalogowanyUczen.ban_propozycje === true) {
         pokazAlert("Brak dostępu", "Twoje konto ma zablokowaną możliwość dodawania propozycji.");
@@ -939,7 +977,7 @@ window.dodajPropozycje = () => {
     const propozycja = { tytul: t, opis: o, anonim: a, czas: terazDataString(), status: 'Nowa', odpowiedz_admina: '' };
     if (!a) { propozycja.autor_prawdziwy = autor; propozycja.autor_uid = zalogowanyUid; }
     // Autor trafia do osobnej gałęzi, którą odczyta tylko samorząd.
-    db.ref().update({
+    wyslijRaz('propozycja', () => db.ref().update({
         [`samorzad_propozycje/${id}`]: propozycja,
         [`propozycje_autorzy/${id}`]: { uid: zalogowanyUid, nazwa: autor }
     }).then(() => {
@@ -947,7 +985,7 @@ window.dodajPropozycje = () => {
         document.getElementById('prop-opis').value = '';
         document.getElementById('prop-anonim').checked = false;
         zamknijModalNowejPropozycji();
-    }).catch(() => pokazAlert("Błąd", "Nie udało się opublikować propozycji."));
+    }).catch(() => pokazAlert("Błąd", "Nie udało się opublikować propozycji.")));
 };
 
 window.glosujNaPropozycje = (id, typ) => {
@@ -977,7 +1015,12 @@ window.wyslijKomentarz = function(id) {
         tresc: txt,
         czas: terazDataString()
     };
-    db.ref(`samorzad_propozycje/${id}/komentarze`).push(kom).then(() => { el.value = ''; }).catch(() => pokazAlert("Błąd", "Nie udało się dodać komentarza."));
+    el.value = '';
+    db.ref(`samorzad_propozycje/${id}/komentarze`).push(kom).catch(() => {
+        const pole = document.getElementById('komentarz-input-' + id);
+        if (pole && !pole.value) pole.value = txt;
+        pokazAlert("Błąd", "Nie udało się dodać komentarza.");
+    });
 };
 
 function renderujPropozycjeUcznia() {
@@ -988,7 +1031,7 @@ function renderujPropozycjeUcznia() {
     const lista = Object.entries(wszystkiePropozycje).map(e => Object.assign({ id: e[0] }, e[1])).sort((a, b) => (b.czas || '').localeCompare(a.czas || ''));
     if (lista.length === 0) { kon.innerHTML = '<p class="pusto">Nikt jeszcze niczego nie zaproponował.</p>'; return; }
 
-    kon.innerHTML = lista.map(p => {
+    rysujZPisanym(kon, lista.map(p => {
         const g = p.glosy || {}; let za = 0, pr = 0;
         Object.values(g).forEach(v => { if (v === 'za') za++; else if (v === 'przeciw') pr++; });
         const mG = g[zalogowanyUid], jG = mG !== undefined, st = p.status || 'Nowa';
@@ -1021,10 +1064,10 @@ function renderujPropozycjeUcznia() {
                     </div>`).join('') || '<p class="cichy">Nie ma jeszcze komentarzy.</p>'}
                 ${isBanKom
                     ? '<p class="grozny">Masz zablokowane komentowanie.</p>'
-                    : `<div class="komentarz-nowy"><input type="text" id="komentarz-input-${p.id}" onkeydown="if(event.key === 'Enter') wyslijKomentarz('${p.id}')" placeholder="Napisz komentarz" aria-label="Komentarz" class="pole"><button onclick="wyslijKomentarz('${p.id}')" class="btn btn-glowny">Wyślij</button></div>`}
+                    : `<div class="komentarz-nowy"><input type="text" maxlength="1000" id="komentarz-input-${p.id}" onkeydown="if(event.key === 'Enter') wyslijKomentarz('${p.id}')" placeholder="Napisz komentarz" aria-label="Komentarz" class="pole"><button onclick="wyslijKomentarz('${p.id}')" class="btn btn-glowny">Wyślij</button></div>`}
             </div>` : ''}
         </article>`;
-    }).join('');
+    }).join(''));
 }
 
 function generujTabliceKlasyczna() {
@@ -1276,11 +1319,11 @@ window.przelaczUlubionaSale = function() {
 
 window.wyslijZgloszenieUsterki = function() {
     const o = document.getElementById('opis-usterki-input').value.trim(); if (!o) return;
-    db.ref('usterki_sal').push({ sala: wybranaSalaModal, opis: o, kto: `${zalogowanyUczen.imie_nazwisko} (${zalogowanyUczen.klasa || '-'})`, uid: zalogowanyUid, czas: terazDataString() }).then(() => {
+    wyslijRaz('usterka', () => db.ref('usterki_sal').push({ sala: wybranaSalaModal, opis: o, kto: `${zalogowanyUczen.imie_nazwisko} (${zalogowanyUczen.klasa || '-'})`, uid: zalogowanyUid, czas: terazDataString() }).then(() => {
         document.getElementById('opis-usterki-input').value = '';
         przelaczUsterke(false);
         pokazAlert("Zgłoszenie wysłane", "Usterkę widzi już portiernia i administracja.");
-    }).catch(() => pokazAlert("Błąd", "Nie udało się wysłać zgłoszenia. Spróbuj ponownie."));
+    }).catch(() => pokazAlert("Błąd", "Nie udało się wysłać zgłoszenia. Spróbuj ponownie.")));
 };
 
 window.zamknijModalSali = () => { ukryjEkran('modal-sala-uczen'); };
@@ -1313,7 +1356,7 @@ window.renderujPropozycjeZarzadzanie = function() {
     const lista = Object.entries(wszystkiePropozycje).map(e => Object.assign({ id: e[0] }, e[1])).sort((a, b) => (b.czas || '').localeCompare(a.czas || ''));
     if (lista.length === 0) { kon.innerHTML = '<p class="pusto">Nikt jeszcze niczego nie zaproponował.</p>'; return; }
 
-    kon.innerHTML = lista.map(p => {
+    rysujZPisanym(kon, lista.map(p => {
         const st = p.status || 'Nowa';
         const ileGlosow = p.glosy ? Object.keys(p.glosy).length : 0;
         const komentyEntries = p.komentarze ? Object.entries(p.komentarze) : [];
@@ -1346,7 +1389,7 @@ window.renderujPropozycjeZarzadzanie = function() {
                 <button onclick="usunPropozycje('${p.id}')" class="btn grozny">Usuń</button>
             </div>
         </article>`;
-    }).join('');
+    }).join(''));
 };
 
 function pobierzNazweUczniaPoUid(uid) {
@@ -1402,14 +1445,14 @@ window.dodajAnkieteSamorzad = function() {
     const opcjeArr = opStr.split(',').map(s => s.trim()).filter(Boolean);
     if (opcjeArr.length < 2) { pokazAlert("Uwaga", "Podaj minimum 2 opcje oddzielone przecinkiem."); return; }
 
-    db.ref('samorzad_ankiety').push({
+    wyslijRaz('ankieta', () => db.ref('samorzad_ankiety').push({
         tytul: t, opis: o, opcje: opcjeArr, czas: terazDataString(), aktywna: true
     }).then(() => {
         document.getElementById('nowa-ankieta-tytul').value = '';
         document.getElementById('nowa-ankieta-opis').value = '';
         document.getElementById('nowa-ankieta-opcje').value = '';
         pokazAlert("Sukces", "Ankieta została opublikowana.");
-    });
+    }).catch(() => pokazAlert("Błąd", "Nie udało się opublikować ankiety. Spróbuj ponownie.")));
 };
 
 window.zmienStatusAnkiety = function(id, obecnyStatus) { db.ref(`samorzad_ankiety/${id}/aktywna`).set(!obecnyStatus); };
@@ -1426,7 +1469,7 @@ window.zapiszOdpowiedzSamorzadu = function(id) {
     const txt = document.getElementById(`odpowiedz-admina-${id}`).value.trim();
     db.ref(`samorzad_propozycje/${id}/odpowiedz_admina`).set(txt).then(() => {
         pokazAlert("Sukces", "Odpowiedź Samorządu została przypięta do tej propozycji.");
-    });
+    }).catch(() => pokazAlert("Błąd", "Nie udało się zapisać odpowiedzi. Spróbuj ponownie."));
 };
 
 window.usunPropozycje = function(id) {

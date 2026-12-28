@@ -21,8 +21,8 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:opsz,wght@14..32,400..700&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="style.css?v=21">
-    <link rel="stylesheet" href="dodatki.css?v=21">
+    <link rel="stylesheet" href="style.css?v=22">
+    <link rel="stylesheet" href="dodatki.css?v=22">
 
     <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-app.js"></script>
     <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-auth.js"></script>
@@ -275,7 +275,7 @@
                 <div id="powiadomienia-sala"></div>
                 <button id="btn-usterka" onclick="przelaczUsterke()" class="akcja" aria-expanded="false" aria-controls="usterka-panel"><svg class="ik"><use href="#i-usterka"/></svg>Usterka</button>
                 <div id="usterka-panel" class="panel formularz ukryta">
-                    <div><label for="opis-usterki-input">Co się zepsuło?</label><textarea id="opis-usterki-input" rows="3" class="pole"></textarea></div>
+                    <div><label for="opis-usterki-input">Co się zepsuło?</label><textarea id="opis-usterki-input" maxlength="1000" rows="3" class="pole"></textarea></div>
                     <button onclick="wyslijZgloszenieUsterki()" class="btn btn-glowny">Wyślij zgłoszenie</button>
                 </div>
             </div>
@@ -286,8 +286,8 @@
         <div class="okno-tresc" tabindex="-1">
             <div class="okno-gora"><h2 id="tytul-nowej-propozycji">Nowa propozycja</h2><button onclick="zamknijModalNowejPropozycji()" class="zamknij" aria-label="Zamknij"><svg class="ik"><use href="#i-zamknij"/></svg></button></div>
             <div class="formularz">
-                <div><label for="prop-tytul">Tytuł</label><input type="text" id="prop-tytul" class="pole"></div>
-                <div><label for="prop-opis">Treść</label><textarea id="prop-opis" rows="5" class="pole"></textarea></div>
+                <div><label for="prop-tytul">Tytuł</label><input type="text" id="prop-tytul" maxlength="200" class="pole"></div>
+                <div><label for="prop-opis">Treść</label><textarea id="prop-opis" maxlength="3000" rows="5" class="pole"></textarea></div>
                 <label class="zgoda"><input type="checkbox" role="switch" id="prop-anonim"><span>Opublikuj anonimowo<small>Autora zobaczy tylko samorząd.</small></span></label>
                 <button onclick="dodajPropozycje()" class="btn btn-glowny">Opublikuj</button>
             </div>
@@ -371,7 +371,7 @@
         </div>
     </div>
 
-    <script src="dodatki.js?v=21"></script>
-    <script src="script.js?v=21"></script>
+    <script src="dodatki.js?v=22"></script>
+    <script src="script.js?v=22"></script>
 </body>
 </html>
