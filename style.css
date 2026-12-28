@@ -212,19 +212,22 @@ body:is([data-widok="salki"], [data-widok="start"]) .gora .kto { color: var(--sc
 .wieszak:active { transform: scale(.94); }
 .znaczki { display: flex; align-items: center; gap: 4px; min-height: 11px; }
 .znaczki:empty { display: none; }
-.znaczki .ik, .nazwana .ik { width: 12px; height: 12px; fill: currentColor; stroke: none; }
+.znaczki .ik { width: 12px; height: 12px; fill: currentColor; stroke: none; }
 .kropka { width: 7px; height: 7px; border-radius: 50%; background: currentColor; display: inline-block; flex: none; }
 .wolna { background: var(--wolna); color: var(--na-wolnej); font-weight: 650; }
 .zajeta, .blokada { color: var(--zajeta-tekst); }
-.lista-sal { margin: 0 var(--bok); padding: 2px 20px; border-radius: 26px; background: var(--pole); }
-.nazwana { width: 100%; min-height: 58px; display: flex; align-items: center; gap: 9px; background: none; color: var(--tekst); font-size: 18px; font-weight: 600; letter-spacing: -.015em; text-align: left; }
-.nazwana:active { opacity: .5; }
-.nazwana:not(.ukryta) ~ .nazwana { border-top: 1px solid var(--linia); }
-.nazwana > span { min-width: 0; overflow-wrap: anywhere; }
-.nazwana.zajeta, .nazwana.blokada { color: var(--zajeta-tekst); font-weight: 500; }
-.nazwana small { margin-left: auto; flex: none; display: inline-flex; align-items: center; gap: 7px; font-size: 16px; font-weight: 500; }
-.nazwana.wolna small { color: var(--zielony); font-weight: 650; }
-.nazwana.wolna small::before { content: ''; width: 10px; height: 10px; border-radius: 50%; background: var(--wolna); }
+/* Sale i klucze z nazwą: szerszy kafelek, ale klucz tej samej wielkości co przy numerach. */
+.gablota.nazwy { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.gablota.trzy { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.wieszak.szyld { --k: 46px; aspect-ratio: auto; height: calc(var(--k) * 1.74); border-radius: 13px; font-size: min(13px, 3.35vw); letter-spacing: -.02em; }
+.trzy .wieszak.szyld { height: calc(var(--k) * 2.09); font-size: 14px; }
+.szyld > .opis-klucza { inset: 7px 5px auto; height: 22px; display: flex; align-items: center; justify-content: center; line-height: 1.12; }
+.trzy .szyld > .opis-klucza { height: 36px; }
+.szyld > .wisior { inset: auto auto 0 50%; width: var(--k); height: calc(var(--k) * 1.625); margin-left: calc(var(--k) / -2); }
+.szyld > .haczyk { top: auto; bottom: calc(var(--k) * .82); width: calc(var(--k) * .26); translate: -50% 50%; }
+.szyld .znaczki .ik { top: auto; bottom: 14px; right: 11px; width: 12px; height: 12px; }
+.szyld .kropka { top: auto; bottom: calc(var(--k) * .82); translate: -50% 50%; }
+@media (max-width: 359px) { .gablota.nazwy:not(.trzy) { grid-template-columns: repeat(2, minmax(0, 1fr)); } .gablota:not(.trzy) > .wieszak.szyld { font-size: 14px; } .trzy .wieszak.szyld { font-size: 13px; } }
 @media (hover: hover) { .wieszak:hover svg { transform: rotate(-12deg); } }
 
 .tablica { overflow-x: auto; scrollbar-width: none; padding: 0 var(--bok); }
@@ -394,7 +397,9 @@ button.plytka:active { transform: scale(.97); }
     .wieszak .kropka { width: 7px; height: 7px; }
     .haczyk { border-width: 2.5px; }
     .znaczki .ik { width: 14px; height: 14px; }
-    .lista-sal { max-width: 620px; }
+    .gablota.nazwy, .gablota.trzy { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+    .wieszak.szyld, .trzy .wieszak.szyld { --k: clamp(56px, 6vw, 80px); height: calc(var(--k) * 1.95); border-radius: 20px; font-size: clamp(14px, 1.2vw, 17px); }
+    .szyld > .opis-klucza, .trzy .szyld > .opis-klucza { inset: 10px 8px auto; height: calc(var(--k) * .74); }
     .tablica { margin: 0 var(--bok); padding: 0; }
     .ulub-rzad { grid-auto-columns: minmax(170px, 220px); }
     .ulubione .czasy { max-width: calc(var(--bok) + 460px); padding-right: 0; }

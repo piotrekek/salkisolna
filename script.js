@@ -1042,7 +1042,7 @@ function klasaStatusu(status) {
 }
 
 function klasyKafelka(nr) {
-    return `sala ${klasaStatusu(aktualneStatusy[nr])}${/^\d/.test(nr) ? ' wieszak' : ' nazwana'}`;
+    return `sala ${klasaStatusu(aktualneStatusy[nr])}${/^\d/.test(nr) ? ' wieszak' : ' wieszak szyld'}`;
 }
 
 function skrocNazweSali(nr) {
@@ -1066,7 +1066,6 @@ function wnetrzeKafelka(nr, skrot) {
     const pracownik = kto.includes('nauczyciel') || kto.includes('pracownik');
     const opis = { wolna: 'wolna', zajeta: 'zajęta', blokada: 'blokada' }[klasaStatusu(aktualneStatusy[nr])] + (pracownik ? ', pracownik szkoły' : '');
     const nazwa = `<span>${skrot ? skrocNazweSali(nr) : ucieczkaHtml(nr)}</span>`, gwiazdka = ulubioneSale.includes(nr) ? ikona('gwiazdka') : '', kropka = pracownik ? '<i class="kropka"></i>' : '';
-    if (!skrot && !/^\d/.test(nr)) return nazwa + gwiazdka + `<small>${kropka}${duzaLitera(opis)}</small>`;
     // Wolna sala to klucz na kółku, zajęta to samo kółko.
     if (!skrot) return `<i class="haczyk"></i><span class="wisior">${klasaStatusu(aktualneStatusy[nr]) === 'zajeta' ? '' : '<svg viewBox="0 0 48 78" aria-hidden="true"><use href="#kluczyk"/></svg>'}</span><span class="opis-klucza">${nazwa}</span><span class="znaczki">${gwiazdka}${kropka}</span><span class="sr">, ${opis}</span>`;
     return `<span class="znaczki">${gwiazdka}${kropka}</span>${nazwa}<span class="sr">, ${skrot ? ucieczkaHtml(nr) + ', ' : ''}${opis}</span>`;
