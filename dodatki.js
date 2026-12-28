@@ -373,7 +373,7 @@ const PRZEJSCIA = {
 
 // Płótno na całym ekranie podsumowania. rysuj dostaje kontekst, sekundy od wejścia i rozmiar.
 function plotno(el, rysuj, klasa = '') {
-    const r = wrOkno().querySelector('.wr-ramka'), W = r.clientWidth, H = r.clientHeight, s = Math.min(2, window.devicePixelRatio || 1), c = document.createElement('canvas');
+    const r = ramkaWr(), W = r.clientWidth, H = r.clientHeight, s = pracownia ? 1080 / SLAJD_W : Math.min(2, window.devicePixelRatio || 1), c = document.createElement('canvas');
     c.className = 'plotno ' + klasa; c.width = W * s; c.height = H * s; c.setAttribute('aria-hidden', 'true'); el.appendChild(c);
     const x = c.getContext('2d');
     klatki(el, 90000, p => { x.setTransform(s, 0, 0, s, 0, 0); x.clearRect(0, 0, W, H); rysuj(x, p * 90, W, H); });
@@ -665,6 +665,7 @@ const MOTYWY = [
 ];
 const PULS = [[[0, 1], [6, .6]], [[0, 1], [7, .55], [10, .7]], [[0, .9], [3, .5], [8, .75]]];
 function uciszMuzyke(czas = .9) {
+    if (pracownia) return;
     const g = dzwiek.grane; dzwiek.grane = null;
     if (!g) return;
     clearInterval(g.zegar); const t = dzwiek.ctx.currentTime;
@@ -813,7 +814,7 @@ function ustawDzwiek(tak) {
 window.przelaczDzwiek = () => ustawDzwiek(!dzwiek.wl);
 
 const czekaj = (el, ms) => new Promise(r => klatki(el, ms, p => { if (p === 1) r(); }));
-const zadrzyj = wzor => { try { if (navigator.vibrate && !bezRuchu.matches) navigator.vibrate(wzor); } catch (e) { /* Telefon bez wibracji. */ } };
+const zadrzyj = wzor => { try { if (navigator.vibrate && !bezRuchu.matches && !pracownia) navigator.vibrate(wzor); } catch (e) { /* Telefon bez wibracji. */ } };
 
 // ===== Karty: każda to prawdziwy wynik z miesiąca, a rzadkość zależy od tego, jak dobry =====
 const STOPNIE = [['Zwykła', '#ffffff', '#0b0b0b'], ['Rzadka', 'var(--m6)', 'var(--t6)'], ['Epicka', 'var(--m5)', 'var(--t5)'], ['Legendarna', 'var(--m3)', 'var(--t3)']];
@@ -1043,10 +1044,17 @@ async function losujLiczbe(el, stol, cel, slowo, ms, kolor) {
     await czekaj(el, 1000);
     o.classList.add('znika'); await czekaj(el, 280); o.remove();
 }
+// Wszystkie karty obok siebie, od najrzadszej.
+function ulozZestaw(stol, karty) {
+    karty.sort((a, b) => b.s - a.s);
+    stol.classList.remove('jedna', 'cztery'); stol.classList.add('zestaw', karty.length < 3 ? 'malo' : karty.length > 6 ? 'duzo' : 'srednio'); stol.style.setProperty('--kol', karty.length === 4 ? 2 : Math.min(3, karty.length));
+    stol.innerHTML = karty.map(k => kartaLos(k)).join('');
+    [...stol.children].forEach((b, k) => { b.classList.add('odkryta'); b.style.setProperty('--i', k); });
+}
 async function otwieraniePaczek(el, dalej, paczki, nazwaMies) {
     const stol = el.querySelector('.stol'), opis = el.querySelector('.pozniej'), naglowek = el.querySelector('h2'), n = paczki.length, zebrane = [], stan = wr;
     const mow = t => { opis.innerText = t; };
-    stol.innerHTML = paczki.map((p, i) => `<button type="button" class="paczka" style="--i:${i};--k:${p.kolor};--t:${p.tusz}" aria-label="Paczka ${p.nazwa}, rozerwij"><span class="dol"><svg viewBox="-130 -130 260 260" aria-hidden="true">${EMBLEMATY[p.znak]('currentColor')}</svg><b>${p.nazwa}</b><small>Ile kart?</small></span><i class="swiatlo"></i><span class="gora">${Array.from({ length: KAWALKI }, (_, k) => `<i style="--k0:${k}"></i>`).join('')}</span><u class="palec"></u></button>`).join('');
+    stol.innerHTML = paczki.map((p, i) => `<button type="button" class="paczka" style="--i:${i};--k:${p.kolor};--t:${p.tusz}" aria-label="Paczka ${p.nazwa}, rozerwij"><span class="dol"><svg viewBox="-130 -130 260 260" aria-hidden="true">${EMBLEMATY[p.znak]('currentColor')}</svg><b>${p.nazwa}</b></span><i class="swiatlo"></i><span class="gora">${Array.from({ length: KAWALKI }, (_, k) => `<i style="--k0:${k}"></i>`).join('')}</span><u class="palec"></u></button>`).join('');
     const guziki = [...stol.querySelectorAll('.paczka')];
     const napisz = t => { naglowek.innerText = t; if (!bezRuchu.matches) naglowek.animate([{ opacity: 0, transform: 'translateY(18px)' }, { opacity: 1, transform: 'none' }], { duration: 450, easing: 'cubic-bezier(.16, 1, .3, 1)' }); };
     el.classList.add('losuje');
@@ -1069,8 +1077,6 @@ async function otwieraniePaczek(el, dalej, paczki, nazwaMies) {
         if (stan.prawdziwe) dodajDoGabloty(stan.miesiac, p.karty);
         const blask = document.createElement('i'); blask.className = 'blask'; blask.style.setProperty('--k', p.kolor); stol.prepend(blask);
         await czekaj(el, 780);
-        mow('Ile kart w środku?');
-        await losujLiczbe(el, stol, p.karty.length, odmiana(p.karty.length, 'karta', 'karty', 'kart'), 1500, '#fff');
         const pole = document.createElement('div'); pole.className = 'wylosowane ile' + p.karty.length;
         pole.innerHTML = p.karty.map((k, j) => kartaLos(k, ...UKLAD_KART[p.karty.length][j])).join(''); stol.appendChild(pole);
         await odwracanieKart(el, stol, [...pole.children], p.karty, mow);
@@ -1084,10 +1090,8 @@ async function otwieraniePaczek(el, dalej, paczki, nazwaMies) {
         reszta.forEach(x => { x.disabled = false; x.onclick = () => otworz(guziki.indexOf(x)); x.classList.remove('odsunieta'); }); if (reszta.length) rozstaw(reszta);
         if (reszta.length) { el.classList.remove('zajete'); napisz(['', 'Została ostatnia', 'Jeszcze dwie paczki', 'Jeszcze trzy paczki'][reszta.length]); mow('Którą teraz?'); return; }
         napisz(zebrane.length > 1 ? 'Twoje karty' : 'Twoja karta');
-        zebrane.sort((a, b) => b.s - a.s);
-        stol.classList.remove('jedna', 'cztery'); stol.classList.add('zestaw', zebrane.length < 3 ? 'malo' : zebrane.length > 6 ? 'duzo' : 'srednio'); stol.style.setProperty('--kol', zebrane.length === 4 ? 2 : Math.min(3, zebrane.length));
-        stol.innerHTML = zebrane.map(k => kartaLos(k)).join('');
-        stol.querySelectorAll('button').forEach((b, k) => { b.classList.add('odkryta'); b.style.setProperty('--i', k); b.setAttribute('aria-label', opisKarty(zebrane[k]) + '. Objaśnij'); b.onclick = () => pokazObjasnienie(el, zebrane[k]); });
+        ulozZestaw(stol, zebrane);
+        stol.querySelectorAll('button').forEach((b, k) => { b.setAttribute('aria-label', opisKarty(zebrane[k]) + '. Objaśnij'); b.onclick = () => pokazObjasnienie(el, zebrane[k]); });
         mow(`Stuknij kartę, żeby ją poznać. ${stan.prawdziwe ? (zebrane.length > 1 ? 'Wszystkie czekają' : 'Czeka') + ' w gablocie na Koncie.' : ''}`);
         guzikDalej(el, 'Dalej', () => { if (wr === stan) { wr.punkt = [50, 90]; pokazEkranPodsumowania(wr.nr + 1); } });
     };
@@ -1135,7 +1139,7 @@ function noweEkrany(d, w) {
             if (!bezRuchu.matches && !wr.szybko) klatki(el, 7000, p => { if (p === 1) otworz(); });
         } };
 
-    E.obsada = { id: 'obsada', tlo: 'var(--noc)', tusz: '#fff', pismo: 'Abril Fatface', czas: 9500, pada: true, html: `<p class="maly">Samorząd Solnej przedstawia</p><dl class="napisy">${[['W roli głównej', imie], nazwaInstrumentu ? ['Na scenie', nazwaInstrumentu] : null, ['Muzyka', `${u.k}, ${u.t}`], ['Czas akcji', `${MIESIACE[m]} ${rok}`], ['Zdjęcia', `${ileDni} ${odmiana(ileDni, 'dzień', 'dni', 'dni')} zdjęciowych`]].filter(Boolean).map(([a, b], i) => `<div style="--i:${i}"><dt>${a}</dt><dd>${ucieczkaHtml(b)}</dd></div>`).join('')}</dl>` };
+    E.obsada = { id: 'obsada', tlo: 'var(--noc)', tusz: '#fff', pismo: 'Abril Fatface', czas: 9500, pada: true, html: `<p class="maly">Samorząd Solnej przedstawia</p><dl class="napisy">${[imie ? ['W roli głównej', imie] : null, nazwaInstrumentu ? ['Na scenie', nazwaInstrumentu] : null, ['Muzyka', `${u.k}, ${u.t}`], ['Czas akcji', `${MIESIACE[m]} ${rok}`], ['Zdjęcia', `${ileDni} ${odmiana(ileDni, 'dzień', 'dni', 'dni')} zdjęciowych`]].filter(Boolean).map(([a, b], i) => `<div style="--i:${i}"><dt>${a}</dt><dd>${ucieczkaHtml(b)}</dd></div>`).join('')}</dl>` };
 
     // --- Instrument gra swój utwór, tylko tutaj i tylko raz, a rysunek rusza się razem z melodią
     E.utwor = { id: 'utwor', tlo: 'var(--m5)', tusz: 'var(--t5)', pismo: 'Shrikhand', czas: Math.max(9500, Math.min(22000, (chwileUtworu(u).pop() + 2.4) * 1000)), muzyka: 'wlasna', html: `<div class="koncert" aria-hidden="true"><svg viewBox="0 0 360 170">${RYSUNKI[instrument]()}</svg></div><p class="maly">Teraz solo dla Ciebie</p><h2 class="duzy">${u.t}</h2><p class="pozniej" style="--po:1.400s">${duzaLitera(u.k)}</p>`,
@@ -1154,17 +1158,17 @@ function noweEkrany(d, w) {
 
     // --- Poziom jak w grze
     const poziom = 1 + Math.floor(Math.sqrt(d.minuty / 15)), prog1 = 15 * (poziom - 1) ** 2, prog2 = 15 * poziom ** 2, tempo = TEMPA.filter(t => t[0] <= poziom).pop()[1];
-    E.poziom = { id: 'poziom', tlo: 'var(--d4)', tusz: '#fff', pismo: 'Bungee', czas: 11500, html: `<ol class="drabina" aria-hidden="true">${TEMPA.map((x, i) => `<li style="--i:${i}">${x[1]}</li>`).join('')}</ol><p class="maly">Zdobyty poziom</p><h2 class="olbrzym" style="--n:3"><span class="nr-poziomu">${poziom}</span></h2><div class="pasek-poziomu"><i></i></div><p class="pozniej" style="--po:6.200s">Twoje tempo to ${tempo}. Do poziomu ${poziom + 1} ${odmiana(prog2 - d.minuty, 'brakuje', 'brakują', 'brakuje')} ${czasSlownie(prog2 - d.minuty)}.</p>`,
+    E.poziom = { id: 'poziom', tlo: 'var(--d4)', tusz: '#fff', pismo: 'Bungee', czas: 11500, html: `<ol class="drabina" aria-hidden="true">${TEMPA.map((x, i) => `<li class="${i ? '' : 'tu'}" style="--i:${i}">${x[1]}</li>`).join('')}</ol><p class="maly">Zdobyty poziom</p><h2 class="olbrzym" style="--n:3" aria-label="${poziom}"><span class="nr-poziomu" aria-hidden="true"><i>${ciag(poziom, i => `<b>${i + 1}</b>`)}</i></span></h2><div class="pasek-poziomu"><i></i></div><p class="pozniej" style="--po:6.200s">Twoje tempo to ${tempo}. Do poziomu ${poziom + 1} ${odmiana(prog2 - d.minuty, 'brakuje', 'brakują', 'brakuje')} ${czasSlownie(prog2 - d.minuty)}.</p>`,
         start: el => {
-            const nr = el.querySelector('.nr-poziomu'), pasek = el.querySelector('.pasek-poziomu i'), szczeble = [...el.querySelectorAll('.drabina li')], cel = poziom - 1 + (d.minuty - prog1) / (prog2 - prog1); let byl = 0, bylo = -1;
-            // Tempa zapalają się od dołu, razem z licznikiem: Largo, Adagio i coraz wyżej.
-            nr.innerText = 1;
-            klatki(el, 4800, p => {
-                const v = cel * (1 - Math.pow(1 - p, 1.5)), l = p === 1 ? poziom : Math.floor(v) + 1, t = TEMPA.filter(x => x[0] <= l).length - 1; pasek.style.transform = `scaleX(${(p === 1 ? cel % 1 : v % 1).toFixed(3)})`;
-                if (l !== byl) { byl = l; nr.innerText = l; if (p > 0 && t === bylo) efekt('tyk', 1); if (!bezRuchu.matches) nr.animate([{ transform: 'scale(1.3)' }, { transform: 'none' }], { duration: 260, easing: 'ease-out' }); }
-                if (t !== bylo) { bylo = t; if (p > 0) efekt('puk', t); szczeble.forEach((s, i) => { s.classList.toggle('tu', i === t); s.classList.toggle('zaliczone', i < t); }); }
+            const wstega = el.querySelector('.nr-poziomu i'), pasek = el.querySelector('.pasek-poziomu i'), szczeble = [...el.querySelectorAll('.drabina li')], reszta = (d.minuty - prog1) / (prog2 - prog1); let byl = 1, bylo = 0;
+            // Najpierw spokojnie wchodzi cały ekran, potem jeden ruch prowadzi licznik, pasek i tempa.
+            klatki(el, 4200, p => {
+                const s = lagodnie(Math.pow(p, .8)), v = (poziom - 1) * s, k = Math.floor(v), poz = p === 1 ? poziom - 1 : k + lagodnie(odcinek(v - k, .2, .8)), l = Math.round(poz) + 1, t = TEMPA.filter(x => x[0] <= l).length - 1;
+                wstega.style.transform = `translateY(${(-100 * poz / poziom).toFixed(3)}%)`; pasek.style.transform = `scaleX(${(reszta * s).toFixed(4)})`;
+                if (l !== byl) { byl = l; if (t === bylo) efekt('tyk', 1); }
+                if (t !== bylo) { bylo = t; efekt('puk', t); szczeble.forEach((x, i) => { x.classList.toggle('tu', i === t); x.classList.toggle('zaliczone', i < t); }); }
                 if (p === 1) efekt('brawo');
-            }, 900);
+            }, 1250);
         } };
 
     // --- Puls miesiąca: każdy dzień z ćwiczeniem to jedno uderzenie
@@ -1212,7 +1216,7 @@ function noweEkrany(d, w) {
     const wgCzasu = [...lista].sort((a, b) => b.min - a.min), A = wgCzasu[1], B = wgCzasu.slice(2).find(x => A && x.d !== A.d && A.min - x.min >= 12);
     if (duzo && A && B) {
         const para = [A, B].sort((a, b) => a.d - b.d);
-        E.pojedynek = { id: 'pojedynek', tlo: 'var(--m1)', tusz: 'var(--t1)', pismo: 'Anton', czas: 0, html: `<p class="maly">Pojedynek</p><h2 class="duzy">Kiedy ćwiczenie trwało dłużej?</h2><div class="polowki pojedynek">${para.map(x => `<button type="button" data-min="${x.min}"><b>${x.d}</b><span>${MIESIACA[m]}</span><em>${ucieczkaHtml(nazwaSali(x.nr))}</em><strong>? min</strong></button>`).join('')}</div><p class="pozniej" aria-live="polite" style="--po:1.500s">Wybierz dzień.</p>`,
+        E.pojedynek = { kadr: el => el.querySelector(`[data-min="${A.min}"]`).click(), id: 'pojedynek', tlo: 'var(--m1)', tusz: 'var(--t1)', pismo: 'Anton', czas: 0, html: `<p class="maly">Pojedynek</p><h2 class="duzy">Kiedy ćwiczenie trwało dłużej?</h2><div class="polowki pojedynek">${para.map(x => `<button type="button" data-min="${x.min}"><b>${x.d}</b><span>${MIESIACA[m]}</span><em>${ucieczkaHtml(nazwaSali(x.nr))}</em><strong>? min</strong></button>`).join('')}</div><p class="pozniej" aria-live="polite" style="--po:1.500s">Wybierz dzień.</p>`,
             start: (el, dalej) => el.querySelectorAll('.polowki button').forEach(b => { b.onclick = async () => {
                 if (el.classList.contains('wybrane')) return;
                 const trafione = +b.dataset.min === A.min, tekst = el.querySelector('.pozniej');
@@ -1227,11 +1231,11 @@ function noweEkrany(d, w) {
 
     // --- Gazeta z nagłówkiem o Tobie
     const naglowek = d.sale[0].min / d.minuty > .5 ? `${duzaLitera(nazwaSali(top.nr))} bez dnia wolnego!` : ileDni >= 15 ? `${ileDni} dni i ani kroku w tył!` : d.najdluzsza.min >= 120 ? 'Maraton w murach szkoły!' : 'Muzyka słyszana na korytarzu!';
-    E.gazeta = { id: 'gazeta', tlo: 'var(--m3)', tusz: 'var(--t3)', pismo: 'Abril Fatface', czas: 11500, html: `<article class="gazeta"><header><b>Kurier Solnej</b><p><span>${duzaLitera(MIESIACE[m])} ${rok}</span><span>Wydanie dla: ${ucieczkaHtml(imie)}</span></p></header><h2>${ucieczkaHtml(naglowek)}</h2><div class="lamy"><p>${liczbaPL(d.minuty)} ${odmiana(d.minuty, 'minuta', 'minuty', 'minut')} w ${ileDni} ${odmiana(ileDni, 'dzień', 'dni', 'dni')}. Takie liczby podaje zeszyt portierni.</p><figure><svg viewBox="0 0 360 170" aria-hidden="true">${RYSUNKI[instrument]()}</svg></figure><p><b>Sport.</b> Najdłuższy bieg bez przerwy: ${czasSlownie(d.najdluzsza.min)}.</p><p><b>Ogłoszenia.</b> Zaginął wolny czas. Ostatnio widziany: ${ucieczkaHtml(nazwaSali(top.nr))}.</p></div></article>`, start: () => { efekt('ruch', 'skos'); } };
+    E.gazeta = { id: 'gazeta', tlo: 'var(--m3)', tusz: 'var(--t3)', pismo: 'Abril Fatface', czas: 11500, html: `<article class="gazeta"><header><b>Kurier Solnej</b><p><span>${duzaLitera(MIESIACE[m])} ${rok}</span><span>${imie ? `Wydanie dla: ${ucieczkaHtml(imie)}` : 'Wydanie specjalne'}</span></p></header><h2>${ucieczkaHtml(naglowek)}</h2><div class="lamy"><p>${liczbaPL(d.minuty)} ${odmiana(d.minuty, 'minuta', 'minuty', 'minut')} w ${ileDni} ${odmiana(ileDni, 'dzień', 'dni', 'dni')}. Takie liczby podaje zeszyt portierni.</p><figure><svg viewBox="0 0 360 170" aria-hidden="true">${RYSUNKI[instrument]()}</svg></figure><p><b>Sport.</b> Najdłuższy bieg bez przerwy: ${czasSlownie(d.najdluzsza.min)}.</p><p><b>Ogłoszenia.</b> Zaginął wolny czas. Ostatnio widziany: ${ucieczkaHtml(nazwaSali(top.nr))}.</p></div></article>`, start: () => { efekt('ruch', 'skos'); } };
 
     // --- Zdrapka z celem na następny miesiąc
     const cel = Math.max(30, Math.ceil(d.minuty * 1.1 / 30) * 30), nast = (m + 1) % 12;
-    E.zdrapka = { id: 'zdrapka', tlo: 'var(--m1)', tusz: 'var(--t1)', pismo: 'Bungee', czas: 0, html: `<h2 class="duzy">Zdrap cel na ${MIESIACE[nast]}</h2><div class="zdrapka"><div class="pod-spodem"><small>Cel na ${MIESIACE[nast]}</small><b>${czasSlownie(cel)}</b><small>O krok dalej niż w ${MIESIACU[m]}</small></div><canvas aria-hidden="true"></canvas></div><p class="pozniej" aria-live="polite" style="--po:1.100s">Pocieraj palcem po srebrnym polu.</p><button type="button" class="wr-btn odkryj">Odkryj od razu</button>`,
+    E.zdrapka = { kadr: el => { el.querySelector('.duzy').innerText = 'Mój cel'; el.querySelector('.odkryj').click(); }, id: 'zdrapka', tlo: 'var(--m1)', tusz: 'var(--t1)', pismo: 'Bungee', czas: 0, html: `<h2 class="duzy">Zdrap cel na ${MIESIACE[nast]}</h2><div class="zdrapka"><div class="pod-spodem"><small>Cel na ${MIESIACE[nast]}</small><b>${czasSlownie(cel)}</b><small>O krok dalej niż w ${MIESIACU[m]}</small></div><canvas aria-hidden="true"></canvas></div><p class="pozniej" aria-live="polite" style="--po:1.100s">Pocieraj palcem po srebrnym polu.</p><button type="button" class="wr-btn odkryj">Odkryj od razu</button>`,
         start: (el, dalej) => {
             const c = el.querySelector('canvas'), x = c.getContext('2d', { willReadFrequently: true }), b = el.querySelector('.odkryj'), W = c.width = c.clientWidth, H = c.height = c.clientHeight; let ost = null, gotowe = false, ruchy = 0;
             const g = x.createLinearGradient(0, 0, W, H); ['#c9ccd2', '#f4f5f7', '#b6bac2', '#e4e6ea', '#a9adb6'].forEach((k, i) => g.addColorStop(i / 4, k)); x.fillStyle = g; x.fillRect(0, 0, W, H);
@@ -1364,8 +1368,8 @@ function nutka(el, n) {
 }
 
 // Każdy ekran: kolory, czas trwania, treść i ewentualny ruch po wejściu.
-function ekranyPodsumowania(d) {
-    const m = +d.miesiac.slice(5) - 1, rok = +d.miesiac.slice(0, 4), imie = String(zalogowanyUczen.imie_nazwisko || '').trim().split(/\s+/)[0], ileDni = Object.keys(d.dni).length, idTypu = typGracza(d), typ = typMiesiaca(idTypu, m), temat = TEMATY[m];
+function ekranyPodsumowania(d, bezImienia = false) {
+    const m = +d.miesiac.slice(5) - 1, rok = +d.miesiac.slice(0, 4), imie = bezImienia ? '' : String(zalogowanyUczen.imie_nazwisko || '').trim().split(/\s+/)[0], ileDni = Object.keys(d.dni).length, idTypu = typGracza(d), typ = typMiesiaca(idTypu, m), temat = TEMATY[m];
     const dniMiesiaca = new Date(rok, m + 1, 0).getDate(), pierwszy = (new Date(rok, m, 1).getDay() + 6) % 7, naj = Math.max(...Object.values(d.dni));
     const szczyt = d.godziny.indexOf(Math.max(...d.godziny)), maxG = Math.max(...d.godziny), top = d.sale[0], ekrany = [], lista = Object.values(d.lista || {});
     const zmiana = d.poprzednio ? d.minuty - d.poprzednio : 0, duzo = d.sesje >= 4, godzin = Math.round(d.minuty / 60);
@@ -1375,7 +1379,7 @@ function ekranyPodsumowania(d) {
     dodaj('zamek');
     ekrany.push({ id: 'powitanie', tlo: 'var(--m1)', tusz: 'var(--t1)', pismo: 'Style Script', czas: 12000, muzyka: 'wlasna', pada: true, odrazu: true, html: `<div class="scena-koncertu" aria-hidden="true"><svg viewBox="0 0 360 170">${RYSUNKI[instrument]()}</svg></div>
         ${kurtyna ? '<div class="kurtyna" aria-hidden="true"><i class="lewa"></i><i class="prawa"></i><b class="lambrekin"></b><u class="reflektor"></u></div>' : ''}
-        <p class="maly" style="animation-delay:4.400s">${temat.witaj}</p><h2 class="olbrzym" style="--n:${imie.length + 1};--od:4.700s">${literki(imie + '!')}</h2><p class="pozniej" style="--po:6s">${temat.zdanie}</p><p class="podpowiedz">Stuknij albo przesuń w lewo, żeby iść dalej. Przytrzymaj, żeby zatrzymać.</p>`,
+        <p class="maly" style="animation-delay:4.400s">${temat.witaj}</p><h2 class="olbrzym" style="--n:${(imie || 'Solna').length + 1};--od:4.700s">${literki((imie || 'Solna') + '!')}</h2><p class="pozniej" style="--po:6s">${temat.zdanie}</p><p class="podpowiedz">Stuknij albo przesuń w lewo, żeby iść dalej. Przytrzymaj, żeby zatrzymać.</p>`,
         start: el => {
             uciszMuzyke(.4); efekt('strojenie');
             if (!kurtyna) plotno(el, (x, t, W, H) => { const o = odcinek(t, 2, 4.3); if (o < 1) { x.save(); WEJSCIA[temat.wejscie](x, o, t, W, H, temat.k, temat.noc); x.restore(); } }, 'na-wierzchu');
@@ -1461,7 +1465,7 @@ function ekranyPodsumowania(d) {
     dodaj('puls');
     if (d.sale.length > 1) {
         const opcje = d.sale.slice(0, 3).sort((a, b) => a.nr.localeCompare(b.nr, 'pl', { numeric: true }));
-        ekrany.push({ id: 'zgadnij', pismo: 'Bungee', tlo: 'var(--m4)', tusz: '#fff', czas: 0, html: `<h2 class="duzy">Zgadnij, gdzie grasz najwięcej</h2><div class="wybor">${opcje.map((s, i) => `<button type="button" style="--i:${i}" data-nr="${ucieczkaHtml(s.nr)}" class="${s.nr.length > 4 ? 'dluga' : ''}"><b>${ucieczkaHtml(s.nr)}</b></button>`).join('')}</div><p class="pozniej" id="wynik-zgadywania" aria-live="polite" style="--po:1.500s">Naciśnij klawisz.</p>`,
+        ekrany.push({ kadr: el => el.querySelector(`[data-nr="${CSS.escape(top.nr)}"]`).click(), id: 'zgadnij', pismo: 'Bungee', tlo: 'var(--m4)', tusz: '#fff', czas: 0, html: `<h2 class="duzy">Zgadnij, gdzie grasz najwięcej</h2><div class="wybor">${opcje.map((s, i) => `<button type="button" style="--i:${i}" data-nr="${ucieczkaHtml(s.nr)}" class="${s.nr.length > 4 ? 'dluga' : ''}"><b>${ucieczkaHtml(s.nr)}</b></button>`).join('')}</div><p class="pozniej" id="wynik-zgadywania" aria-live="polite" style="--po:1.500s">Naciśnij klawisz.</p>`,
             start: (el, dalej) => el.querySelectorAll('.wybor button').forEach(b => b.onclick = () => {
                 if (el.classList.contains('sprawdzane')) return;
                 const trafione = b.dataset.nr === top.nr, tekst = el.querySelector('#wynik-zgadywania');
@@ -1507,7 +1511,7 @@ function ekranyPodsumowania(d) {
 
     dodaj('winda');
     const suma = d.godziny.reduce((a, b) => a + b, 0) || 1, przed15 = Math.round(d.godziny.slice(0, 15).reduce((a, b) => a + b, 0) / suma * 100);
-    if (duzo) ekrany.push({ id: 'prawda', tlo: 'var(--l6)', tusz: 'var(--d6)', pismo: 'Anton', czas: 0, html: `<p class="maly">Prawda czy fałsz?</p><h2 class="duzy">Ponad połowę minut masz przed 15:00</h2><div class="polowki"><button type="button" data-o="1">Prawda</button><button type="button" data-o="0">Fałsz</button></div><p class="pozniej" aria-live="polite" style="--po:1.500s">Wybierz stronę.</p>`,
+    if (duzo) ekrany.push({ kadr: el => el.querySelector(`[data-o="${przed15 > 50 ? 1 : 0}"]`).click(), id: 'prawda', tlo: 'var(--l6)', tusz: 'var(--d6)', pismo: 'Anton', czas: 0, html: `<p class="maly">Prawda czy fałsz?</p><h2 class="duzy">Ponad połowę minut masz przed 15:00</h2><div class="polowki"><button type="button" data-o="1">Prawda</button><button type="button" data-o="0">Fałsz</button></div><p class="pozniej" aria-live="polite" style="--po:1.500s">Wybierz stronę.</p>`,
         start: (el, dalej) => el.querySelectorAll('.polowki button').forEach(b => b.onclick = async () => {
             if (el.classList.contains('wybrane')) return;
             const prawda = przed15 > 50, trafione = (b.dataset.o === '1') === prawda, tekst = el.querySelector('.pozniej');
@@ -1540,7 +1544,7 @@ function ekranyPodsumowania(d) {
     if (d.percentyl >= 50) ekrany.push({ id: 'tlum', pismo: 'Instrument Serif', tlo: 'var(--l5)', tusz: 'var(--d5)', czas: 9500, html: `<div class="tlum" aria-hidden="true">${ciag(100, i => `<i class="${i < d.percentyl ? 'mniej' : i === d.percentyl || (d.percentyl === 100 && i === 99) ? 'ty' : ''}" style="--i:${i}"></i>`)}</div><h2 class="duzy">Więcej minut niż <span class="liczba" data-licz="${d.percentyl}">0</span>% osób</h2><p class="pozniej" style="--po:4.600s">Wśród uczniów, którzy ćwiczyli w ${MIESIACU[m]}.</p>` });
 
     const paczki = paczkiZKartami(d, d === podsumowanie ? zalogowanyUid + d.miesiac : String(Math.random()));
-    ekrany.push({ id: 'paczki', tlo: 'var(--noc)', tusz: '#fff', pismo: 'Bungee', czas: 0, html: `<h2 class="duzy">Ile paczek dla Ciebie?</h2><div class="stol"></div><p class="pozniej" aria-live="polite" style="--po:0s"></p>`, start: (el, dalej) => { otwieraniePaczek(el, dalej, paczki, MIESIACE[m]); } });
+    ekrany.push({ kadr: el => { const karty = paczki.flatMap(p => p.karty); ulozZestaw(el.querySelector('.stol'), karty); el.querySelector('.duzy').innerText = karty.length > 1 ? 'Moje karty' : 'Moja karta'; el.querySelector('.pozniej').innerText = `Zdobyte za ${MIESIACE[m]} ${rok}.`; }, bezStartu: true, id: 'paczki', tlo: 'var(--noc)', tusz: '#fff', pismo: 'Bungee', czas: 0, html: `<h2 class="duzy">Ile paczek dla Ciebie?</h2><div class="stol"></div><p class="pozniej" aria-live="polite" style="--po:0s"></p>`, start: (el, dalej) => { otwieraniePaczek(el, dalej, paczki, MIESIACE[m]); } });
 
 
     if (duzo) {
@@ -1582,42 +1586,65 @@ function ekranyPodsumowania(d) {
     dodaj('zdrapka');
 
     ekrany.push({ id: 'final', tlo: 'var(--noc)', tusz: '#fff', pismo: 'Shrikhand', czas: 0, html: `<div class="podglad"><img alt="Baner z podsumowaniem: ${liczbaPL(d.minuty)} minut, ${ileDni} dni, ${ucieczkaHtml(nazwaSali(top.nr))}, ${typ[0]}"></div>
-        <div class="wybory"><div class="wybor-banera" role="group" aria-label="Wygląd banera">${Object.entries(STYLE_BANERA).map(([k, s]) => `<button type="button" data-styl="${k}">${s}</button>`).join('')}</div><div class="wybor-banera" role="group" aria-label="Format banera">${Object.entries(FORMATY_BANERA).map(([k, f]) => `<button type="button" data-format="${k}"><i style="aspect-ratio:${f[1]}/${f[2]}"></i>${f[0]}</button>`).join('')}</div></div>
+        <div class="wybory"><div class="wybor-banera dwa" role="group" aria-label="Co udostępnić"><button type="button" data-co="calosc">Cały miesiąc</button><button type="button" data-co="slajd">Jeden slajd</button></div>
+        <div class="wybor-banera" data-dla="calosc" role="group" aria-label="Wygląd banera">${Object.entries(STYLE_BANERA).map(([k, s]) => `<button type="button" data-styl="${k}">${s}</button>`).join('')}</div>
+        <div class="tasma" data-dla="slajd" role="group" aria-label="Wybierz slajd"></div></div>
         <div class="final-akcje"><button type="button" class="wr-btn" data-akcja="udostepnij">Udostępnij</button><button type="button" class="wr-btn cicha" data-akcja="zapisz">Zapisz</button><button type="button" class="wr-btn cicha" data-akcja="kopiuj">Kopiuj</button></div>
         <div class="final-dol"><button type="button" data-akcja="imie" aria-pressed="true">Ukryj imię</button><button type="button" data-akcja="od-nowa">Od początku</button></div>`,
         start: el => {
-            const wybor = { styl: 'plakat', format: 'relacja', imie: true }, zapas = {}, obraz = el.querySelector('img'), q = a => el.querySelector(`[data-akcja="${a}"]`);
-            let teraz = null, kolejka = 0;
+            const stan = wr, slajdy = stan.ekrany.filter(e => SLAJDY[e.id]), wybor = { co: 'calosc', styl: 'plakat', slajd: slajdy[0].id, imie: true }, zapas = {}, obraz = el.querySelector('img'), ramka = el.querySelector('.podglad'), tasma = el.querySelector('.tasma'), q = a => el.querySelector(`[data-akcja="${a}"]`), akcje = ['udostepnij', 'zapisz', 'kopiuj'];
+            let teraz = null, kolejka = 0, bezImienia = null;
+            tasma.innerHTML = slajdy.map(e => `<button type="button" data-slajd="${e.id}" style="--t:${e.tlo};--k:${e.tusz}">${SLAJDY[e.id]}</button>`).join('');
+            // Slajd z imieniem ma drugą wersję, bez niego. Pozostałe są w obu przypadkach te same.
+            const zImieniem = id => ['powitanie', 'obsada', 'gazeta'].includes(id);
+            const zrob = () => {
+                if (wybor.co === 'calosc') return banerDoUdostepnienia(d, wybor.imie ? imie : '', typ, idTypu, wybor.styl);
+                const lista = !wybor.imie && zImieniem(wybor.slajd) ? bezImienia || (bezImienia = ekranyPodsumowania(d, true)) : stan.ekrany;
+                return slajdJakoObraz(lista.find(e => e.id === wybor.slajd), d);
+            };
             const pokaz = async () => {
-                const klucz = Object.values(wybor).join(), moj = ++kolejka;
-                el.querySelectorAll('[data-styl]').forEach(b => b.setAttribute('aria-pressed', b.dataset.styl === wybor.styl));
-                el.querySelectorAll('[data-format]').forEach(b => b.setAttribute('aria-pressed', b.dataset.format === wybor.format));
-                q('imie').innerText = wybor.imie ? 'Ukryj imię' : 'Pokaż imię'; q('imie').setAttribute('aria-pressed', !wybor.imie);
-                ['udostepnij', 'zapisz', 'kopiuj'].forEach(a => { q(a).disabled = true; });
-                if (!zapas[klucz]) { const plik = await banerDoUdostepnienia(d, wybor.imie ? imie : '', typ, idTypu, wybor.styl, wybor.format); zapas[klucz] = { plik, adres: URL.createObjectURL(plik) }; }
+                const slajd = wybor.co === 'slajd', klucz = [slajd ? wybor.slajd : wybor.styl, !slajd || zImieniem(wybor.slajd) ? wybor.imie : ''].join(), moj = ++kolejka;
+                el.querySelectorAll('[data-dla]').forEach(x => { x.hidden = x.dataset.dla !== wybor.co; });
+                ['co', 'styl', 'slajd'].forEach(k => el.querySelectorAll(`[data-${k}]`).forEach(b => b.setAttribute('aria-pressed', b.dataset[k] === wybor[k])));
+                q('imie').innerText = wybor.imie ? 'Ukryj imię' : 'Pokaż imię'; q('imie').setAttribute('aria-pressed', !wybor.imie); q('imie').disabled = slajd && !zImieniem(wybor.slajd);
+                akcje.forEach(a => { q(a).disabled = true; });
+                ramka.classList.toggle('czeka', !zapas[klucz]);
+                try { if (!zapas[klucz]) { const plik = await zrob(); zapas[klucz] = { plik, adres: URL.createObjectURL(plik), nazwa: `moj-${usunPolskieZnaki(MIESIACE[m])}-${slajd ? wybor.slajd : wybor.styl}.png` }; } } catch (e) { console.warn('Slajd', e); }
                 if (moj !== kolejka || !el.isConnected) return;
+                ramka.classList.remove('czeka'); ramka.classList.toggle('brak', !zapas[klucz]);
+                if (!zapas[klucz]) return;
                 teraz = zapas[klucz];
                 obraz.onload = () => {
                     const pierwszy = !el.classList.contains('gotowe');
                     el.classList.add('gotowe');
                     if (pierwszy) konfetti(el); else efekt('pstryk');
-                    if (!bezRuchu.matches) obraz.animate(pierwszy ? [{ transform: 'translateY(60%) rotate(-14deg) scale(.5)', opacity: 0 }, { transform: 'none', opacity: 1 }] : [{ transform: 'rotateY(80deg) scale(.9)' }, { transform: 'none' }], { duration: pierwszy ? 1000 : 520, easing: 'cubic-bezier(.16, 1, .3, 1)' });
+                    if (!bezRuchu.matches) obraz.animate(pierwszy ? [{ transform: 'translateY(60%) rotate(-14deg) scale(.5)', opacity: 0 }, { transform: 'none', opacity: 1 }] : slajd ? [{ transform: 'translateX(9%) scale(.96)', opacity: .2 }, { transform: 'none', opacity: 1 }] : [{ transform: 'rotateY(80deg) scale(.9)' }, { transform: 'none' }], { duration: pierwszy ? 1000 : slajd ? 380 : 520, easing: 'cubic-bezier(.16, 1, .3, 1)' });
                 };
-                obraz.src = teraz.adres;
-                ['udostepnij', 'zapisz', 'kopiuj'].forEach(a => { q(a).disabled = false; });
+                obraz.src = teraz.adres; obraz.alt = slajd ? `Slajd: ${SLAJDY[wybor.slajd]}` : opisBanera;
+                akcje.forEach(a => { q(a).disabled = false; });
             };
-            const nazwa = () => `moj-${usunPolskieZnaki(MIESIACE[m])}-${wybor.styl}-${wybor.format}.png`;
-            const zapisz = () => { const a = document.createElement('a'); a.href = teraz.adres; a.download = nazwa(); a.click(); };
+            const opisBanera = obraz.alt;
+            const zapisz = () => { const a = document.createElement('a'); a.href = teraz.adres; a.download = teraz.nazwa; a.click(); };
             const potwierdz = (b, t) => { const stary = b.dataset.napis || (b.dataset.napis = b.innerText); b.innerText = t; setTimeout(() => { b.innerText = stary; }, 1800); };
-            el.querySelectorAll('[data-styl]').forEach(b => { b.onclick = () => { wybor.styl = b.dataset.styl; pokaz(); }; });
-            el.querySelectorAll('[data-format]').forEach(b => { b.onclick = () => { wybor.format = b.dataset.format; pokaz(); }; });
+            ['co', 'styl', 'slajd'].forEach(k => el.querySelectorAll(`[data-${k}]`).forEach(b => { b.onclick = () => {
+                if (wybor[k] === b.dataset[k]) return;
+                wybor[k] = b.dataset[k]; pokaz();
+                const w = tasma.querySelector('[aria-pressed="true"]'); if (k !== 'styl' && w) tasma.scrollTo({ left: w.offsetLeft - (tasma.clientWidth - w.offsetWidth) / 2, behavior: k === 'slajd' && !bezRuchu.matches ? 'smooth' : 'auto' });
+            }; }));
+            // Pasek slajdów przewija się palcem, kółkiem i przeciąganiem myszą, a nie zmienia przy tym ekranu.
+            let mysz = null, ciagnie = false;
+            tasma.onwheel = e => { tasma.scrollLeft += e.deltaY || e.deltaX; };
+            tasma.onpointerdown = e => { e.stopPropagation(); ciagnie = false; if (e.pointerType === 'mouse') mysz = [e.clientX, tasma.scrollLeft]; };
+            tasma.onpointermove = e => { if (!mysz) return; if (!e.buttons) { mysz = null; return; } const dx = e.clientX - mysz[0]; if (Math.abs(dx) > 6) ciagnie = true; if (ciagnie) tasma.scrollLeft = mysz[1] - dx; };
+            tasma.onpointerup = tasma.onpointerleave = () => { mysz = null; };
+            tasma.addEventListener('click', e => { if (ciagnie) { e.stopPropagation(); e.preventDefault(); ciagnie = false; } }, true);
             q('imie').onclick = () => { wybor.imie = !wybor.imie; pokaz(); };
             q('od-nowa').onclick = () => pokazEkranPodsumowania(wr.ekrany.findIndex(e => e.id === 'powitanie'));
             q('zapisz').onclick = () => { zapisz(); potwierdz(q('zapisz'), 'Zapisano'); };
             if (!(navigator.clipboard && navigator.clipboard.write && window.ClipboardItem)) q('kopiuj').style.display = 'none';
             else q('kopiuj').onclick = async () => { try { await navigator.clipboard.write([new ClipboardItem({ 'image/png': teraz.plik })]); potwierdz(q('kopiuj'), 'Skopiowano'); } catch (e) { potwierdz(q('kopiuj'), 'Nie udało się'); } };
             q('udostepnij').onclick = async () => {
-                const f = new File([teraz.plik], nazwa(), { type: 'image/png' });
+                const f = new File([teraz.plik], teraz.nazwa, { type: 'image/png' });
                 if (navigator.canShare && navigator.canShare({ files: [f] })) { try { await navigator.share({ files: [f] }); } catch (e) { /* Osoba zamknęła okno udostępniania. */ } return; }
                 zapisz(); potwierdz(q('udostepnij'), 'Zapisano plik');
             };
@@ -1628,18 +1655,118 @@ function ekranyPodsumowania(d) {
     return ekrany;
 }
 const wrOkno = () => document.getElementById('podsumowanie');
+// Slajd do udostępnienia powstaje w osobnej ramce poza ekranem, zawsze tej samej wielkości.
+const SLAJD_W = 405, SLAJD_H = 720;
+let pracownia = null;
+const ramkaWr = () => pracownia || wrOkno().querySelector('.wr-ramka');
 // Zmniejsza lub zwiększa słowo tak, żeby wypełniło szerokość ekranu.
 function dopasujSlowo(o, wys) {
-    const r = wrOkno().querySelector('.wr-ramka');
+    const r = ramkaWr();
     o.style.fontSize = Math.floor(Math.min(r.clientWidth * .46, r.clientHeight * wys, parseFloat(getComputedStyle(o).fontSize) * r.clientWidth * .86 / Math.max(1, o.offsetWidth))) + 'px';
 }
 
-// ===== Banery do udostępniania: trzy wyglądy, każdy w trzech formatach =====
-const STYLE_BANERA = { plakat: 'Plakat', bilet: 'Bilet', plyta: 'Płyta' };
-const FORMATY_BANERA = { relacja: ['Relacja', 1080, 1920], post: ['Post', 1080, 1350], baner: ['Baner', 1920, 1080] };
-async function banerDoUdostepnienia(d, imie, typ, idTypu, styl, format) {
+// ===== Jeden slajd jako obrazek w rozmiarze relacji =====
+// Nazwy na pasku wyboru. Slajdu, którego tu nie ma (zamek, odliczanie, strzał), nie da się udostępnić, bo sam nic nie mówi.
+const SLAJDY = { powitanie: 'Powitanie', obsada: 'Obsada', wstep: 'Tytuł', utwor: 'Solo', pierwszy: 'Pierwszy klucz', minuty: 'Minuty', zamiast: 'To tyle, co', poziom: 'Poziom', dni: 'Dni', gory: 'Szczyt miesiąca', tydzien: 'Dzień tygodnia', puls: 'Puls', zgadnij: 'Zgadywanka', wyscig: 'Wyścig sal', sale: 'Sale', jedna: 'Jedna sala', winda: 'Winda', prawda: 'Prawda czy fałsz', godziny: 'Moja pora', slonce: 'Poznań', pojedynek: 'Pojedynek', najdluzsza: 'Najdłużej', plyta: 'Płyta', tlum: 'Na tle szkoły', paczki: 'Karty', wiek: 'Wiek ćwiczeniowy', gazeta: 'Gazeta', typ: 'Utwór miesiąca', paragon: 'Paragon', zdrapka: 'Mój cel' };
+// Właściwości przepisywane do obrazka. Pierwsza grupa przechodzi z rodzica na dziecko.
+const DZIEDZICZONE = 'color font-family font-size font-weight font-style font-stretch font-synthesis font-variant-numeric font-feature-settings line-height letter-spacing word-spacing text-align text-transform text-indent text-shadow white-space overflow-wrap word-break text-wrap list-style-type visibility -webkit-text-stroke-width -webkit-text-stroke-color -webkit-font-smoothing border-collapse border-spacing fill fill-opacity fill-rule clip-rule stroke stroke-width stroke-linecap stroke-linejoin stroke-dasharray stroke-dashoffset stroke-opacity stroke-miterlimit text-anchor dominant-baseline paint-order'.split(' ');
+const WLASNE = 'display position top right bottom left z-index float box-sizing width height min-width min-height max-width max-height margin-top margin-right margin-bottom margin-left padding-top padding-right padding-bottom padding-left flex-direction flex-wrap flex-grow flex-shrink flex-basis justify-content justify-items justify-self align-content align-items align-self order row-gap column-gap grid-template-columns grid-template-rows grid-auto-flow grid-auto-columns grid-auto-rows grid-column-start grid-column-end grid-row-start grid-row-end overflow-x overflow-y opacity background-color background-image background-size background-position background-repeat background-clip background-origin border-top-width border-right-width border-bottom-width border-left-width border-top-style border-right-style border-bottom-style border-left-style border-top-color border-right-color border-bottom-color border-left-color border-top-left-radius border-top-right-radius border-bottom-right-radius border-bottom-left-radius box-shadow transform transform-origin transform-style transform-box translate rotate scale perspective perspective-origin backface-visibility -webkit-backface-visibility clip-path filter mask-image mask-size mask-position mask-repeat -webkit-mask-image -webkit-mask-size -webkit-mask-position -webkit-mask-repeat mix-blend-mode isolation vertical-align text-overflow text-decoration-line text-decoration-color text-decoration-thickness -webkit-appearance stop-color stop-opacity'.split(' ');
+let pismaPliku = null;
+const toSafari = /^((?!chrome|chromium|android).)*safari/i.test(navigator.userAgent);
+// Obrazek nie widzi czcionek strony, więc trzeba je do niego włożyć: miesięczne z czcionki.css, a poza iPhone'em także Inter.
+async function wczytajPismaPliku() {
+    let css = await (await fetch('czcionki.css?v=10')).text();
+    const link = document.querySelector('link[rel="stylesheet"][href*="family=Inter"]');
+    if (link && !toSafari) try {
+        const kroje = (await (await fetch(link.href)).text()).match(/\/\* latin(-ext)? \*\/\s*@font-face \{[^}]+\}/g) || [];
+        for (const k of kroje) {
+            const adres = k.match(/url\(([^)]+)\)/)[1], plik = await (await fetch(adres)).blob();
+            const dane = await new Promise((ok, zle) => { const f = new FileReader(); f.onload = () => ok(f.result); f.onerror = zle; f.readAsDataURL(plik); });
+            css += '\n' + k.replace(/\/\*.*?\*\//, '').replace(adres, dane).replace(/\s*\n\s*/g, ' ').trim();
+        }
+    } catch (e) { /* Bez sieci zostaje czcionka systemowa. */ }
+    return css;
+}
+// Buduje slajd w skończonym stanie, poza ekranem i bez dźwięku.
+async function ustawKadr(e, d) {
+    const stan = wr, ramka = document.createElement('div'), el = document.createElement('section'), nic = () => {}, zagrane = stan.zagrane, bylo = stan.szybko;
+    ramka.className = 'wr-ramka pracownia'; ramka.setAttribute('aria-hidden', 'true'); ramka.inert = true;
+    el.className = 'wr-ekran wr-' + e.id;
+    el.style.cssText = `background:${e.tlo};color:${e.tusz};--tlo-ekranu:${e.tlo};--pismo:"${e.pismo}";--waga:${WAGA_PISMA[e.pismo] || 400};--odstep:-.01em`;
+    ramka.appendChild(el); stan.okno.appendChild(ramka);
+    // Zwykły ekran czeka na te same funkcje, więc „szybko” trwa tylko tyle, ile ustawienie tego jednego kadru.
+    pracownia = ramka; stan.szybko = true;
+    try {
+        el.innerHTML = e.html.replace(/godz\.\./g, 'godz.');
+        dopasujTeksty(el);
+        el.querySelectorAll('[data-licz]').forEach(l => { l.innerText = liczbaPL(+l.dataset.licz); });
+        if (e.pada) plotno(el, (x, t, W, H) => rysujDrobiny(x, 7, W, H, stan.m, .4), 'pod-spodem');
+        if (e.start && !e.bezStartu) e.start(el, nic);
+        if (e.kadr) e.kadr(el);
+        for (let i = 0; i < 40; i++) await null;
+        dopasujTeksty(el);
+    } finally { pracownia = null; stan.szybko = bylo; stan.zagrane = zagrane; }
+    const podpis = document.createElement('p'); podpis.className = 'podpis-slajdu'; podpis.innerHTML = `<b>Samorząd Solnej</b><span>${MIESIACE[+d.miesiac.slice(5) - 1]} ${d.miesiac.slice(0, 4)}</span>`; el.appendChild(podpis);
+    // Każdy ruch przeskakuje na koniec, a taki bez końca zatrzymuje się w połowie.
+    for (let i = 0; i < 3; i++) {
+        ramka.offsetWidth;
+        ramka.getAnimations({ subtree: true }).forEach(a => { try { const t = a.effect.getComputedTiming(); if (t.endTime === Infinity) { a.pause(); a.currentTime = t.delay + t.duration / 2; } else a.finish(); } catch (z) { a.cancel(); } });
+    }
+    return [ramka, el];
+}
+async function slajdJakoObraz(e, d) {
     await wczytajCzcionki();
-    const [, W, H] = FORMATY_BANERA[format], c = document.createElement('canvas'), x = c.getContext('2d'), m = +d.miesiac.slice(5) - 1, rok = d.miesiac.slice(0, 4), poziom = W > H;
+    if (!pismaPliku) pismaPliku = await wczytajPismaPliku();
+    const [ramka, el] = await ustawKadr(e, d), wzorce = document.createElement('iframe'), c = document.createElement('canvas'), x = c.getContext('2d');
+    try {
+        const skala = RELACJA[0] / SLAJD_W, r0 = ramka.getBoundingClientRect(); [c.width, c.height] = RELACJA;
+        // Płótna i tło idą prosto na obrazek, reszta przez kopię z wpisanym na stałe wyglądem.
+        const tlo = getComputedStyle(el).backgroundColor, plotna = [...el.querySelectorAll('canvas')].filter(p => p.width && +getComputedStyle(p).opacity > 0).map(p => [p, p.getBoundingClientRect(), +getComputedStyle(p).opacity]);
+        wzorce.className = 'wzorce'; ramka.appendChild(wzorce);
+        const czyste = wzorce.contentDocument, znane = {}, reguly = [], rodziny = new Set();
+        const wzor = n => { const k = n.namespaceURI + n.localName; if (!znane[k]) { const w = czyste.body.appendChild(czyste.createElementNS(n.namespaceURI, n.localName)), s = wzorce.contentWindow.getComputedStyle(w); znane[k] = Object.fromEntries([...DZIEDZICZONE, ...WLASNE].map(p => [p, s.getPropertyValue(p)])); } return znane[k]; };
+        const spisz = (s, w, rodzic) => {
+            let t = '';
+            for (const p of DZIEDZICZONE) { const v = s.getPropertyValue(p); if (v && (v !== w[p] || !rodzic || v !== rodzic.getPropertyValue(p))) t += p + ':' + v + ';'; }
+            for (const p of WLASNE) { const v = s.getPropertyValue(p); if (v && (v !== w[p] || p.endsWith('-origin'))) t += p + ':' + v + ';'; }
+            s.fontFamily.split(',').forEach(f => rodziny.add(f.trim().replace(/["']/g, '')));
+            return t;
+        };
+        const kopiuj = (n, rodzic) => {
+            if (n.nodeType === 3) return document.createTextNode(n.data);
+            if (n.nodeType !== 1 || n.localName === 'canvas' || n.localName === 'iframe') return null;
+            const s = getComputedStyle(n); if (s.display === 'none') return null;
+            const k = n.cloneNode(false); let t = spisz(s, wzor(n), rodzic);
+            // Napis, który zmieścił się w jednym wierszu, ma w nim zostać także po zaokrągleniach.
+            if (!n.children.length && n.namespaceURI.endsWith('xhtml') && n.textContent.trim()) { const z = document.createRange(); z.selectNodeContents(n); if (new Set([...z.getClientRects()].map(q => Math.round(q.top))).size === 1) t += 'white-space:nowrap;'; }
+            ['class', 'data-licz', 'onclick'].forEach(a => k.removeAttribute(a)); k.setAttribute('style', t + 'animation:none;transition:none;');
+            for (const ps of ['::before', '::after']) { const u = getComputedStyle(n, ps), tresc = u.getPropertyValue('content'); if (!tresc || tresc === 'none' || tresc === 'normal' || u.display === 'none' || n.namespaceURI.endsWith('svg')) continue; k.classList.add('p' + reguly.length); reguly.push(`.p${reguly.length}${ps}{content:${tresc};${spisz(u, wzor(document.createElement('span')), s)}}`); }
+            n.childNodes.forEach(z => { const y = kopiuj(z, s); if (y) k.appendChild(y); });
+            return k;
+        };
+        const kopia = kopiuj(el, null); kopia.style.background = 'none';
+        const kroje = pismaPliku.split('\n').filter(l => { const f = l.match(/font-family: '([^']+)'/); return f && rodziny.has(f[1]); }).join('');
+        const styl = document.createElement('style'); styl.textContent = kroje + reguly.join('');
+        const pole = document.createElement('div'); pole.setAttribute('style', `position:relative;width:${SLAJD_W}px;height:${SLAJD_H}px;overflow:hidden;transform:scale(${skala});transform-origin:0 0`); pole.append(styl, kopia);
+        const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${c.width}" height="${c.height}"><foreignObject x="0" y="0" width="${c.width}" height="${c.height}">${new XMLSerializer().serializeToString(pole)}</foreignObject></svg>`;
+        const o = new Image(); await new Promise((ok, zle) => { o.onload = ok; o.onerror = () => zle(new Error('Nie udało się złożyć slajdu')); o.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg); });
+        // Safari dokłada czcionki dopiero po pierwszym rysowaniu, dlatego tam rysujemy kilka razy.
+        for (let i = 0; i < (toSafari ? 4 : 1); i++) {
+            if (i) await new Promise(r => setTimeout(r, 160));
+            x.globalAlpha = 1; x.fillStyle = tlo; x.fillRect(0, 0, c.width, c.height);
+            plotna.forEach(([p, r, a]) => { x.globalAlpha = a; x.drawImage(p, (r.left - r0.left) * skala, (r.top - r0.top) * skala, r.width * skala, r.height * skala); }); x.globalAlpha = 1;
+            x.drawImage(o, 0, 0, c.width, c.height);
+        }
+        return await new Promise((ok, zle) => c.toBlob(b => b ? ok(b) : zle(new Error('Pusty obrazek')), 'image/png'));
+    } finally { ramka.remove(); }
+}
+
+// ===== Banery do udostępniania: trzy wyglądy, zawsze w rozmiarze relacji =====
+const STYLE_BANERA = { plakat: 'Plakat', bilet: 'Bilet', plyta: 'Płyta' };
+const RELACJA = [1080, 1920];
+async function banerDoUdostepnienia(d, imie, typ, idTypu, styl) {
+    await wczytajCzcionki();
+    const [W, H] = RELACJA, c = document.createElement('canvas'), x = c.getContext('2d'), m = +d.miesiac.slice(5) - 1, rok = d.miesiac.slice(0, 4);
     const [, , TLO, TUSZ] = typ, ileDni = Object.keys(d.dni).length, systemowa = getComputedStyle(document.body).fontFamily, top = d.sale[0];
     c.width = W; c.height = H;
     // Pisze tekst najwyżej tak szeroki jak maks i oddaje użyty rozmiar.
@@ -1663,72 +1790,49 @@ async function banerDoUdostepnienia(d, imie, typ, idTypu, styl, format) {
 
     if (styl === 'plakat') {
         x.fillStyle = TLO; x.fillRect(0, 0, W, H);
-        if (poziom) {
-            await znak(TUSZ, 1440, 540, 560);
-            pisz(podpis, 80, 150, 54, { kolor: TUSZ, maks: 860 });
-            pisz(typ[0], 72, 470, 300, { pismo: typ[5], kolor: TUSZ, maks: 860, zejscie: 130 });
-            siatka(80, 690, 440, 190, 92, TUSZ);
-            pisz('Samorząd Solnej', W - 60, H - 48, 32, { kolor: TUSZ, wyr: 'right' });
-        } else {
-            const r = H > 1500 ? 510 : 340;
-            await znak(TUSZ, H > 1500 ? W / 2 : W - r - 40, r + (H > 1500 ? 60 : 30), r);
-            const y = H > 1500 ? 1390 : 900;
-            pisz(podpis, 70, y - (H > 1500 ? 260 : 210), 56, { kolor: TUSZ, maks: 940 });
-            pisz(typ[0], 62, y, 290, { pismo: typ[5], kolor: TUSZ, maks: 950, zejscie: H > 1500 ? 88 : 70 });
-            siatka(70, y + (H > 1500 ? 170 : 140), 490, H > 1500 ? 170 : 150, H > 1500 ? 98 : 84, TUSZ);
-            pisz('Samorząd Solnej', 70, H - 46, 32, { kolor: TUSZ });
-        }
+        await znak(TUSZ, W / 2, 570, 510);
+        pisz(podpis, 70, 1130, 56, { kolor: TUSZ, maks: 940 });
+        pisz(typ[0], 62, 1390, 290, { pismo: typ[5], kolor: TUSZ, maks: 950, zejscie: 88 });
+        siatka(70, 1560, 490, 170, 98, TUSZ);
+        pisz('Samorząd Solnej', 70, H - 46, 32, { kolor: TUSZ });
     } else if (styl === 'bilet') {
         x.fillStyle = TLO; x.fillRect(0, 0, W, H);
         await znak(TUSZ, W / 2, H / 2, Math.max(W, H) * .62, .1);
         // Bilet z wycięciami na linii oderwania.
-        const bw = poziom ? 1640 : 900, bh = poziom ? 760 : H > 1500 ? 1560 : 1190, r = 44, wc = 38;
-        x.save(); x.translate(W / 2, H / 2); x.rotate(poziom ? -.025 : -.035); x.translate(-bw / 2, -bh / 2);
-        const linia = poziom ? bw * .73 : bh * .735;
+        const bw = 900, bh = 1560, r = 44, wc = 38;
+        x.save(); x.translate(W / 2, H / 2); x.rotate(-.035); x.translate(-bw / 2, -bh / 2);
+        const linia = bh * .735;
         x.save(); x.shadowColor = 'rgba(0,0,0,.28)'; x.shadowBlur = 60; x.shadowOffsetY = 26; x.fillStyle = '#fff'; x.beginPath();
         x.moveTo(r, 0);
-        if (poziom) { x.lineTo(linia - wc, 0); x.arc(linia, 0, wc, Math.PI, 0, true); }
         x.lineTo(bw - r, 0); x.arcTo(bw, 0, bw, r, r);
-        if (!poziom) { x.lineTo(bw, linia - wc); x.arc(bw, linia, wc, -Math.PI / 2, Math.PI / 2, true); }
+        x.lineTo(bw, linia - wc); x.arc(bw, linia, wc, -Math.PI / 2, Math.PI / 2, true);
         x.lineTo(bw, bh - r); x.arcTo(bw, bh, bw - r, bh, r);
-        if (poziom) { x.lineTo(linia + wc, bh); x.arc(linia, bh, wc, 0, Math.PI, true); }
         x.lineTo(r, bh); x.arcTo(0, bh, 0, bh - r, r);
-        if (!poziom) { x.lineTo(0, linia + wc); x.arc(0, linia, wc, Math.PI / 2, -Math.PI / 2, true); }
+        x.lineTo(0, linia + wc); x.arc(0, linia, wc, Math.PI / 2, -Math.PI / 2, true);
         x.lineTo(0, r); x.arcTo(0, 0, r, 0, r); x.closePath(); x.fill(); x.restore();
         const C = '#0b0b0b', S = '#5c5c63', pad = 70;
         x.strokeStyle = '#b9b9bf'; x.lineWidth = 5; x.setLineDash([4, 20]); x.lineCap = 'round'; x.beginPath();
-        if (poziom) { x.moveTo(linia, 60); x.lineTo(linia, bh - 60); } else { x.moveTo(60, linia); x.lineTo(bw - 60, linia); }
+        x.moveTo(60, linia); x.lineTo(bw - 60, linia);
         x.stroke(); x.setLineDash([]);
         const kreski = (px, py, w, h) => { x.fillStyle = C; let k = px, i = 0; while (k < px + w - 14) { const g = 4 + (i * 7 % 4) * 4; x.fillRect(k, py, g, h); k += g + 6 + (i * 5 % 3) * 4; i++; } };
         const pary = [['Wykonanie', imie || 'solo'], ['Termin', data], ['Miejsce', duzaLitera(nazwaSali(top.nr))], ['Dni', String(ileDni)]];
         // Kolorowe pole ze znakiem na bilecie.
         const pole = async (px, py, w, h) => { x.save(); prost(px, py, w, h, 30); x.clip(); x.fillStyle = TLO; x.fillRect(px, py, w, h); await znak(TUSZ, px + w / 2, py + h / 2, Math.min(w, h) * .43); x.restore(); };
         const wiersze = (px, py, szer, wys) => pary.forEach(([a, b], i) => { const kx = px + (i % 2) * szer, ky = py + Math.floor(i / 2) * wys; pisz(a, kx, ky, 30, { kolor: S }); pisz(b, kx, ky + 50, 46, { kolor: C, maks: szer - 30, waga: 700 }); });
-        if (poziom) {
-            await pole(pad, pad, 400, bh - 2 * pad);
-            pisz('Samorząd Solnej przedstawia', 530, 120, 36, { kolor: S, maks: 620 });
-            pisz(typ[0], 524, 330, 210, { pismo: typ[5], kolor: C, maks: linia - 590, zejscie: 95 });
-            wiersze(530, 470, 330, 125);
-            pisz(liczbaPL(d.minuty), linia + 60, 210, 120, { pismo: 'Unbounded', kolor: C, maks: bw - linia - 120 });
-            pisz(odmiana(d.minuty, 'minuta', 'minuty', 'minut') + ' ćwiczenia', linia + 60, 270, 36, { kolor: S, maks: bw - linia - 120 });
-            kreski(linia + 60, 360, bw - linia - 120, 320);
-        } else {
-            const wp = H > 1500 ? 560 : 300;
-            await pole(pad, pad, bw - 2 * pad, wp);
-            const y = pad + wp + 74;
-            pisz('Samorząd Solnej przedstawia', pad, y, 36, { kolor: S });
-            pisz(typ[0], pad - 6, y + 180, 210, { pismo: typ[5], kolor: C, maks: bw - 2 * pad, zejscie: 52 });
-            wiersze(pad, y + 262, (bw - 2 * pad) / 2, 110);
-            const dolY = linia + (bh - linia) / 2;
-            pisz(liczbaPL(d.minuty), pad, dolY + 22, 130, { pismo: 'Unbounded', kolor: C, maks: 400 });
-            pisz(odmiana(d.minuty, 'minuta', 'minuty', 'minut') + ' ćwiczenia', pad, dolY + 78, 36, { kolor: S });
-            kreski(pad + 430, linia + 66, bw - 2 * pad - 430, bh - linia - 132);
-        }
+        await pole(pad, pad, bw - 2 * pad, 560);
+        const y = pad + 634;
+        pisz('Samorząd Solnej przedstawia', pad, y, 36, { kolor: S });
+        pisz(typ[0], pad - 6, y + 180, 210, { pismo: typ[5], kolor: C, maks: bw - 2 * pad, zejscie: 52 });
+        wiersze(pad, y + 262, (bw - 2 * pad) / 2, 110);
+        const dolY = linia + (bh - linia) / 2;
+        pisz(liczbaPL(d.minuty), pad, dolY + 22, 130, { pismo: 'Unbounded', kolor: C, maks: 400 });
+        pisz(odmiana(d.minuty, 'minuta', 'minuty', 'minut') + ' ćwiczenia', pad, dolY + 78, 36, { kolor: S });
+        kreski(pad + 430, linia + 66, bw - 2 * pad - 430, bh - linia - 132);
         x.restore();
     } else {
         // Płyta: każdy krąg to jeden dzień miesiąca, a długość łuku to czas ćwiczenia.
         x.fillStyle = TLO; x.fillRect(0, 0, W, H);
-        const R = poziom ? 500 : H > 1500 ? 500 : 440, cx = poziom ? W - 545 : W / 2, cy = poziom ? H / 2 : R + (H > 1500 ? 90 : 40), kolor = jasnosc(TLO) < .19 ? TUSZ : TLO, ile = new Date(+rok, m + 1, 0).getDate(), naj = Math.max(...Object.values(d.dni));
+        const R = 500, cx = W / 2, cy = 590, kolor = jasnosc(TLO) < .19 ? TUSZ : TLO, ile = new Date(+rok, m + 1, 0).getDate(), naj = Math.max(...Object.values(d.dni));
         x.fillStyle = '#0b0b0b'; x.beginPath(); x.arc(cx, cy, R, 0, 7); x.fill();
         const wew = R * .36, krok = (R * .95 - wew) / ile; x.lineCap = 'round';
         for (let i = 0; i < ile; i++) {
@@ -1738,25 +1842,18 @@ async function banerDoUdostepnienia(d, imie, typ, idTypu, styl, format) {
         }
         x.fillStyle = kolor; x.beginPath(); x.arc(cx, cy, R * .31, 0, 7); x.fill();
         await znak(jasnosc(TLO) < .19 ? TLO : TUSZ, cx, cy, R * .23);
-        if (poziom) {
-            pisz(podpis, 80, 150, 50, { kolor: TUSZ, maks: 700 });
-            pisz(typ[0], 72, 400, 240, { pismo: typ[5], kolor: TUSZ, maks: 730, zejscie: 130 });
-            siatka(80, 620, 380, 180, 78, TUSZ);
-            pisz('Każdy krąg to jeden dzień miesiąca', 80, H - 56, 30, { kolor: TUSZ, maks: 700 });
-        } else {
-            const duzy = H > 1500, y = cy + R + (duzy ? 110 : 66);
-            pisz(podpis, 70, y, duzy ? 52 : 42, { kolor: TUSZ, maks: 940 });
-            pisz(typ[0], 64, y + (duzy ? 210 : 142), duzy ? 230 : 150, { pismo: typ[5], kolor: TUSZ, maks: 950, zejscie: duzy ? 70 : 52 });
-            if (duzy) { siatka(70, y + 350, 490, 165, 84, TUSZ); pisz('Samorząd Solnej', 70, H - 46, 32, { kolor: TUSZ }); }
-            else liczby.slice(0, 3).forEach(([a, b], i) => { const kx = 70 + [0, 400, 690][i]; pisz(a, kx, y + 252, 66, { pismo: 'Unbounded', kolor: TUSZ, maks: [360, 250, 320][i] }); pisz(['minut', 'dni', 'ulubiona sala'][i] === 'minut' ? odmiana(d.minuty, 'minuta', 'minuty', 'minut') : b, kx, y + 294, 30, { kolor: TUSZ, maks: [360, 270, 320][i] }); });
-        }
+        const y = cy + R + 110;
+        pisz(podpis, 70, y, 52, { kolor: TUSZ, maks: 940 });
+        pisz(typ[0], 64, y + 210, 230, { pismo: typ[5], kolor: TUSZ, maks: 950, zejscie: 70 });
+        siatka(70, y + 350, 490, 165, 84, TUSZ);
+        pisz('Samorząd Solnej', 70, H - 46, 32, { kolor: TUSZ });
     }
     return new Promise(res => c.toBlob(res, 'image/png'));
 }
 
 
 function konfetti(el) {
-    if (bezRuchu.matches) return;
+    if (bezRuchu.matches || pracownia) return;
     const kolory = ['var(--m1)', 'var(--m2)', 'var(--m3)', 'var(--m5)', 'var(--m6)', '#fff'], pole = document.createElement('div');
     pole.className = 'konfetti'; el.appendChild(pole);
     for (let i = 0; i < 60; i++) {
@@ -1771,6 +1868,7 @@ function konfetti(el) {
 // Animacja krok po kroku, która staje razem z przytrzymaniem palca. f dostaje postęp od 0 do 1.
 // Kolor ikon u góry i półprzezroczyste kółko pod nimi, żeby nie ginęły na obrazkach.
 function ustawTusz(k) {
+    if (pracownia) { pracownia.style.setProperty('--podpis', k); return; }
     const o = wrOkno(); o.style.setProperty('--tusz', k);
     const [r, g, b] = (getComputedStyle(o.querySelector('.wr-gora')).color.match(/[\d.]+/g) || [255, 255, 255]).map(Number);
     o.style.setProperty('--pod-ikona', r * .3 + g * .59 + b * .11 > 128 ? 'rgba(0, 0, 0, .6)' : 'rgba(255, 255, 255, .62)');
@@ -1913,7 +2011,7 @@ window.zamknijPodsumowanie = function() {
 
 // Największe słowo wypełnia szerokość ekranu, ale nigdy z niej nie wychodzi. Szerokie nagłówki zmniejszają się, aż zmieszczą się w linii.
 function dopasujTeksty(el) {
-    const r = wrOkno().querySelector('.wr-ramka');
+    const r = ramkaWr();
     el.querySelectorAll('.olbrzym:not(.szukanie)').forEach(o => {
         const bylo = o.dataset.licz ? o.innerText : null; o.style.fontSize = '';
         if (o.dataset.licz) o.innerText = liczbaPL(+o.dataset.licz);

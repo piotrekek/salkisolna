@@ -1149,10 +1149,9 @@ function zdejmijKlucz(k, klucz) {
 // Trzy wahadła o różnej długości, żeby sąsiednie klucze nie ruszały się identycznie.
 function uruchomRuchKluczy() {
     if (!window.DeviceMotionEvent) return;
-    const pole = document.getElementById('kontener-klasyczny'), guzik = document.getElementById('ruch-kluczy');
-    // Nowy Chrome też ma requestPermission, więc iPhone'a poznajemy po nazwie, a nie po tej funkcji.
+    const pole = document.getElementById('kontener-klasyczny');
+    // O zgodę na czujnik nie pytamy: gdzie telefon daje go sam, tam klucze się ruszają.
     const iPhone = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
-    const moznaPytac = typeof DeviceMotionEvent.requestPermission === 'function';
     const wahadla = [11, 15, 20].map(sila => ({ sila, kat: 0, pred: 0 }));
     let ax = 0, spoczynek = 0, klatka = 0, przed = 0, dziala = false;
     const widac = () => !document.hidden && document.body.dataset.widok === 'salki' && obecnaWizualizacja !== 'fizyczna' && !bezRuchu.matches;
@@ -1179,7 +1178,7 @@ function uruchomRuchKluczy() {
     const czujnik = e => {
         const a = e.accelerationIncludingGravity;
         if (!a || a.x === null) return;
-        const pierwszy = !dziala; if (pierwszy) { dziala = true; guzik.classList.add('ukryta'); }
+        const pierwszy = !dziala; dziala = true;
         // iPhone podaje wartości z odwrotnym znakiem, a w poziomie osie są obrócone.
         const z = iPhone ? -1 : 1, o = ((screen.orientation && screen.orientation.angle) || 0) * Math.PI / 180, x = a.x * z, y = a.y * z;
         ax += (x * Math.cos(o) - y * Math.sin(o) - ax) * (pierwszy ? 1 : .6);
@@ -1188,18 +1187,6 @@ function uruchomRuchKluczy() {
         if (Math.abs(ax - spoczynek) > .6 && widac()) { przed = performance.now(); klatka = requestAnimationFrame(krok); } else spoczynek += (ax - spoczynek) * .05;
     };
     window.addEventListener('devicemotion', czujnik);
-    if (!moznaPytac || !navigator.maxTouchPoints) return;
-    // Telefon, który pyta o zgodę (iPhone), robi to tylko po dotknięciu ekranu.
-    const zapytaj = async () => {
-        let wynik = 'denied';
-        try { wynik = await DeviceMotionEvent.requestPermission(); } catch (e) { /* Przeglądarka odmówiła bez pytania. */ }
-        if (wynik === 'granted') localStorage.setItem('posm_ruch_kluczy', '1'); else localStorage.removeItem('posm_ruch_kluczy');
-        guzik.classList.toggle('ukryta', wynik === 'granted');
-        return wynik;
-    };
-    guzik.onclick = async () => { if (await zapytaj() !== 'granted') pokazAlert('Bez ruchu', 'Telefon nie dał zgody na czujnik ruchu. Zamknij aplikację, otwórz ją jeszcze raz i zezwól.'); };
-    // Android zwykle nadaje od razu. Dopiero gdy przez chwilę jest cisza, trzeba poprosić o zgodę.
-    setTimeout(() => { if (dziala) return; if (localStorage.getItem('posm_ruch_kluczy')) document.addEventListener('click', () => { if (!dziala) zapytaj(); }, { once: true }); else guzik.classList.remove('ukryta'); }, 1500);
 }
 window.addEventListener('DOMContentLoaded', uruchomRuchKluczy);
 
