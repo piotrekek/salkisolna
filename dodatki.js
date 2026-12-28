@@ -325,18 +325,18 @@ function wczytajCzcionki() {
 // ===== Każdy miesiąc wygląda inaczej: kolory, czcionki, przejścia, powitanie, drobiny w powietrzu i podkład =====
 // Sześć kolorów tła i kolor nocy. Odcienie i kolory napisów liczą się same, żeby wszystko było czytelne.
 const TEMATY = [
-    { k: ['#7fe3ff', '#ff5a5f', '#eaf4ff', '#1b2cc1', '#cbb9ff', '#a9f0e0'], noc: '#060b1f', wejscie: 'szron', drobiny: 'snieg', przejscia: ['romb', 'zaluzje', 'kolo'], witaj: 'Ciepłe powitanie,', zdanie: 'Na szybach mróz, a w salach grał Twój styczeń.', akordy: ['A3+C4+E4', 'F3+A3+C4', 'C4+E4+G4', 'G3+B3+D4'], bpm: 92, barwa: 'dzwonki', rytm: 1 },
-    { k: ['#ff5cab', '#ff3b2f', '#ffd166', '#5a1fd1', '#ffb8dc', '#8fe4ff'], noc: '#1d0619', wejscie: 'serpentyny', drobiny: 'konfetti', przejscia: ['skos', 'klawisze', 'romb'], witaj: 'Karnawałowe cześć,', zdanie: 'Serpentyny w górę. Oto luty w Twoim wykonaniu.', akordy: ['D3+F3+A3+C4', 'G3+B3+D4+F4', 'C4+E4+G4+B4', 'A3+C#4+E4+G4'], bpm: 116, barwa: 'gitara', rytm: 2 },
-    { k: ['#a6ee4d', '#ff7a59', '#fff07a', '#00685e', '#ffc2e2', '#9fe8ff'], noc: '#04140f', wejscie: 'kra', drobiny: 'okruchy', przejscia: ['drzwi', 'kolo', 'fala'], witaj: 'Lód puścił,', zdanie: 'Kra ruszyła, a razem z nią Twój marzec.', akordy: ['C4+E4+G4', 'E3+G3+B3', 'F3+A3+C4', 'G3+B3+D4'], bpm: 100, barwa: 'pizz', rytm: 1 },
-    { k: ['#5cbcff', '#ff6b9a', '#ffe94a', '#0a3fd1', '#e3c8ff', '#a8f0c6'], noc: '#07101f', wejscie: 'parasol', drobiny: 'deszcz', przejscia: ['zaluzje', 'kolo', 'skos'], witaj: 'Zapraszamy pod parasol,', zdanie: 'Kwiecień plecień, a muzyka gra w każdą pogodę.', akordy: ['F3+A3+C4', 'A3+C4+E4', 'D3+F3+A3', 'A#3+D4+F4'], bpm: 88, barwa: 'fortepian', rytm: 0 },
-    { k: ['#ff9ad5', '#f4442e', '#fff0a8', '#0f6b3a', '#d3f58f', '#b4dcff'], noc: '#0c1508', wejscie: 'kwiat', drobiny: 'platki', przejscia: ['kolo', 'fala', 'romb'], witaj: 'Pięknie dziś kwitnie,', zdanie: 'Maj rozwinął się nuta po nucie.', akordy: ['G3+B3+D4', 'B3+D4+F#4', 'C4+E4+G4', 'D4+F#4+A4'], bpm: 106, barwa: 'harfa', rytm: 1 },
-    { k: ['#ff6a4f', '#ff9d2e', '#ffe14a', '#006fcc', '#ffc4b8', '#8df0d6'], noc: '#1c0806', wejscie: 'kurtyna', drobiny: 'swietliki', przejscia: ['klawisze', 'skos', 'drzwi'], witaj: 'Kurtyna w górę,', zdanie: 'Ostatni akt roku szkolnego. Przed Tobą czerwiec.', akordy: ['D4+F#4+A4', 'A3+C#4+E4', 'B3+D4+F#4', 'G3+B3+D4'], bpm: 120, barwa: 'gitara', rytm: 2 },
-    { k: ['#16d5d0', '#ff7440', '#ffdf5e', '#0051c9', '#ffd0a6', '#b2f2ff'], noc: '#021420', wejscie: 'morze', drobiny: 'banki', przejscia: ['fala', 'kolo', 'zaluzje'], witaj: 'Ahoj,', zdanie: 'Fala odpłynęła i odsłoniła Twój lipiec.', akordy: ['C4+E4+G4', 'A3+C4+E4', 'F3+A3+C4', 'G3+B3+D4'], bpm: 108, barwa: 'marimba', rytm: 2 },
-    { k: ['#ffb800', '#f0532f', '#ffe9a8', '#3a1c9c', '#ffa98f', '#b7e26a'], noc: '#140b26', wejscie: 'perseidy', drobiny: 'gwiazdy', przejscia: ['kolo', 'romb', 'skos'], witaj: 'Pomyśl życzenie,', zdanie: 'Spadają gwiazdy, a pod nimi Twój sierpień.', akordy: ['E3+G3+B3', 'C4+E4+G4', 'G3+B3+D4', 'D4+F#4+A4'], bpm: 84, barwa: 'dzwonki', rytm: 0 },
-    { k: ['#f7c531', '#ea5237', '#fff5d6', '#1d5c43', '#f3b7a1', '#a9d3f5'], noc: '#0e1a15', wejscie: 'tablica', drobiny: 'samoloty', przejscia: ['skos', 'drzwi', 'klawisze'], witaj: 'Dzień dobry po wakacjach,', zdanie: 'Tablica starta. Zaczynamy od września.', akordy: ['A#3+D4+F4', 'G3+A#3+D4', 'D#3+G3+A#3', 'F3+A3+C4'], bpm: 104, barwa: 'fortepian', rytm: 1 },
-    { k: ['#ff8a1f', '#dd3a26', '#ffcf3d', '#5b1a3a', '#f7b58c', '#c9d66b'], noc: '#1a0d05', wejscie: 'liscie', drobiny: 'liscie', przejscia: ['fala', 'skos', 'kolo'], witaj: 'Wiatr rozwiał liście,', zdanie: 'Pod spodem leżał Twój październik.', akordy: ['D3+F3+A3', 'A#3+D4+F4', 'F3+A3+C4', 'C4+E4+G4'], bpm: 90, barwa: 'pizz', rytm: 1 },
-    { k: ['#ffcb85', '#ff6240', '#f1e9d2', '#2a3a8f', '#d9b8ff', '#a5c7cf'], noc: '#0d0f17', wejscie: 'latarnia', drobiny: 'mgla', przejscia: ['drzwi', 'romb', 'fala'], witaj: 'Wejdź do ciepła,', zdanie: 'Za oknem mgła, a tu świeci Twój listopad.', akordy: ['A3+C4+E4+G4', 'D3+F3+A3+C4', 'G3+B3+D4', 'C4+E4+G4+B4'], bpm: 78, barwa: 'fortepian', rytm: 0 },
-    { k: ['#ff5148', '#2fc277', '#ffd86b', '#0b4a38', '#ffc9c2', '#cfeeff'], noc: '#051a14', wejscie: 'prezent', drobiny: 'snieg', przejscia: ['kolo', 'klawisze', 'zaluzje'], witaj: 'Szczęśliwego nowego roku,', zdanie: 'Ale najpierw rozpakuj swój grudzień.', akordy: ['C4+E4+G4', 'A3+C4+E4', 'D3+F3+A3', 'G3+B3+D4'], bpm: 104, barwa: 'dzwonki', rytm: 3 }
+    { k: ['#7fe3ff', '#ff5a5f', '#eaf4ff', '#1b2cc1', '#cbb9ff', '#a9f0e0'], noc: '#060b1f', wejscie: 'szron', drobiny: 'snieg', przejscia: ['romb', 'zaluzje', 'kolo'], witaj: 'Ciepłe powitanie,', zdanie: 'Na szybach mróz, a w salach grał Twój styczeń.', barwa: 'dzwonki' },
+    { k: ['#ff5cab', '#ff3b2f', '#ffd166', '#5a1fd1', '#ffb8dc', '#8fe4ff'], noc: '#1d0619', wejscie: 'serpentyny', drobiny: 'konfetti', przejscia: ['skos', 'klawisze', 'romb'], witaj: 'Karnawałowe cześć,', zdanie: 'Serpentyny w górę. Oto luty w Twoim wykonaniu.', barwa: 'gitara' },
+    { k: ['#a6ee4d', '#ff7a59', '#fff07a', '#00685e', '#ffc2e2', '#9fe8ff'], noc: '#04140f', wejscie: 'kra', drobiny: 'okruchy', przejscia: ['drzwi', 'kolo', 'fala'], witaj: 'Lód puścił,', zdanie: 'Kra ruszyła, a razem z nią Twój marzec.', barwa: 'pizz' },
+    { k: ['#5cbcff', '#ff6b9a', '#ffe94a', '#0a3fd1', '#e3c8ff', '#a8f0c6'], noc: '#07101f', wejscie: 'parasol', drobiny: 'deszcz', przejscia: ['zaluzje', 'kolo', 'skos'], witaj: 'Zapraszamy pod parasol,', zdanie: 'Kwiecień plecień, a muzyka gra w każdą pogodę.', barwa: 'fortepian' },
+    { k: ['#ff9ad5', '#f4442e', '#fff0a8', '#0f6b3a', '#d3f58f', '#b4dcff'], noc: '#0c1508', wejscie: 'kwiat', drobiny: 'platki', przejscia: ['kolo', 'fala', 'romb'], witaj: 'Pięknie dziś kwitnie,', zdanie: 'Maj rozwinął się nuta po nucie.', barwa: 'harfa' },
+    { k: ['#ff6a4f', '#ff9d2e', '#ffe14a', '#006fcc', '#ffc4b8', '#8df0d6'], noc: '#1c0806', wejscie: 'kurtyna', drobiny: 'swietliki', przejscia: ['klawisze', 'skos', 'drzwi'], witaj: 'Kurtyna w górę,', zdanie: 'Ostatni akt roku szkolnego. Przed Tobą czerwiec.', barwa: 'gitara' },
+    { k: ['#16d5d0', '#ff7440', '#ffdf5e', '#0051c9', '#ffd0a6', '#b2f2ff'], noc: '#021420', wejscie: 'morze', drobiny: 'banki', przejscia: ['fala', 'kolo', 'zaluzje'], witaj: 'Ahoj,', zdanie: 'Fala odpłynęła i odsłoniła Twój lipiec.', barwa: 'marimba' },
+    { k: ['#ffb800', '#f0532f', '#ffe9a8', '#3a1c9c', '#ffa98f', '#b7e26a'], noc: '#140b26', wejscie: 'perseidy', drobiny: 'gwiazdy', przejscia: ['kolo', 'romb', 'skos'], witaj: 'Pomyśl życzenie,', zdanie: 'Spadają gwiazdy, a pod nimi Twój sierpień.', barwa: 'dzwonki' },
+    { k: ['#f7c531', '#ea5237', '#fff5d6', '#1d5c43', '#f3b7a1', '#a9d3f5'], noc: '#0e1a15', wejscie: 'tablica', drobiny: 'samoloty', przejscia: ['skos', 'drzwi', 'klawisze'], witaj: 'Dzień dobry po wakacjach,', zdanie: 'Tablica starta. Zaczynamy od września.', barwa: 'fortepian' },
+    { k: ['#ff8a1f', '#dd3a26', '#ffcf3d', '#5b1a3a', '#f7b58c', '#c9d66b'], noc: '#1a0d05', wejscie: 'liscie', drobiny: 'liscie', przejscia: ['fala', 'skos', 'kolo'], witaj: 'Wiatr rozwiał liście,', zdanie: 'Pod spodem leżał Twój październik.', barwa: 'pizz' },
+    { k: ['#ffcb85', '#ff6240', '#f1e9d2', '#2a3a8f', '#d9b8ff', '#a5c7cf'], noc: '#0d0f17', wejscie: 'latarnia', drobiny: 'mgla', przejscia: ['drzwi', 'romb', 'fala'], witaj: 'Wejdź do ciepła,', zdanie: 'Za oknem mgła, a tu świeci Twój listopad.', barwa: 'fortepian' },
+    { k: ['#ff5148', '#2fc277', '#ffd86b', '#0b4a38', '#ffc9c2', '#cfeeff'], noc: '#051a14', wejscie: 'prezent', drobiny: 'snieg', przejscia: ['kolo', 'klawisze', 'zaluzje'], witaj: 'Szczęśliwego nowego roku,', zdanie: 'Ale najpierw rozpakuj swój grudzień.', barwa: 'dzwonki' }
 ];
 const naRgb = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
 const zmieszaj = (a, b, ile) => { const x = naRgb(a), y = naRgb(b); return '#' + x.map((v, i) => Math.round(v + (y[i] - v) * ile).toString(16).padStart(2, '0')).join(''); };
@@ -459,6 +459,10 @@ const BARWY = {
     fortepian: { h: [1, .5, .3, .18, .1, .06, .04, .02], a: .004, zanik: 1.5, f: 3600, dwa: 1.5, s: .75 },
     dzwonki: { h: [1, 0, 0, .3, 0, 0, 0, 0, 0, .12], a: .002, zanik: .9, f: 9000, s: .5 },
     marimba: { h: [1, 0, 0, .32, 0, 0, 0, 0, 0, .06], a: .002, zanik: .35, f: 4000, s: .85 },
+    // Barwy podkładu: miękka poduszka, piano elektryczne i okrągły bas.
+    poduszka: { h: [1, .34, .16, .07, .03], a: .5, r: 1.4, f: 900, dwa: 9, s: .6 },
+    rodos: { h: [1, .16, .05, .12, .02], a: .006, zanik: 2, f: 1700, dwa: 3, s: .8, blysk: .5 },
+    podbas: { h: [1, .3, .06], a: .02, zanik: 1.5, f: 420, s: .9 },
     gitara: { struna: [.5, .996] }, harfa: { struna: [.45, .9975] }, klawesyn: { struna: [1, .996] }, bas: { struna: [.3, .997] }, pizz: { struna: [.35, .985] }
 };
 const GLOS_INSTRUMENTU = { skrzypce: 'smyczek', altowka: 'smyczek', wiolonczela: 'smyczek', kontrabas: 'smyczek', bas: 'bas', gitara: 'gitara', harfa: 'harfa', klawesyn: 'klawesyn', organy: 'organy', akordeon: 'akordeon', fortepian: 'fortepian', flet: 'flet', klarnet: 'klarnet', oboj: 'oboj', fagot: 'fagot', saksofon: 'saksofon', trabka: 'trabka', puzon: 'puzon', waltornia: 'waltornia', perkusja: 'marimba', spiew: 'spiew', lutnictwo: 'smyczek', dyrygentura: 'smyczek', realizator: 'synt', nuty: 'fortepian' };
@@ -504,13 +508,14 @@ function obudzDzwiek() {
         if (!AC) return false;
         // Na iPhonie dźwięk miesza się z muzyką w tle zamiast ją wyłączać.
         try { if (navigator.audioSession) navigator.audioSession.type = 'ambient'; } catch (e) { /* Starsze Safari. */ }
-        const c = dzwiek.ctx = new AC(), sr = c.sampleRate, glowna = dzwiek.glowna = c.createGain(), lim = c.createDynamicsCompressor(), pog = c.createConvolver(), mokro = c.createGain(), ir = c.createBuffer(2, sr * 1.9, sr);
-        for (let k = 0; k < 2; k++) { const b = ir.getChannelData(k); for (let i = 0; i < b.length; i++) b[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / b.length, 3.2); }
+        const c = dzwiek.ctx = new AC(), sr = c.sampleRate, glowna = dzwiek.glowna = c.createGain(), lim = c.createDynamicsCompressor(), pog = c.createConvolver(), mokro = c.createGain(), ir = c.createBuffer(2, sr * 2.6, sr);
+        for (let k = 0; k < 2; k++) { const b = ir.getChannelData(k); let ciemny = 0; for (let i = 0; i < b.length; i++) { const p = i / b.length; ciemny += ((Math.random() * 2 - 1) - ciemny) * (.75 - .6 * p); b[i] = ciemny * Math.min(1, i / 500) * Math.pow(1 - p, 2.6); } }
         pog.buffer = ir; mokro.gain.value = .2; glowna.gain.value = .85; lim.threshold.value = -14;
         glowna.connect(lim); lim.connect(c.destination); mokro.connect(pog); pog.connect(glowna);
         dzwiek.muzyka = c.createGain(); dzwiek.efekty = c.createGain(); dzwiek.efekty.gain.value = .8;
         for (const g of [dzwiek.muzyka, dzwiek.efekty]) { g.connect(glowna); g.connect(mokro); }
         const sz = dzwiek.szum = c.createBuffer(1, sr * 2, sr), b = sz.getChannelData(0); for (let i = 0; i < b.length; i++) b[i] = Math.random() * 2 - 1;
+        dzwiek.przestrzen = c.createGain(); dzwiek.przestrzen.gain.value = .5; dzwiek.przestrzen.connect(pog);
         dzwiek.fale = {}; dzwiek.struny = {};
     }
     if (dzwiek.ctx.state !== 'running') dzwiek.ctx.resume().catch(() => {});
@@ -553,8 +558,29 @@ function beben(rodzaj, kiedy, sila, cel) {
     const B = { w: { od: 1900, dl: .16, sila: sila * .5, q: .8 }, h: { od: 8200, dl: .05, sila: sila * .22, typ: 'highpass' }, z: { od: 6400, dl: .12, sila: sila * .2, q: 9 } };
     return szum({ ...B[rodzaj], kiedy, cel });
 }
-// Podkład: cztery akordy w kółko, w barwie i tempie miesiąca. Rytm z szesnastu kroków.
-const RYTMY = [{}, { k: 'x.......x.......', h: '..x...x...x...x.' }, { k: 'x..x....x..x....', w: '....x.......x...', h: 'x.x.x.x.x.x.x.x.' }, { k: 'x.......x.......', z: 'x.x.x.x.x.x.x.x.' }];
+// Podkład: spokojna pętla ośmiu akordów, w każdym miesiącu inna. Warstwy dochodzą po kolei, a melodia gra z przerwami.
+const PODKLADY = [
+    ['Am9 Fmaj7 Cmaj7 G6 Am9 Dm7 Fmaj7 E7', 84], ['Dm9 G7 Cmaj7 Am7 Dm9 G7 Em7 A7', 104], ['Cmaj7 Em7 Fmaj7 G6 Am7 Em7 Fmaj7 G7', 94], ['Fmaj7 Am7 Dm9 A#maj7 Gm7 C7 Fmaj7 C7', 80],
+    ['Gmaj7 Bm7 Cmaj7 D6 Em7 Bm7 Am7 D7', 94], ['Dmaj7 A6 Bm7 Gmaj7 Em7 A7 Dmaj7 A7', 102], ['Cmaj7 Am7 Fmaj7 G6 Dm7 G7 Em7 Am7', 98], ['Em9 Cmaj7 G6 D6 Am7 Bm7 Cmaj7 D7', 76],
+    ['A#maj7 Gm7 D#maj7 F6 Dm7 Gm7 Cm7 F7', 92], ['Dm9 A#maj7 Fmaj7 C6 Gm7 Dm7 A#maj7 A7', 82], ['Am9 Dm9 G7 Cmaj7 Fmaj7 Dm7 E7 Am7', 74], ['Cmaj7 Am7 Dm7 G7 Em7 Am7 Fmaj7 G7', 90]
+];
+const SKLAD_AKORDU = { maj7: [4, 7, 11, 14], m7: [0, 3, 7, 10], m9: [0, 3, 7, 10], 7: [0, 4, 7, 10], 6: [0, 4, 7, 9] };
+// Każdy akord układa się jak najbliżej poprzedniego, tak jak pod ręką pianisty.
+function akordyPodkladu(m) {
+    let poprz = [60, 64, 67, 71];
+    return PODKLADY[m][0].split(' ').map(z => {
+        const [, n, r] = z.match(/^([A-G]#?)(.*)$/), pc = (POLTONY[n[0]] + (n[1] ? 1 : 0)) % 12, kl = SKLAD_AKORDU[r].map(x => (pc + x) % 12), srodek = poprz.reduce((a, b) => a + b) / 4 * .5 + 64 * .5;
+        const uklad = kl.map(k => { let w = k + 60; while (w - srodek > 6) w -= 12; while (srodek - w > 6) w += 12; return w; }).sort((a, b) => a - b);
+        poprz = uklad; return { bas: pc + (pc > 4 ? 24 : 36), uklad };
+    });
+}
+// Melodie: [krok w takcie, który dźwięk akordu, długość]. Puste takty to oddech.
+const MOTYWY = [
+    [[[0, 2, 6], [6, 3, 4], [10, 1, 6]], [[4, 2, 8]], [[0, 3, 6], [6, 2, 2], [8, 1, 8]], []],
+    [[[2, 1, 4], [6, 2, 4], [10, 3, 6]], [], [[2, 3, 4], [6, 2, 4], [12, 0, 4]], [[4, 1, 10]]],
+    [[[0, 3, 10], [12, 2, 4]], [[0, 1, 12]], [[0, 2, 6], [8, 3, 6]], []]
+];
+const PULS = [[[0, 1], [6, .6]], [[0, 1], [7, .55], [10, .7]], [[0, .9], [3, .5], [8, .75]]];
 function uciszMuzyke(czas = .9) {
     const g = dzwiek.grane; dzwiek.grane = null;
     if (!g) return;
@@ -569,17 +595,33 @@ function nowaMuzyka(rodzaj, sila) {
 function grajPodklad(m, moc = 1) {
     if (!slychac()) return;
     if (dzwiek.grane && dzwiek.grane.rodzaj === 'podklad') { dzwiek.grane.szyna.gain.setTargetAtTime(.34 * moc, dzwiek.ctx.currentTime, .4); return; }
-    const T = TEMATY[m], g = nowaMuzyka('podklad', .34 * moc), krok16 = 15 / T.bpm, akordy = T.akordy.map(a => a.split('+').map(naMidi)), R = RYTMY[T.rytm], ARP = [0, 2, 1, 2, 3, 2, 1, 2];
+    const T = TEMATY[m], g = nowaMuzyka('podklad', .34 * moc), krok16 = 15 / PODKLADY[m][1], akordy = akordyPodkladu(m), puls = PULS[m % 3], motyw = MOTYWY[Math.floor(m / 2) % 3];
+    const barwa = ['pizz', 'gitara', 'marimba'].includes(T.barwa) ? 'rodos' : T.barwa === 'fortepian' ? 'dzwonki' : T.barwa;
+    // Wspólny filtr zaokrągla górę, a pogłos daje przestrzeń.
+    const filtr = dzwiek.ctx.createBiquadFilter(); filtr.type = 'lowpass'; filtr.frequency.value = 4200; filtr.Q.value = .3;
+    const wej = dzwiek.ctx.createGain(); wej.connect(filtr); filtr.connect(g.szyna); g.szyna.connect(dzwiek.przestrzen);
     let krok = 0, kiedy = dzwiek.ctx.currentTime + .15;
     const planuj = () => {
         if (dzwiek.ctx.state !== 'running') return;
         if (kiedy < dzwiek.ctx.currentTime) kiedy = dzwiek.ctx.currentTime + .05;
-        g.zrodla = g.zrodla.slice(-60);
+        g.zrodla = g.zrodla.slice(-90);
         while (kiedy < dzwiek.ctx.currentTime + .45) {
-            const w = krok % 16, takt = Math.floor(krok / 16), a = akordy[takt % 4], dod = z => g.zrodla.push(...[].concat(z));
-            if (w === 0) { dod(ton('bas', a[0] - 12, kiedy, krok16 * 9, .5, g.szyna)); if (takt % 8 > 3) a.slice(0, 3).forEach(n => dod(ton('smyczek', n, kiedy, krok16 * 15.5, .09, g.szyna))); }
-            if (w % 2 === 0) { const i = ARP[w / 2], n = i < a.length ? a[i] : a[0] + 12; dod(ton(T.barwa, n + 12, kiedy, krok16 * 2, w % 8 ? .22 : .32, g.szyna)); }
-            if (takt > 1) for (const b in R) if (R[b][w] === 'x') dod(beben(b, kiedy, .5, g.szyna));
+            const w = krok % 16, takt = Math.floor(krok / 16), a = akordy[takt % 8], dod = z => g.zrodla.push(...[].concat(z));
+            // Lekki swing i drobne nierówności, żeby nie brzmiało jak maszyna.
+            const c = kiedy + (w % 2 ? krok16 * .16 : 0) + Math.random() * .008, oddech = takt % 16 > 13;
+            if (w === 0) a.uklad.forEach(n => dod(ton('poduszka', n, kiedy, krok16 * 14.5, .1, wej)));
+            for (const [k, s] of puls) if (w === k) a.uklad.forEach((n, i) => dod(ton('rodos', n, c + i * .014, krok16 * 4, .15 * s, wej)));
+            if (takt > 1 && !oddech) {
+                if (w === 0) dod(ton('podbas', a.bas, kiedy, krok16 * 7, .5, wej));
+                if (w === 10) dod(ton('podbas', a.bas + (takt % 2 ? 12 : 7), c, krok16 * 4, .3, wej));
+            }
+            if (takt > 3 && !oddech) {
+                if (w === 0 || w === 8 && takt % 2 || w === 10 && !(takt % 2)) dod(beben('k', kiedy, w ? .26 : .36, wej));
+                if (w === 4 || w === 12) dod(szum({ od: 1500, dl: .13, sila: .11, q: .7, kiedy: c, cel: wej }));
+                if (w % 2 === 0) dod(szum({ od: 5200, dl: .05, sila: w % 4 ? .045 : .025, q: 1.2, kiedy: c, cel: wej }));
+            }
+            // Cztery takty melodii, cztery takty ciszy.
+            if (takt > 3 && takt % 8 < 4) for (const [k, i, dl] of motyw[takt % 4]) if (w === k) dod(ton(barwa, a.uklad[i] + 12, c, krok16 * dl, .17, wej));
             krok++; kiedy += krok16;
         }
     };
@@ -787,9 +829,9 @@ async function otwieraniePaczek(el, dalej, paczki, nazwaMies) {
         g.classList.add('srodek'); mow('Przeciągnij palcem po pasku, żeby rozerwać.');
         await czekaj(el, n === 1 ? 1300 : 650);
         await rozrywanie(el, stol, g, mow);
-        g.disabled = true; g.classList.add('rozdarta'); zadrzyj(70); efekt('rozdarcie');
+        mow(''); g.disabled = true; g.classList.add('rozdarta'); zadrzyj(70); efekt('rozdarcie');
         const blask = document.createElement('i'); blask.className = 'blask'; blask.style.setProperty('--k', p.kolor); stol.prepend(blask);
-        await czekaj(el, 550);
+        await czekaj(el, 780);
         const pole = document.createElement('div'); pole.className = 'wylosowane';
         pole.innerHTML = p.karty.map((k, j) => kartaLos(k, j - .5)).join(''); stol.appendChild(pole);
         await odwracanieKart(el, stol, [...pole.children], p.karty, mow);
@@ -831,11 +873,7 @@ function noweEkrany(d, w) {
     const { m, rok, imie, instrument, lista, ileDni, top, godzin, duzo, dniMiesiaca } = w, u = UTWORY[instrument] || UTWORY.nuty, E = {}, maksDnia = Math.max(...Object.values(d.dni)), rekordowy = +Object.keys(d.dni).find(k => d.dni[k] === maksDnia).slice(1);
     const nazwaInstrumentu = String(probnyInstrument || zalogowanyUczen.instrument || '').trim();
 
-    // --- Początek: dźwięk, zamek i obsada
-    E.sluchawki = { id: 'sluchawki', tlo: 'var(--noc)', tusz: '#fff', pismo: 'Righteous', czas: 0, muzyka: 'cisza', html: `<div class="sluchawki" aria-hidden="true"><svg viewBox="0 0 300 260"><path d="M48 168V132a102 102 0 0 1 204 0v36" fill="none" stroke="currentColor" stroke-width="15" stroke-linecap="round"/><rect x="24" y="146" width="50" height="92" rx="23" fill="var(--m2)"/><rect x="226" y="146" width="50" height="92" rx="23" fill="var(--m2)"/>${ciag(9, i => `<rect class="slup-dzwieku" style="--i:${i}" x="${94 + i * 13}" y="150" width="7" height="${[24, 44, 66, 40, 84, 52, 70, 38, 22][i]}" rx="3.5" fill="var(--m${i % 6 + 1})" transform="translate(0 ${-[24, 44, 66, 40, 84, 52, 70, 38, 22][i] / 2 + 40})"/>`)}</svg></div>
-        <h2 class="duzy">To podsumowanie gra</h2><p class="pozniej" style="--po:.700s">Weź słuchawki albo podgłośnij telefon. Na iPhonie wyłącz tryb cichy.</p><div class="dwa-guziki"><button type="button" class="wr-btn" data-glos="1">Z dźwiękiem</button><button type="button" class="wr-btn cicha" data-glos="0">Po cichu</button></div>`,
-        start: el => el.querySelectorAll('[data-glos]').forEach(b => { b.onclick = () => { const stan = wr; ustawDzwiek(b.dataset.glos === '1'); efekt('brawo'); klatki(el, 350, p => { if (p === 1 && wr === stan) pokazEkranPodsumowania(1); }); }; }) };
-
+    // --- Początek: zamek i obsada
     E.zamek = { id: 'zamek', tlo: 'var(--m6)', tusz: 'var(--t6)', pismo: 'Unbounded', czas: 0, muzyka: 'cisza', html: `<button type="button" class="zamek" aria-label="Przekręć klucz"><svg viewBox="0 0 240 400" aria-hidden="true"><rect x="45" y="8" width="150" height="236" rx="44" fill="var(--t6)"/><circle cx="120" cy="104" r="26" fill="var(--m3)"/><path d="M107 120h26l12 66h-50z" fill="var(--m3)"/><g class="klucz-w-zamku" color="var(--m2)"><g transform="translate(180 392) rotate(180)">${KSZTALT_KLUCZA}</g></g></svg></button><h2 class="duzy">Otwórz ${MIESIACE[m]}</h2><p class="pozniej" style="--po:.900s">Stuknij klucz.</p>`,
         start: el => {
             const g = el.querySelector('.zamek'), klucz = el.querySelector('.klucz-w-zamku'), stan = wr; let ruszony = false;
@@ -967,10 +1005,10 @@ function ekranyPodsumowania(d) {
 
     const instrument = rozpoznajInstrument(probnyInstrument || String(zalogowanyUczen.instrument || '')), kurtyna = temat.wejscie === 'kurtyna';
     const N = noweEkrany(d, { m, rok, imie, instrument, lista, ileDni, top, godzin, duzo, dniMiesiaca }), dodaj = (...id) => id.forEach(x => { if (N[x]) ekrany.push(N[x]); });
-    dodaj('sluchawki', 'zamek');
-    ekrany.push({ id: 'powitanie', tlo: 'var(--m1)', tusz: 'var(--t1)', pismo: 'Style Script', czas: 11000, muzyka: 'wlasna', pada: true, html: `<div class="scena-koncertu" aria-hidden="true"><svg viewBox="0 0 360 170">${RYSUNKI[instrument]()}</svg></div>
+    dodaj('zamek');
+    ekrany.push({ id: 'powitanie', tlo: 'var(--m1)', tusz: 'var(--t1)', pismo: 'Style Script', czas: 12000, muzyka: 'wlasna', pada: true, odrazu: true, html: `<div class="scena-koncertu" aria-hidden="true"><svg viewBox="0 0 360 170">${RYSUNKI[instrument]()}</svg></div>
         ${kurtyna ? '<div class="kurtyna" aria-hidden="true"><i class="lewa"></i><i class="prawa"></i><b class="lambrekin"></b><u class="reflektor"></u></div>' : ''}
-        <p class="maly" style="animation-delay:3.600s">${temat.witaj}</p><h2 class="olbrzym" style="--n:${imie.length + 1};--od:3.900s">${literki(imie + '!')}</h2><p class="pozniej" style="--po:5.200s">${temat.zdanie}</p><p class="podpowiedz">Stuknij albo przesuń w lewo, żeby iść dalej. Przytrzymaj, żeby zatrzymać.</p>`,
+        <p class="maly" style="animation-delay:4.400s">${temat.witaj}</p><h2 class="olbrzym" style="--n:${imie.length + 1};--od:4.700s">${literki(imie + '!')}</h2><p class="pozniej" style="--po:6s">${temat.zdanie}</p><p class="podpowiedz">Stuknij albo przesuń w lewo, żeby iść dalej. Przytrzymaj, żeby zatrzymać.</p>`,
         start: el => {
             uciszMuzyke(.4); efekt('strojenie');
             if (!kurtyna) plotno(el, (x, t, W, H) => { const o = odcinek(t, 2, 4.3); if (o < 1) { x.save(); WEJSCIA[temat.wejscie](x, o, t, W, H, temat.k, temat.noc); x.restore(); } }, 'na-wierzchu');
@@ -1406,43 +1444,48 @@ function pokazEkranPodsumowania(nr) {
     const el = document.createElement('section');
     el.className = 'wr-ekran wr-' + e.id;
     el.style.cssText = `background:${e.tlo};color:${e.tusz};--tlo-ekranu:${e.tlo}${e.pismo && czcionkiGotowe ? `;--pismo:"${e.pismo}";--waga:${WAGA_PISMA[e.pismo] || 400};--odstep:-.01em` : ''}`;
-    el.innerHTML = e.html;
+    const plynnie = stary && !bezRuchu.matches && !wr.szybko, aktualny = () => wr === stan && stan.nr === nr && !el.nextElementSibling;
     wr.scena.appendChild(el);
-    wr.okno.style.setProperty('--tusz', e.tusz);
     wr.okno.querySelectorAll('.wr-paski b').forEach((b, i) => { b.style.transform = `scaleX(${i < nr ? 1 : 0})`; });
     // Trzy przejścia na zmianę, inne w każdym miesiącu. Koło rośnie z miejsca dotknięcia.
     const [px, py] = wstecz ? [8, 50] : wr.punkt, przejscie = wstecz ? 'kolo' : TEMATY[wr.m].przejscia[nr % 3];
     muzykaEkranu(e);
-    if (stary && !bezRuchu.matches && !wr.szybko) {
-        if (e.id !== 'powitanie') efekt('ruch', przejscie);
-        const ruch = przejscie === 'kolo' ? [{ clipPath: `circle(0% at ${px}% ${py}%)` }, { clipPath: `circle(150% at ${px}% ${py}%)` }] : Array.from({ length: 19 }, (_, k) => ({ clipPath: PRZEJSCIA[przejscie](k / 18) }));
-        el.animate(ruch, { duration: 820, easing: 'cubic-bezier(.6, 0, .2, 1)' }).onfinish = () => { while (el.previousElementSibling) el.previousElementSibling.remove(); };
-    } else while (el.previousElementSibling) el.previousElementSibling.remove();
-
-    // Największe słowo zawsze wypełnia szerokość ekranu, ale nigdy z niej nie wychodzi.
-    el.querySelectorAll('.olbrzym').forEach(o => {
-        if (o.dataset.licz) o.innerText = liczbaPL(+o.dataset.licz);
-        const r = wr.okno.querySelector('.wr-ramka'), szer = r.clientWidth * .86, teraz = parseFloat(getComputedStyle(o).fontSize);
-        o.style.fontSize = Math.floor(Math.min(r.clientWidth * .46, r.clientHeight * .24, teraz * szer / o.offsetWidth)) + 'px';
-    });
-    // Szerokie czcionki: nagłówek zmniejsza się, aż najdłuższe słowo zmieści się w linii.
-    el.querySelectorAll('.duzy').forEach(o => { for (let i = 0; i < 14 && o.scrollWidth > o.clientWidth + 2; i++) o.style.fontSize = parseFloat(getComputedStyle(o).fontSize) * .94 + 'px'; });
-    el.querySelectorAll('[data-licz]').forEach(l => {
-        const cel = +l.dataset.licz;
-        l.innerText = '0';
-        let tyk = -1;
-        klatki(el, 3000, p => { l.innerText = liczbaPL(cel * (1 - Math.pow(1 - p, 4))); const k = Math.floor((1 - Math.pow(1 - p, 3)) * 16); if (k !== tyk && p < 1) { tyk = k; efekt('licz', k / 16); } }, +l.dataset.po || 1300);
-    });
-    const odliczaj = ms => {
-        if (wr !== stan || stan.nr !== nr) return;
-        const b = wr.okno.querySelectorAll('.wr-paski b')[nr];
-        if (bezRuchu.matches) { b.style.transform = 'scaleX(1)'; return; } // Bez ruchu ekran czeka na dotknięcie.
-        wr.pasek = b.animate([{ transform: 'scaleX(0)' }, { transform: 'scaleX(1)' }], { duration: ms, fill: 'forwards' });
-        wr.pasek.onfinish = () => { if (wr === stan && stan.nr === nr) { stan.punkt = [50, 100]; pokazEkranPodsumowania(nr + 1); } };
-    };
-    if (e.pada) plotno(el, (x, t, W, H) => rysujDrobiny(x, t, W, H, wr ? wr.m : 0, .6 * Math.min(1, t)), 'pod-spodem');
-    if (e.start) e.start(el, odliczaj);
-    if (e.czas) odliczaj(e.czas); else if (nr === wr.ekrany.length - 1) wr.okno.querySelectorAll('.wr-paski b')[nr].style.transform = 'scaleX(1)';
+    const kolorIkon = () => { if (aktualny()) wr.okno.style.setProperty('--tusz', e.tusz); };
+    if (!plynnie) { while (el.previousElementSibling) el.previousElementSibling.remove(); kolorIkon(); wypelnij(); return; }
+    // Najpierw znika stara treść, potem wjeżdża czyste tło, a dopiero na nim pojawia się nowa. Nic się nie nakłada.
+    if (e.id !== 'powitanie') efekt('ruch', przejscie);
+    [...stary.children].forEach(x => x.animate([{ opacity: getComputedStyle(x).opacity }, { opacity: 0 }], { duration: 150, fill: 'forwards', easing: 'ease-out' }));
+    if (e.odrazu) wypelnij();
+    const ruch = przejscie === 'kolo' ? [{ clipPath: `circle(0% at ${px}% ${py}%)` }, { clipPath: `circle(150% at ${px}% ${py}%)` }] : Array.from({ length: 19 }, (_, k) => ({ clipPath: PRZEJSCIA[przejscie](k / 18) }));
+    setTimeout(kolorIkon, 380);
+    el.animate(ruch, { duration: 520, delay: 130, fill: 'backwards', easing: 'cubic-bezier(.5, 0, .2, 1)' }).onfinish = () => { while (el.previousElementSibling) el.previousElementSibling.remove(); if (!e.odrazu && aktualny()) wypelnij(); };
+    function wypelnij() {
+        el.innerHTML = e.html;
+        // Największe słowo zawsze wypełnia szerokość ekranu, ale nigdy z niej nie wychodzi.
+        el.querySelectorAll('.olbrzym').forEach(o => {
+            if (o.dataset.licz) o.innerText = liczbaPL(+o.dataset.licz);
+            const r = wr.okno.querySelector('.wr-ramka'), szer = r.clientWidth * .86, teraz = parseFloat(getComputedStyle(o).fontSize);
+            o.style.fontSize = Math.floor(Math.min(r.clientWidth * .46, r.clientHeight * .24, teraz * szer / o.offsetWidth)) + 'px';
+        });
+        // Szerokie czcionki: nagłówek zmniejsza się, aż najdłuższe słowo zmieści się w linii.
+        el.querySelectorAll('.duzy').forEach(o => { for (let i = 0; i < 14 && o.scrollWidth > o.clientWidth + 2; i++) o.style.fontSize = parseFloat(getComputedStyle(o).fontSize) * .94 + 'px'; });
+        el.querySelectorAll('[data-licz]').forEach(l => {
+            const cel = +l.dataset.licz;
+            l.innerText = '0';
+            let tyk = -1;
+            klatki(el, 3000, p => { l.innerText = liczbaPL(cel * (1 - Math.pow(1 - p, 4))); const k = Math.floor((1 - Math.pow(1 - p, 3)) * 16); if (k !== tyk && p < 1) { tyk = k; efekt('licz', k / 16); } }, +l.dataset.po || 1300);
+        });
+        const odliczaj = ms => {
+            if (wr !== stan || stan.nr !== nr) return;
+            const b = wr.okno.querySelectorAll('.wr-paski b')[nr];
+            if (bezRuchu.matches) { b.style.transform = 'scaleX(1)'; return; } // Bez ruchu ekran czeka na dotknięcie.
+            wr.pasek = b.animate([{ transform: 'scaleX(0)' }, { transform: 'scaleX(1)' }], { duration: ms, fill: 'forwards' });
+            wr.pasek.onfinish = () => { if (wr === stan && stan.nr === nr) { stan.punkt = [50, 100]; pokazEkranPodsumowania(nr + 1); } };
+        };
+        if (e.pada) plotno(el, (x, t, W, H) => rysujDrobiny(x, t, W, H, wr ? wr.m : 0, .6 * Math.min(1, t)), 'pod-spodem');
+        if (e.start) e.start(el, odliczaj);
+        if (e.czas) odliczaj(e.czas); else if (nr === wr.ekrany.length - 1) wr.okno.querySelectorAll('.wr-paski b')[nr].style.transform = 'scaleX(1)';
+    }
 }
 
 window.addEventListener('DOMContentLoaded', () => {

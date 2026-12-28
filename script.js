@@ -1144,7 +1144,7 @@ function zdejmijKlucz(k, klucz) {
     duch.classList.add('duch'); duch.setAttribute('aria-hidden', 'true'); k.appendChild(duch);
     duch.animate([{ transform: 'none', opacity: 1 }, { transform: 'translateY(-9px) rotate(8deg)', opacity: 1, offset: .35 }, { transform: 'translate(8px, 34px) rotate(30deg)', opacity: 0 }], { duration: 620, easing: 'cubic-bezier(.4, 0, .6, 1)' }).onfinish = () => duch.remove();
 }
-// Klucze wiszą jak naprawdę: przechylenie telefonu je odchyla, a potrząśnięcie nimi trzęsie.
+// Klucze reagują na ruch telefonu, a nie na to, jak jest trzymany: gdy telefon się zatrzyma, wracają do pionu.
 // Trzy wahadła o różnej długości, żeby sąsiednie klucze nie ruszały się identycznie.
 function uruchomRuchKluczy() {
     if (!window.DeviceMotionEvent) return;
@@ -1153,28 +1153,38 @@ function uruchomRuchKluczy() {
     const iPhone = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
     const moznaPytac = typeof DeviceMotionEvent.requestPermission === 'function';
     const wahadla = [11, 15, 20].map(sila => ({ sila, kat: 0, pred: 0 }));
-    let ax = 0, ay = 9.8, klatka = 0, przed = 0, dziala = false;
+    let ax = 0, spoczynek = 0, klatka = 0, przed = 0, dziala = false;
     const widac = () => !document.hidden && document.body.dataset.widok === 'salki' && obecnaWizualizacja !== 'fizyczna' && !bezRuchu.matches;
     const krok = t => {
         const dt = Math.min(.032, (t - przed) / 1000 || .016); przed = t;
-        let spokoj = true;
+        // Położenie, w którym telefon się zatrzymał, po chwili staje się nowym zerem.
+        spoczynek += (ax - spoczynek) * Math.min(1, dt / .55);
+        const ruch = ax - spoczynek;
+        let spokoj = Math.abs(ruch) < .35;
+        wahadla.forEach(w => {
+            const sila = w.sila * (ruch * Math.cos(w.kat) - 9.8 * Math.sin(w.kat)) - 14 * w.kat;
+            w.pred = Math.max(-16, Math.min(16, w.pred + (sila - 4.2 * w.pred) * dt)); w.kat += w.pred * dt;
+            if (Math.abs(w.kat) > .012 || Math.abs(w.pred) > .12) spokoj = false;
+        });
+        const dalej = !spokoj && widac();
         wahadla.forEach((w, i) => {
-            const sila = w.sila * (ax * Math.cos(w.kat) - ay * Math.sin(w.kat)) - 14 * w.kat;
-            w.pred = Math.max(-16, Math.min(16, w.pred + (sila - 3.2 * w.pred) * dt)); w.kat += w.pred * dt;
-            if (Math.abs(sila) > 2.5 || Math.abs(w.pred) > .06) spokoj = false;
+            if (!dalej) w.kat = w.pred = 0;
             // Klucz odchyla się najwyżej o 40 stopni, więc nie wychodzi poza kafelek.
             pole.style.setProperty('--wiatr' + i, (40 * Math.tanh(w.kat / .7)).toFixed(1) + 'deg');
         });
-        klatka = spokoj || !widac() ? 0 : requestAnimationFrame(krok);
+        if (!dalej) spoczynek = ax;
+        klatka = dalej ? requestAnimationFrame(krok) : 0;
     };
     const czujnik = e => {
         const a = e.accelerationIncludingGravity;
         if (!a || a.x === null) return;
-        if (!dziala) { dziala = true; guzik.classList.add('ukryta'); }
+        const pierwszy = !dziala; if (pierwszy) { dziala = true; guzik.classList.add('ukryta'); }
         // iPhone podaje wartości z odwrotnym znakiem, a w poziomie osie są obrócone.
         const z = iPhone ? -1 : 1, o = ((screen.orientation && screen.orientation.angle) || 0) * Math.PI / 180, x = a.x * z, y = a.y * z;
-        ax += (x * Math.cos(o) - y * Math.sin(o) - ax) * .6; ay += (x * Math.sin(o) + y * Math.cos(o) - ay) * .6;
-        if (!klatka && widac() && wahadla.some(w => Math.abs(w.sila * (ax * Math.cos(w.kat) - ay * Math.sin(w.kat)) - 14 * w.kat) > 5)) { przed = performance.now(); klatka = requestAnimationFrame(krok); }
+        ax += (x * Math.cos(o) - y * Math.sin(o) - ax) * (pierwszy ? 1 : .6);
+        if (pierwszy) spoczynek = ax;
+        if (klatka) return;
+        if (Math.abs(ax - spoczynek) > .6 && widac()) { przed = performance.now(); klatka = requestAnimationFrame(krok); } else spoczynek += (ax - spoczynek) * .05;
     };
     window.addEventListener('devicemotion', czujnik);
     if (!moznaPytac || !navigator.maxTouchPoints) return;

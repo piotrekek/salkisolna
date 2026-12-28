@@ -42,12 +42,12 @@
 .podsumowanie :focus-visible { outline-color: currentColor; }
 .wr-ekran { position: absolute; inset: 0; padding: calc(84px + env(safe-area-inset-top)) 7cqw calc(9cqh + env(safe-area-inset-bottom)); display: flex; flex-direction: column; justify-content: flex-end; overflow: hidden; }
 .wr-ekran > * { position: relative; }
-.wr-ekran .maly { font-size: clamp(19px, 5.6cqw, 28px); font-weight: 600; letter-spacing: -.02em; line-height: 1.2; animation: w-gore .7s var(--ruch) .25s both; }
+.wr-ekran .maly { font-size: clamp(19px, 5.6cqw, 28px); font-weight: 600; letter-spacing: -.02em; line-height: 1.2; animation: w-gore .7s var(--ruch) .05s both; }
 .wr-ekran .sredni { font-size: clamp(22px, 7cqw, 36px); font-weight: 650; letter-spacing: -.03em; line-height: 1.1; animation: w-gore .7s var(--ruch) 1.2s both; }
 .wr-ekran .pozniej { margin-top: 3cqh; font-size: clamp(18px, 5cqw, 25px); font-weight: 500; line-height: 1.32; letter-spacing: -.01em; min-height: 4em; animation: w-gore .9s var(--ruch) var(--po, 3.6s) both; }
 .wr-ekran .olbrzym { width: max-content; font-size: calc(86cqw / (var(--n) * .6)); line-height: 1.04; font-weight: 700; letter-spacing: -.06em; white-space: nowrap; margin-left: -.03em; }
 .wr-ekran .duzy { font-size: clamp(38px, 13cqw, 68px); line-height: .98; font-weight: 700; letter-spacing: -.05em; text-wrap: balance; }
-.wr-ekran .duzy:not(.mocny) { animation: w-gore .8s var(--ruch) .25s both; }
+.wr-ekran .duzy:not(.mocny) { animation: w-gore .8s var(--ruch) .05s both; }
 .wr-ekran .mocny { font-size: clamp(48px, 17cqw, 92px); margin-top: 1cqh; }
 .liczba { font-variant-numeric: tabular-nums; }
 .wyraz { display: inline-block; white-space: nowrap; }
@@ -198,11 +198,11 @@
 .typ-tlo { position: absolute !important; inset: 0; clip-path: circle(0% at 50% 34%); }
 .odkryte .typ-tlo { clip-path: circle(150% at 50% 34%); transition: clip-path .9s cubic-bezier(.6, 0, .2, 1); }
 .losowanie, .emblemat { position: absolute !important; top: 11cqh; left: 50%; width: min(90cqw, 43cqh); aspect-ratio: 1; translate: -50% 0; overflow: visible; }
-.losowanie { animation: wyskok 1s cubic-bezier(.2, 1.3, .4, 1) .5s both; transition: scale .5s, opacity .3s; }
+.losowanie { animation: wyskok 1s cubic-bezier(.2, 1.3, .4, 1) .5s both; transition: scale .3s, opacity .2s; }
 .losowanie path { transition: fill .3s; }
 .odkryte .losowanie { scale: 2.6; opacity: 0; }
 .emblemat { visibility: hidden; }
-.odkryte .emblemat { visibility: visible; animation: wyskok 1.3s cubic-bezier(.2, 1.4, .35, 1) .15s both; }
+.odkryte .emblemat { visibility: visible; animation: wyskok 1.3s cubic-bezier(.2, 1.4, .35, 1) .35s both; }
 .typ-nazwa { display: grid; min-height: 19cqh; align-items: end; }
 .typ-nazwa > * { grid-area: 1 / 1; }
 .wr-typ h2, .wr-typ .pozniej { visibility: hidden; }
@@ -266,7 +266,7 @@
 .scena-koncertu svg { width: 84%; overflow: visible; }
 .wr-powitanie .olbrzym { line-height: 1.25; }
 .wr-ekran.wr-powitanie .pozniej { min-height: 2.7em; margin-top: 1cqh; }
-.podpowiedz { margin-top: 1.5cqh; font-size: clamp(14px, 3.8cqw, 17px); font-weight: 600; opacity: .8; animation: w-gore .9s var(--ruch) 6.5s both; }
+.podpowiedz { margin-top: 1.5cqh; font-size: clamp(14px, 3.8cqw, 17px); font-weight: 600; opacity: .8; animation: w-gore .9s var(--ruch) 7.2s both; }
 .kurtyna { position: absolute !important; inset: 0; z-index: 3; pointer-events: none; overflow: hidden; }
 .kurtyna i { position: absolute; top: 0; bottom: 0; width: 51%; background: repeating-linear-gradient(90deg, #6f0912 0, #b21623 3.4cqw, #e0333b 5.4cqw, #a3101c 8cqw, #6f0912 10cqw); }
 .kurtyna i::after { content: ''; position: absolute; inset: auto 0 0; height: 4cqh; background: repeating-linear-gradient(90deg, var(--m3) 0 1.1cqw, #d99a00 1.1cqw 1.6cqw); }
@@ -315,8 +315,8 @@
 .paczka.odsunieta { transform: translate(calc(var(--x) * 230%), 40%) rotate(calc(var(--x) * 40deg)); opacity: 0; }
 .paczka.srodek { transform: scale(1.600); z-index: 3; }
 .paczka.rozdarta { animation: none; }
-.rozdarta .gora { animation: oderwij .75s cubic-bezier(.2, .6, .5, 1) forwards; }
-.rozdarta .dol { animation: opadnij .8s cubic-bezier(.6, 0, .8, .6) .5s forwards; }
+.rozdarta .gora { animation: oderwij .5s cubic-bezier(.2, .6, .5, 1) forwards; }
+.rozdarta .dol { animation: opadnij .5s cubic-bezier(.6, 0, .8, .6) .25s forwards; }
 @keyframes oderwij { to { transform: translate(calc(var(--kier, 1) * 70%), -330%) scaleX(var(--kier, 1)) rotate(70deg); opacity: 0; } }
 .rozdarta .swiatlo { opacity: 0; transition: opacity .3s; }
 @keyframes opadnij { to { transform: translateY(170%) rotate(-9deg); opacity: 0; } }
@@ -426,12 +426,6 @@
 .wr-btn.cicha { background: color-mix(in srgb, currentColor 16%, transparent); color: inherit; }
 .wr-final .wr-btn.cicha { background: #2a2a2a; color: #fff; }
 
-.sluchawki { flex: 1; min-height: 0; display: grid; place-items: center; }
-.sluchawki svg { width: min(74cqw, 44cqh); overflow: visible; }
-.slup-dzwieku { transform-box: fill-box; transform-origin: center; animation: slup-dzwieku .7s ease-in-out calc(var(--i) * -190ms) infinite alternate; }
-@keyframes slup-dzwieku { from { scale: 1 .3; } }
-.wr-ekran.wr-sluchawki .pozniej { min-height: 0; margin-bottom: 3cqh; }
-.dwa-guziki { display: flex; gap: 10px; animation: w-gore .8s var(--ruch) .9s both; }
 
 .zamek { flex: 1; min-height: 0; display: grid; place-items: center; width: 100%; color: inherit; }
 .zamek svg { height: 100%; max-height: 58cqh; max-width: 100%; overflow: visible; }
@@ -482,7 +476,7 @@
 .budynek div { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 0 5cqw 0 31cqw; transition: background .5s, color .5s; }
 .budynek div + div { border-top: 3px solid var(--d1); }
 .budynek b { font-size: clamp(17px, 5.2cqw, 26px); font-weight: 650; }
-.budynek span { font-family: var(--pismo, inherit); font-weight: var(--waga, 700); font-size: min(9.5cqw, 6cqh); opacity: 0; transition: opacity .5s; }
+.budynek span { font-family: var(--pismo, inherit); font-weight: var(--waga, 700); font-size: min(8.4cqw, 5.4cqh); opacity: 0; transition: opacity .5s; }
 .dojechala .budynek span { opacity: 1; }
 .dojechala .budynek .cel { background: var(--m1); color: var(--t1); }
 .kabina { position: absolute; left: 5cqw; top: 0; width: 20cqw; height: 33.33%; padding: 1.2cqh 0; display: flex; gap: 3px; }
@@ -538,7 +532,7 @@
 .zestaw .karta-los { filter: none; scale: 1; }
 
 @container (max-height: 640px) {
-    .wr-ekran.wr-zdrapka .pozniej, .wr-ekran.wr-sluchawki .pozniej { font-size: 16px; }
+    .wr-ekran.wr-zdrapka .pozniej { font-size: 16px; }
     .zamiast { gap: 1cqh; }
     .lamy { font-size: 14px; gap: 1cqh 4cqw; }
 }
