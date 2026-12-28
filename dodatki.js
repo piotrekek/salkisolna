@@ -238,7 +238,7 @@ function renderujBanery() {
     document.getElementById('baner-konto').innerHTML = html || (pracownik ? '' : `<div class="plytka"><p>Następne podsumowanie ćwiczenia</p><b>1 ${MIESIACA[nastepny.getMonth()]}</b><p>Będzie widoczne przez trzy dni.</p></div>`);
 }
 
-// Typy nazwane od form muzycznych. Pierwszy pasujący wygrywa.
+// Typy nazwane od form muzycznych. Wygrywa najmocniejsza cecha miesiąca.
 const TYPY = {
     nokturn: ['Nokturn', 'Najwięcej grasz wieczorem, kiedy szkoła już cichnie.', '#1c1e5c', '#ffd21f', 'nokturn', 'Limelight'],
     aubada: ['Aubada', 'Tak nazywa się muzyka na powitanie poranka. Ty też zaczynasz wcześnie.', '#ff8a1f', '#3b1300', 'aubada', 'Caprasimo'],
@@ -251,30 +251,29 @@ const TYPY = {
 };
 function typGracza(d) {
     if (d.typ) return d.typ;
-    const suma = d.godziny.reduce((a, b) => a + b, 0) || 1, czesc = (od, doG) => d.godziny.slice(od, doG).reduce((a, b) => a + b, 0) / suma;
-    if (czesc(18, 24) > .5) return 'nokturn';
-    if (czesc(0, 11) > .45) return 'aubada';
-    if (d.najdluzsza.min >= 150) return 'symfonia';
-    if (d.seria >= 8) return 'ostinato';
-    if (d.ileSal >= 7 && d.ileSal / d.sesje > .55) return 'fantazja';
-    if (d.sesje >= 4 && d.sale[0].min / d.minuty > .65) return 'leitmotiv';
-    if (d.minuty / d.sesje < 40) return 'presto';
-    return 'sonata';
+    const suma = d.godziny.reduce((a, b) => a + b, 0) || 1, czesc = (od, doG) => d.godziny.slice(od, doG).reduce((a, b) => a + b, 0) / suma, srednio = d.minuty / d.sesje;
+    // Jedynka oznacza, że cecha jest już wyraźna. Sonata zostaje tylko wtedy, gdy nic się nie wyróżnia.
+    const sila = {
+        nokturn: czesc(18, 24) / .45, aubada: czesc(0, 11) / .4, symfonia: Math.max(d.najdluzsza.min / 150, srednio / 110), ostinato: d.seria / 5,
+        fantazja: d.ileSal > 2 ? d.ileSal / d.sesje / .6 * Math.min(1, d.ileSal / 4) : 0, leitmotiv: d.sesje > 1 ? d.sale[0].min / d.minuty / .7 : 0, presto: 55 / srednio
+    };
+    const [id, ile] = Object.entries(sila).map(([k, v]) => [k, Math.min(1.6, v)]).reduce((a, b) => b[1] > a[1] ? b : a);
+    return ile >= 1 ? id : 'sonata';
 }
 
 function losoweStatystyki(wariant = 'losowe', ktory = '') {
     const los = (a, b) => a + Math.floor(Math.random() * (b - a + 1)), miesiac = ktory ? new Date().getFullYear() - (+ktory > new Date().getMonth() + 1 ? 1 : 0) + '-' + ktory : poprzedniMiesiac(Date.now()), [rok, m] = miesiac.split('-').map(Number), ileDni = new Date(rok, m, 0).getDate();
-    const typ = TYPY[wariant] ? wariant : null, malo = wariant === 'malo', rekord = wariant === 'rekord';
-    const pora = typ === 'nokturn' ? [18, 19] : typ === 'aubada' ? [7, 9] : [12, 18];
-    const pula = [...saleIIst, ...saleIst].sort(() => Math.random() - .5).slice(0, malo ? 1 : typ === 'fantazja' ? 14 : typ === 'leitmotiv' ? 2 : los(4, 8));
+    const typ = TYPY[wariant] ? wariant : null, ksztalt = typ || (wariant === 'losowe' ? Object.keys(TYPY)[los(0, 7)] : ''), malo = wariant === 'malo', rekord = wariant === 'rekord';
+    const pora = ksztalt === 'nokturn' ? [18, 19] : ksztalt === 'aubada' ? [7, 9] : [12, 18];
+    const pula = [...saleIIst, ...saleIst].sort(() => Math.random() - .5).slice(0, malo ? 1 : ksztalt === 'fantazja' ? 14 : ksztalt === 'leitmotiv' ? 2 : los(4, 8));
     const d = { miesiac, minuty: 0, sesje: 0, ileSal: 0, seria: 0, najdluzsza: { min: 0 }, dni: {}, godziny: Array(24).fill(0), tydzien: Array(7).fill(0), sale: [], lista: [] }, sale = {};
     let seria = 0;
-    const szansa = malo ? 0 : rekord || typ === 'ostinato' ? .97 : Math.random() * .4 + .4;
+    const szansa = malo ? 0 : rekord || ksztalt === 'ostinato' ? .97 : ksztalt ? Math.random() * .2 + .15 : Math.random() * .4 + .4;
     for (let dz = 1; dz <= ileDni; dz++) {
         const tyg = (new Date(rok, m - 1, dz).getDay() + 6) % 7;
         if (malo ? dz !== 14 : Math.random() > (tyg > 4 ? szansa * .4 : szansa)) { if (tyg < 5) seria = 0; continue; }
-        const min = malo ? 45 : typ === 'presto' ? los(15, 38) : rekord || typ === 'symfonia' ? los(100, 230) : los(35, 140);
-        const nr = typ === 'leitmotiv' ? pula[Math.random() < .85 ? 0 : 1] : pula[Math.floor(Math.pow(Math.random(), typ === 'fantazja' ? 1 : 1.8) * pula.length)], start = los(...pora) * 60 + los(0, 50);
+        const min = malo ? 45 : ksztalt === 'presto' ? los(15, 38) : rekord || ksztalt === 'symfonia' ? los(100, 230) : los(35, 140);
+        const nr = ksztalt === 'leitmotiv' ? pula[Math.random() < .85 ? 0 : 1] : pula[Math.floor(Math.pow(Math.random(), ksztalt === 'fantazja' ? 1 : 1.8) * pula.length)], start = los(...pora) * 60 + los(0, 50);
         for (let i = 0; i < min; i++) d.godziny[Math.min(23, Math.floor((start + i) / 60))]++;
         d.dni['d' + dz] = min; d.minuty += min; d.sesje++; d.tydzien[tyg] += min; d.lista.push({ d: dz, g: start, nr, min }); sale[nr] = (sale[nr] || 0) + min;
         d.seria = Math.max(d.seria, ++seria);
@@ -470,7 +469,7 @@ const BARWY = {
     // Barwy podkładu: miękka poduszka, piano elektryczne i okrągły bas.
     poduszka: { h: [1, .34, .16, .07, .03], a: .5, r: 1.4, f: 900, dwa: 9, s: .6 },
     rodos: { h: [1, .16, .05, .12, .02], a: .006, zanik: 2, f: 1700, dwa: 3, s: .8, blysk: .5 },
-    podbas: { h: [1, .3, .06], a: .02, zanik: 1.5, f: 420, s: .9 },
+    podbas: { h: [.7, .5, .22, .08], a: .02, zanik: 1.5, f: 620, s: .72 },
     gitara: { struna: [.5, .996] }, harfa: { struna: [.45, .9975] }, klawesyn: { struna: [1, .996] }, bas: { struna: [.3, .997] }, pizz: { struna: [.35, .985] }
 };
 const GLOS_INSTRUMENTU = { skrzypce: 'smyczek', altowka: 'smyczek', wiolonczela: 'smyczek', kontrabas: 'smyczek', bas: 'bas', gitara: 'gitara', harfa: 'harfa', klawesyn: 'klawesyn', organy: 'organy', akordeon: 'akordeon', fortepian: 'fortepian', flet: 'flet', klarnet: 'klarnet', oboj: 'oboj', fagot: 'fagot', saksofon: 'saksofon', trabka: 'trabka', puzon: 'puzon', waltornia: 'waltornia', perkusja: 'marimba', spiew: 'spiew', lutnictwo: 'smyczek', dyrygentura: 'smyczek', realizator: 'synt', rytmika: 'fortepian', jazz: 'rodos', nuty: 'fortepian' };
@@ -573,18 +572,37 @@ function obudzDzwiek() {
         if (!AC) return false;
         // Na iPhonie dźwięk miesza się z muzyką w tle zamiast ją wyłączać.
         try { if (navigator.audioSession) navigator.audioSession.type = 'ambient'; } catch (e) { /* Starsze Safari. */ }
-        const c = dzwiek.ctx = new AC(), sr = c.sampleRate, glowna = dzwiek.glowna = c.createGain(), lim = c.createDynamicsCompressor(), pog = c.createConvolver(), mokro = c.createGain(), ir = c.createBuffer(2, sr * 2.6, sr);
+        let nowy;
+        // Trochę większy zapas próbek: na wolnym telefonie zbyt mały trzeszczy.
+        try { nowy = new AC({ latencyHint: .06 }); } catch (e) { nowy = new AC(); }
+        const c = dzwiek.ctx = nowy, sr = c.sampleRate, glowna = dzwiek.glowna = c.createGain(), lim = c.createDynamicsCompressor(), pog = c.createConvolver(), mokro = c.createGain(), ir = c.createBuffer(2, Math.round(sr * 1.7), sr);
         for (let k = 0; k < 2; k++) { const b = ir.getChannelData(k); let ciemny = 0; for (let i = 0; i < b.length; i++) { const p = i / b.length; ciemny += ((Math.random() * 2 - 1) - ciemny) * (.75 - .6 * p); b[i] = ciemny * Math.min(1, i / 500) * Math.pow(1 - p, 2.6); } }
-        pog.buffer = ir; mokro.gain.value = .2; glowna.gain.value = .85; lim.threshold.value = -14;
-        glowna.connect(lim); lim.connect(c.destination); mokro.connect(pog); pog.connect(glowna);
+        pog.buffer = ir; mokro.gain.value = .2; glowna.gain.value = .85;
+        lim.threshold.value = -12; lim.knee.value = 14; lim.ratio.value = 4; lim.attack.value = .004; lim.release.value = .2;
+        // Małe głośniki rzężą od bardzo niskich tonów, a ponad pełną skalą trzeszczą. Dlatego dół jest odcięty, a szczyty zaokrąglone.
+        const dolny = c.createBiquadFilter(), zapas = c.createGain(), miekko = c.createWaveShaper(), krzywa = new Float32Array(2049);
+        dolny.type = 'highpass'; dolny.frequency.value = 105; dolny.Q.value = .6; zapas.gain.value = .74;
+        for (let i = 0; i < 2049; i++) { const x = i / 1024 - 1, a = Math.abs(x); krzywa[i] = Math.sign(x) * (a < .6 ? a : .6 + .3 * Math.tanh((a - .6) / .3)); }
+        miekko.curve = krzywa; dzwiek.wyjscie = c.createGain();
+        glowna.connect(dolny); dolny.connect(lim); lim.connect(zapas); zapas.connect(miekko); miekko.connect(dzwiek.wyjscie); dzwiek.wyjscie.connect(c.destination); mokro.connect(pog); pog.connect(glowna);
         dzwiek.muzyka = c.createGain(); dzwiek.efekty = c.createGain(); dzwiek.efekty.gain.value = .8;
         for (const g of [dzwiek.muzyka, dzwiek.efekty]) { g.connect(glowna); g.connect(mokro); }
         const sz = dzwiek.szum = c.createBuffer(1, sr * 2, sr), b = sz.getChannelData(0); for (let i = 0; i < b.length; i++) b[i] = Math.random() * 2 - 1;
         dzwiek.przestrzen = c.createGain(); dzwiek.przestrzen.gain.value = .5; dzwiek.przestrzen.connect(pog);
         dzwiek.fale = {}; dzwiek.struny = {};
     }
-    if (dzwiek.ctx.state !== 'running') dzwiek.ctx.resume().catch(() => {});
+    wznowDzwiek();
     return true;
+}
+// Dźwięk zawsze najpierw cichnie, a dopiero potem staje. Urwany w pół fali strzela w głośniku.
+function wznowDzwiek() {
+    const c = dzwiek.ctx, g = dzwiek.wyjscie.gain; clearTimeout(dzwiek.sen);
+    if (c.state !== 'running') c.resume().catch(() => {});
+    g.cancelScheduledValues(c.currentTime); g.setTargetAtTime(1, c.currentTime, .03);
+}
+function uspijDzwiek() {
+    const c = dzwiek.ctx, g = dzwiek.wyjscie.gain; clearTimeout(dzwiek.sen);
+    g.cancelScheduledValues(c.currentTime); g.setTargetAtTime(0, c.currentTime, .018); dzwiek.sen = setTimeout(() => c.suspend(), 130);
 }
 const slychac = () => dzwiek.wl && dzwiek.ctx && !(wr && wr.szybko);
 
@@ -601,7 +619,7 @@ function strunaBufor(m, [jasnoscStr, zanik]) {
 // Jedna nuta. Zwraca źródła, żeby dało się ją uciszyć.
 function ton(barwa, m, kiedy, dl, sila, cel) {
     const c = dzwiek.ctx, B = BARWY[barwa], g = c.createGain(); g.connect(cel);
-    if (B.struna) { const z = c.createBufferSource(), s = strunaBufor(m, B.struna); z.buffer = s.b; z.playbackRate.value = s.wsp; g.gain.setValueAtTime(sila, kiedy); g.gain.setTargetAtTime(0, kiedy + Math.max(dl, .25), .12); z.connect(g); z.start(kiedy); z.stop(kiedy + Math.max(dl, .25) + .8); return [z]; }
+    if (B.struna) { const z = c.createBufferSource(), s = strunaBufor(m, B.struna); z.buffer = s.b; z.playbackRate.value = s.wsp; g.gain.setValueAtTime(0, kiedy); g.gain.linearRampToValueAtTime(sila, kiedy + .003); g.gain.setTargetAtTime(0, kiedy + Math.max(dl, .25), .12); z.connect(g); z.start(kiedy); z.stop(kiedy + Math.max(dl, .25) + .8); return [z]; }
     if (!dzwiek.fale[barwa]) { const re = new Float32Array(B.h.length + 1), im = new Float32Array([0, ...B.h]); dzwiek.fale[barwa] = c.createPeriodicWave(re, im); }
     const f = 440 * Math.pow(2, (m - 69) / 12), filtr = c.createBiquadFilter(), z = [], moc = sila * B.s, koniec = B.zanik ? kiedy + Math.max(dl, B.zanik * 1.6) : kiedy + dl;
     filtr.type = 'lowpass'; filtr.frequency.setValueAtTime(B.blysk ? B.f * (.35 + B.blysk) : B.f, kiedy); if (B.blysk) filtr.frequency.setTargetAtTime(B.f, kiedy, .14); filtr.connect(g);
@@ -619,7 +637,7 @@ function szum({ od, doo = od, dl = .3, sila = .3, q = 1, typ = 'bandpass', kiedy
     z.connect(f); f.connect(g); g.connect(cel); z.start(kiedy, Math.random()); z.stop(kiedy + dl * 1.8 + .1); return z;
 }
 function beben(rodzaj, kiedy, sila, cel) {
-    if (rodzaj === 'k') { const c = dzwiek.ctx, o = c.createOscillator(), g = c.createGain(); o.frequency.setValueAtTime(130, kiedy); o.frequency.exponentialRampToValueAtTime(46, kiedy + .12); g.gain.setValueAtTime(sila, kiedy); g.gain.setTargetAtTime(0, kiedy + .03, .07); o.connect(g); g.connect(cel); o.start(kiedy); o.stop(kiedy + .5); return o; }
+    if (rodzaj === 'k') { const c = dzwiek.ctx, o = c.createOscillator(), g = c.createGain(); o.frequency.setValueAtTime(190, kiedy); o.frequency.exponentialRampToValueAtTime(72, kiedy + .1); g.gain.setValueAtTime(0, kiedy); g.gain.linearRampToValueAtTime(sila * .8, kiedy + .004); g.gain.setTargetAtTime(0, kiedy + .03, .07); o.connect(g); g.connect(cel); o.start(kiedy); o.stop(kiedy + .5); return o; }
     const B = { w: { od: 1900, dl: .16, sila: sila * .5, q: .8 }, h: { od: 8200, dl: .05, sila: sila * .22, typ: 'highpass' }, z: { od: 6400, dl: .12, sila: sila * .2, q: 9 } };
     return szum({ ...B[rodzaj], kiedy, cel });
 }
@@ -636,7 +654,7 @@ function akordyPodkladu(m) {
     return PODKLADY[m][0].split(' ').map(z => {
         const [, n, r] = z.match(/^([A-G]#?)(.*)$/), pc = (POLTONY[n[0]] + (n[1] ? 1 : 0)) % 12, kl = SKLAD_AKORDU[r].map(x => (pc + x) % 12), srodek = poprz.reduce((a, b) => a + b) / 4 * .5 + 64 * .5;
         const uklad = kl.map(k => { let w = k + 60; while (w - srodek > 6) w -= 12; while (srodek - w > 6) w += 12; return w; }).sort((a, b) => a - b);
-        poprz = uklad; return { bas: pc + (pc > 4 ? 24 : 36), uklad };
+        poprz = uklad; return { bas: pc + 36, uklad };
     });
 }
 // Melodie: [krok w takcie, który dźwięk akordu, długość]. Puste takty to oddech.
@@ -659,14 +677,14 @@ function nowaMuzyka(rodzaj, sila) {
     return dzwiek.grane = { rodzaj, szyna, zrodla: [] };
 }
 // Niespodzianka: w czterech na dziesięć otwarć w tle leci muzyka.mp3 zamiast syntezatora. Plik pobiera się dopiero po wylosowaniu.
-const SZANSA_PLIKU = .4, GLOSNOSC_PLIKU = .85;
+const SZANSA_PLIKU = .4, GLOSNOSC_PLIKU = 1.25;
 let probneTlo = '';
 function przygotujPlik() {
     if (dzwiek.plik) return dzwiek.plik;
     const c = dzwiek.ctx, a = new Audio(), komp = c.createDynamicsCompressor(), szyna = c.createGain(), ustep = c.createGain();
     a.preload = 'auto'; a.loop = true; a.src = 'muzyka.mp3';
     // Nagranie ma bardzo ciche i głośne miejsca, więc najpierw się je wyrównuje.
-    komp.threshold.value = -42; komp.knee.value = 12; komp.ratio.value = 5; komp.attack.value = .03; komp.release.value = .6;
+    komp.threshold.value = -34; komp.knee.value = 16; komp.ratio.value = 3; komp.attack.value = .03; komp.release.value = .6;
     szyna.gain.value = 0;
     c.createMediaElementSource(a).connect(komp); komp.connect(szyna); szyna.connect(ustep); ustep.connect(dzwiek.glowna);
     const p = dzwiek.plik = { a, szyna, ustep, chce: false, pauza: 0 };
@@ -788,7 +806,7 @@ const EFEKTY = {
 function efekt(nazwa, ...a) { if (!slychac() || dzwiek.ctx.state !== 'running') return; try { przyciszPlik(nazwa); EFEKTY[nazwa](...a); } catch (e) { /* Dźwięk to dodatek, nie może zatrzymać podsumowania. */ } }
 function pokazGuzikDzwieku() { const b = document.querySelector('.wr-glos'); b.setAttribute('aria-pressed', dzwiek.wl); b.setAttribute('aria-label', dzwiek.wl ? 'Wyłącz dźwięk' : 'Włącz dźwięk'); }
 function ustawDzwiek(tak) {
-    if (!tak && dzwiek.ctx) { uciszMuzyke(.1); dzwiek.ctx.suspend(); }
+    if (!tak && dzwiek.ctx) { uciszMuzyke(.1); uspijDzwiek(); }
     dzwiek.wl = tak; localStorage.setItem('posm_dzwiek', tak ? '1' : '0'); pokazGuzikDzwieku();
     if (tak && obudzDzwiek() && wr && wr.nr >= 0) { const e = wr.ekrany[wr.nr]; if (e.id === 'utwor' && !wr.zagrane) grajUtwor(wr.utwor, wr.instrument); else if (e.muzyka !== 'cisza') grajPodklad(wr.m, e.cicho ? .45 : 1); }
 }
@@ -797,23 +815,82 @@ window.przelaczDzwiek = () => ustawDzwiek(!dzwiek.wl);
 const czekaj = (el, ms) => new Promise(r => klatki(el, ms, p => { if (p === 1) r(); }));
 const zadrzyj = wzor => { try { if (navigator.vibrate && !bezRuchu.matches) navigator.vibrate(wzor); } catch (e) { /* Telefon bez wibracji. */ } };
 
-// ===== Paczki z kartami: każda karta to prawdziwy wynik, a rzadkość zależy od tego, jak dobry =====
+// ===== Karty: każda to prawdziwy wynik z miesiąca, a rzadkość zależy od tego, jak dobry =====
 const STOPNIE = [['Zwykła', '#ffffff', '#0b0b0b'], ['Rzadka', 'var(--m6)', 'var(--t6)'], ['Epicka', 'var(--m5)', 'var(--t5)'], ['Legendarna', 'var(--m3)', 'var(--t3)']];
 const prog = (n, a, b, c) => n >= c ? 3 : n >= b ? 2 : n >= a ? 1 : 0;
 const duzyZnak = (t, pismo = 'Bungee') => `<text x="0" y="0" dy=".36em" text-anchor="middle" font-family="${pismo}, sans-serif" font-size="${Math.min(130, 330 / Math.max(1, t.length)).toFixed(0)}" fill="currentColor">${ucieczkaHtml(t)}</text>`;
-function paczkiZKartami(d) {
-    const top = d.sale[0], szczyt = d.godziny.indexOf(Math.max(...d.godziny)), maxT = Math.max(...d.tydzien), dz = d.tydzien.indexOf(maxT), naj = d.najdluzsza.min, E = id => EMBLEMATY[id]('currentColor');
-    const miejsca = { nazwa: 'Miejsca', kolor: 'var(--m2)', tusz: 'var(--t2)', znak: 'fantazja', karty: [
-        { t: duzaLitera(nazwaSali(top.nr)), w: czasSlownie(top.min), s: prog(top.min, 180, 480, 900), z: duzyZnak(top.nr) },
-        { t: d.ileSal >= 8 ? 'Wędrowiec' : d.ileSal >= 4 ? 'Odkrywca' : 'Stały bywalec', w: `${d.ileSal} ${odmiana(d.ileSal, 'sala', 'sale', 'sal')}`, s: prog(d.ileSal, 4, 8, 12), z: E('fantazja') }] };
-    const pory = { nazwa: 'Pory', kolor: 'var(--m3)', tusz: 'var(--t3)', znak: 'aubada', karty: [
-        { t: szczyt < 10 ? 'Ranny ptaszek' : szczyt < 14 ? 'Między lekcjami' : szczyt < 18 ? 'Popołudniówka' : 'Nocna zmiana', w: `około ${szczyt}:00`, s: szczyt < 8 || szczyt >= 20 ? 3 : szczyt < 9 || szczyt >= 19 ? 2 : szczyt < 10 || szczyt >= 18 ? 1 : 0, z: E(szczyt >= 18 ? 'nokturn' : 'aubada') },
-        { t: ['Mocny początek', 'Wtorkowy rytuał', 'Środek tygodnia', 'Czwartkowa forma', 'Piątkowy finisz', 'Sobotni dyżur', 'Niedzielny dyżur'][dz], w: czasSlownie(maxT), s: dz > 4 ? 3 : prog(maxT, 240, 480, 900), z: duzyZnak(['PN', 'WT', 'ŚR', 'CZ', 'PT', 'SB', 'ND'][dz]) }] };
-    const maraton = { t: naj >= 120 ? 'Maraton' : naj >= 60 ? 'Długi dystans' : 'Sprint', w: czasSlownie(naj), s: prog(naj, 75, 120, 180), z: E('presto') };
-    const rekordy = { nazwa: 'Rekordy', kolor: 'var(--m1)', tusz: 'var(--t1)', znak: 'presto', karty: [maraton, { t: d.seria >= 6 ? 'Niezłomność' : d.seria >= 3 ? 'Dobra passa' : 'Pierwsza iskra', w: `${d.seria} ${odmiana(d.seria, 'dzień', 'dni', 'dni')} z rzędu`, s: prog(d.seria, 3, 6, 10), z: E('ostinato') }] };
-    return d.sesje >= 4 ? [miejsca, pory, rekordy] : [{ ...miejsca, nazwa: 'Start', karty: [miejsca.karty[0], maraton] }];
+const linia = (d, gr = 14) => `<path d="${d}" fill="none" stroke="currentColor" stroke-width="${gr}" stroke-linecap="round" stroke-linejoin="round"/>`, plama = d => `<path d="${d}" fill="currentColor"/>`, kropka = (x, y, r) => `<circle cx="${x}" cy="${y}" r="${r}" fill="currentColor"/>`;
+const ZNAKI_KART = {
+    dom: () => linia('M-84 92V-20L0 -92L84 -20V92Z') + plama('M-24 92V30A24 24 0 0 1 24 30V92Z'),
+    lupa: () => `<circle cx="-18" cy="-18" r="66" fill="none" stroke="currentColor" stroke-width="16"/>` + linia('M34 34L98 98', 24) + plama('M-10 -50V6A16 13 0 1 1 -22 -6V-50Z'),
+    schody: () => linia('M-104 90H-52V38H0V-14H52V-66H104', 18) + plama(gwiazda(-46, -52, 38)),
+    pinezka: () => `<path d="M0 108C-60 34 -78 8 -78 -28A78 78 0 0 1 78 -28C78 8 60 34 0 108Z" fill="currentColor"/><circle cy="-28" r="30" fill="var(--k, #fff)"/>`,
+    dzwonek: () => plama('M-84 62C-58 40 -60 4 -56 -26A56 56 0 0 1 56 -26C60 4 58 40 84 62Z') + kropka(0, 84, 17) + kropka(0, -88, 12) + linia('M-104 -30C-102 -62 -90 -84 -72 -98M104 -30C102 -62 90 -84 72 -98', 9),
+    lampa: () => plama('M-46 -96H46L84 0H-84Z') + linia('M0 0V92M-46 98H46', 15) + linia('M-62 26L-84 62M62 26L84 62M-32 30L-40 62M32 30L40 62', 8),
+    fermata: () => linia('M-104 42A104 104 0 0 1 104 42', 24) + kropka(0, 24, 25),
+    repetycja: () => plama('M-104 -84H-78V84H-104ZM78 -84H104V84H78Z') + linia('M-54 -80V80M54 -80V80', 9) + kropka(-20, -28, 13) + kropka(-20, 28, 13) + kropka(20, -28, 13) + kropka(20, 28, 13),
+    klepsydra: () => linia('M-70 -98H70M-70 98H70', 17) + linia('M-54 -92C-54 -40 -10 -22 -10 0S-54 40 -54 92M54 -92C54 -40 10 -22 10 0S54 40 54 92', 11) + plama('M-34 -46H34L4 -8H-4ZM-42 86C-30 52 -12 44 0 40C12 44 30 52 42 86Z'),
+    crescendo: () => linia('M104 -70L-104 0L104 70', 16),
+    pulpit: () => linia('M0 10V74M0 74L-50 104M0 74L50 104', 13) + plama('M-94 -88L-4 -78V18L-104 6ZM94 -88L4 -78V18L104 6Z') + `<path d="M-78 -58L-22 -52M-81 -34L-22 -28M22 -52L78 -58M22 -28L81 -34" stroke="var(--k, #fff)" stroke-width="7" stroke-linecap="round"/>`,
+    klucz: () => `<circle cy="-52" r="42" fill="none" stroke="currentColor" stroke-width="20"/>` + linia('M0 -8V100M0 58H34M0 96H44', 20),
+    metronom: () => linia('M-44 -98H44L78 98H-78Z', 14) + linia('M0 62L56 -66', 11) + kropka(38, -24, 17) + linia('M-66 62H66', 9),
+    iskra: () => plama(gwiazda(0, 0, 112)),
+    droga: () => linia('M-96 84C-20 84 -60 20 0 14S20 -52 84 -60', 16) + linia('M84 -60V-108', 10) + plama('M84 -112L34 -94L84 -76Z') + kropka(-96, 84, 17)
+};
+const DNI_KART = [['PN', 'Mocny początek', 'poniedziałki'], ['WT', 'Wtorkowy rytuał', 'wtorki'], ['ŚR', 'Środek tygodnia', 'środy'], ['CZ', 'Czwartkowa forma', 'czwartki'], ['PT', 'Piątkowy finisz', 'piątki'], ['SB', 'Sobotni dyżur', 'soboty'], ['ND', 'Niedzielny dyżur', 'niedziele']];
+const godzinaKarty = min => `${Math.floor(min / 60)}:${String(min % 60).padStart(2, '0')}`;
+const szczytDnia = d => d.godziny.indexOf(Math.max(...d.godziny)), koniecKarty = d => Math.max(0, ...(d.lista || []).map(x => x.g + x.min)), poczatekKarty = d => Math.min(1440, ...(d.lista || []).map(x => x.g));
+const PACZKI = [['Miejsca', 'fantazja', 2], ['Pory', 'aubada', 3], ['Rekordy', 'presto', 1], ['Forma', 'symfonia', 5]];
+// Każda karta: paczka, nazwa, znak, jak ją zdobyć, za co konkretnie i kiedy się należy (w: wynik, s: rzadkość, t: własny tytuł).
+const KARTY = {
+    sala: { p: 0, n: 'Ulubiona sala', z: k => k ? duzyZnak(k.t.replace(/^sala /i, '')) : ZNAKI_KART.dom(), jak: 'Dostajesz ją za salę, w której minęło Ci najwięcej minut.', za: k => `${k.t} to miejsce, w którym minęło Ci najwięcej czasu: ${k.w}.`, f: d => ({ t: duzaLitera(nazwaSali(d.sale[0].nr)), w: czasSlownie(d.sale[0].min), s: prog(d.sale[0].min, 180, 480, 900) }) },
+    bywalec: { p: 0, n: 'Stały bywalec', z: () => ZNAKI_KART.dom(), jak: 'Ćwicz w jednej, dwóch albo trzech salach przez cały miesiąc.', za: k => `Wystarczyło Ci niewiele miejsc: ${k.w}.`, f: d => d.ileSal < 4 && { w: `${d.ileSal} ${odmiana(d.ileSal, 'sala', 'sale', 'sal')}`, s: 0 } },
+    odkrywca: { p: 0, n: 'Odkrywca', z: () => ZNAKI_KART.lupa(), jak: 'Ćwicz w co najmniej czterech różnych salach.', za: k => `Tyle różnych sal w jednym miesiącu: ${k.w}.`, f: d => d.ileSal >= 4 && d.ileSal < 8 && { w: `${d.ileSal} ${odmiana(d.ileSal, 'sala', 'sale', 'sal')}`, s: d.ileSal > 5 ? 2 : 1 } },
+    wedrowiec: { p: 0, n: 'Wędrowiec', z: () => EMBLEMATY.fantazja('currentColor'), jak: 'Ćwicz w co najmniej ośmiu różnych salach.', za: k => `Prawie cała szkoła zwiedzona z instrumentem: ${k.w}.`, f: d => d.ileSal >= 8 && { w: `${d.ileSal} sal`, s: d.ileSal >= 12 ? 3 : 2 } },
+    pietra: { p: 0, n: 'Zdobywca pięter', z: () => ZNAKI_KART.schody(), jak: 'Zagraj na 1 piętrze, na parterze i w sali jazzowej w tym samym miesiącu.', za: () => 'Piętro, parter i sale jazzowe w jednym miesiącu.', f: d => { const nr = (d.lista || d.sale).map(x => x.nr); return CZESCI_SZKOLY.every(([, f]) => f().some(x => nr.includes(x))) && { w: 'cała szkoła', s: 2 }; } },
+    kat: { p: 0, n: 'Swój kąt', z: () => ZNAKI_KART.pinezka(), jak: 'Spędź w jednej sali co najmniej 70% czasu, przy trzech lub więcej ćwiczeniach.', za: k => `Tyle czasu minęło Ci w jednej sali: ${k.w}.`, f: d => d.sesje >= 3 && d.sale[0].min / d.minuty >= .7 && { w: `${Math.round(100 * d.sale[0].min / d.minuty)}% czasu`, s: 1 } },
+    ptaszek: { p: 1, n: 'Ranny ptaszek', z: () => EMBLEMATY.aubada('currentColor'), jak: 'Ćwicz najwięcej przed 10:00.', za: k => `Najwięcej grasz rano, ${k.w}.`, f: d => szczytDnia(d) < 10 && { w: `około ${szczytDnia(d)}:00`, s: szczytDnia(d) < 9 ? 3 : 2 } },
+    lekcje: { p: 1, n: 'Między lekcjami', z: () => ZNAKI_KART.droga(), jak: 'Ćwicz najwięcej między 10:00 a 14:00.', za: k => `Klucz bierzesz najchętniej w środku dnia, ${k.w}.`, f: d => szczytDnia(d) >= 10 && szczytDnia(d) < 14 && { w: `około ${szczytDnia(d)}:00`, s: 0 } },
+    popoludnie: { p: 1, n: 'Popołudniówka', z: () => EMBLEMATY.aubada('currentColor'), jak: 'Ćwicz najwięcej między 14:00 a 18:00.', za: k => `Twoja pora to popołudnie, ${k.w}.`, f: d => szczytDnia(d) >= 14 && szczytDnia(d) < 18 && { w: `około ${szczytDnia(d)}:00`, s: 0 } },
+    nocna: { p: 1, n: 'Nocna zmiana', z: () => EMBLEMATY.nokturn('currentColor'), jak: 'Ćwicz najwięcej po 18:00.', za: k => `Najwięcej grasz, kiedy szkoła cichnie, ${k.w}.`, f: d => szczytDnia(d) >= 18 && { w: `około ${szczytDnia(d)}:00`, s: szczytDnia(d) >= 20 ? 3 : szczytDnia(d) >= 19 ? 2 : 1 } },
+    dzien: { p: 1, n: 'Dzień tygodnia', z: k => k ? duzyZnak((DNI_KART.find(x => x[1] === k.t) || ['7'])[0]) : ZNAKI_KART.metronom(), jak: 'Dostajesz ją za dzień tygodnia, w który ćwiczysz najwięcej.', za: k => `Najwięcej minut przyniosły ${(DNI_KART.find(x => x[1] === k.t) || [, , 'te dni'])[2]}: ${k.w}.`, f: d => { const m = Math.max(...d.tydzien), i = d.tydzien.indexOf(m); return { t: DNI_KART[i][1], w: czasSlownie(m), s: i > 4 ? 3 : prog(m, 180, 420, 900) }; } },
+    swit: { p: 1, n: 'Przed dzwonkiem', z: () => ZNAKI_KART.dzwonek(), jak: 'Weź klucz przed 8:00.', za: k => `Najwcześniejszy klucz w miesiącu: ${k.w}.`, f: d => poczatekKarty(d) < 480 && { w: `o ${godzinaKarty(poczatekKarty(d))}`, s: poczatekKarty(d) < 450 ? 3 : 2 } },
+    swiatlo: { p: 1, n: 'Gasisz światło', z: () => ZNAKI_KART.lampa(), jak: 'Skończ ćwiczyć o 20:00 albo później.', za: k => `Najpóźniej oddany klucz: ${k.w}.`, f: d => koniecKarty(d) >= 1200 && { w: `o ${godzinaKarty(Math.min(1439, koniecKarty(d)))}`, s: koniecKarty(d) >= 1260 ? 3 : 2 } },
+    fermata: { p: 1, n: 'Fermata', z: () => ZNAKI_KART.fermata(), jak: 'Zagraj w szkole w sobotę albo w niedzielę.', za: k => `Tydzień Ci nie wystarczył. W weekendy: ${k.w}.`, f: d => d.tydzien[5] + d.tydzien[6] > 0 && { w: czasSlownie(d.tydzien[5] + d.tydzien[6]), s: 2 } },
+    sprint: { p: 2, n: 'Sprint', z: () => EMBLEMATY.presto('currentColor'), jak: 'Najdłuższe ćwiczenie w miesiącu krótsze niż godzina.', za: k => `Krótko i konkretnie. Najdłuższe ćwiczenie: ${k.w}.`, f: d => d.najdluzsza.min < 60 && { w: czasSlownie(d.najdluzsza.min), s: 0 } },
+    dystans: { p: 2, n: 'Długi dystans', z: () => ZNAKI_KART.droga(), jak: 'Ćwicz bez przerwy co najmniej godzinę.', za: k => `Najdłuższe ćwiczenie bez oddawania klucza: ${k.w}.`, f: d => d.najdluzsza.min >= 60 && d.najdluzsza.min < 120 && { w: czasSlownie(d.najdluzsza.min), s: d.najdluzsza.min >= 90 ? 1 : 0 } },
+    maraton: { p: 2, n: 'Maraton', z: () => EMBLEMATY.presto('currentColor'), jak: 'Ćwicz bez przerwy co najmniej dwie godziny.', za: k => `Najdłuższe ćwiczenie bez oddawania klucza: ${k.w}.`, f: d => d.najdluzsza.min >= 120 && { w: czasSlownie(d.najdluzsza.min), s: d.najdluzsza.min >= 180 ? 3 : 2 } },
+    iskra: { p: 2, n: 'Pierwsza iskra', z: () => ZNAKI_KART.iskra(), jak: 'Każda passa zaczyna się od jednego albo dwóch dni.', za: k => `Najdłuższa passa miesiąca: ${k.w}.`, f: d => d.seria < 3 && { w: `${d.seria} ${odmiana(d.seria, 'dzień', 'dni', 'dni')} z rzędu`, s: 0 } },
+    passa: { p: 2, n: 'Dobra passa', z: () => EMBLEMATY.leitmotiv('currentColor'), jak: 'Ćwicz co najmniej trzy dni z rzędu. Weekend nie przerywa passy.', za: k => `Najdłuższa passa miesiąca: ${k.w}.`, f: d => d.seria >= 3 && d.seria < 6 && { w: `${d.seria} dni z rzędu`, s: 1 } },
+    niezlomnosc: { p: 2, n: 'Niezłomność', z: () => EMBLEMATY.ostinato('currentColor'), jak: 'Ćwicz co najmniej sześć dni z rzędu. Weekend nie przerywa passy.', za: k => `Najdłuższa passa miesiąca: ${k.w}.`, f: d => d.seria >= 6 && { w: `${d.seria} dni z rzędu`, s: d.seria >= 10 ? 3 : 2 } },
+    klepsydra: { p: 2, n: 'Klepsydra', z: () => ZNAKI_KART.klepsydra(), jak: 'Uzbieraj w miesiącu co najmniej pięć godzin.', za: k => `Tyle czasu razem w jednym miesiącu: ${k.w}.`, f: d => d.minuty >= 300 && { w: czasSlownie(d.minuty), s: prog(d.minuty, 600, 1200, 2400) } },
+    bis: { p: 2, n: 'Bis', z: () => ZNAKI_KART.repetycja(), jak: 'Weź klucz dwa razy jednego dnia.', za: k => `Klucz brany co najmniej dwa razy dziennie: ${k.w}.`, f: d => { const ile = {}; (d.lista || []).forEach(x => { ile[x.d] = (ile[x.d] || 0) + 1; }); const n = Object.values(ile).filter(v => v > 1).length; return n > 0 && { w: `${n} ${odmiana(n, 'dzień', 'dni', 'dni')}`, s: prog(n, 2, 4, 8) }; } },
+    crescendo: { p: 3, n: 'Crescendo', z: () => ZNAKI_KART.crescendo(), jak: 'Ćwicz co najmniej o 20% dłużej niż miesiąc wcześniej.', za: k => `Tyle więcej minut niż miesiąc wcześniej: ${k.w}.`, f: d => d.poprzednio > 0 && d.minuty >= 1.2 * d.poprzednio && { w: `+${Math.round(100 * (d.minuty / d.poprzednio - 1))}%`, s: d.minuty >= 2 * d.poprzednio ? 3 : d.minuty >= 1.5 * d.poprzednio ? 2 : 1 } },
+    pulpit: { p: 3, n: 'Pierwszy pulpit', z: () => ZNAKI_KART.pulpit(), jak: 'Wyprzedź minutami co najmniej 90% ćwiczących osób.', za: k => `Więcej minut niż ${k.w}.`, f: d => d.percentyl >= 90 && { w: `${d.percentyl}% osób`, s: d.percentyl >= 97 ? 3 : 2 } },
+    otwarcie: { p: 3, n: 'Nowe otwarcie', z: () => ZNAKI_KART.klucz(), jak: 'Zacznij ćwiczyć po miesiącu bez podsumowania.', za: () => 'Miesiąc wcześniej nie było Twojego podsumowania, a teraz jest.', f: d => !d.poprzednio && { w: czasSlownie(d.minuty), s: 1 } },
+    metronom: { p: 3, n: 'Metronom', z: () => ZNAKI_KART.metronom(), jak: 'Ćwicz w co najmniej ośmiu różnych dniach miesiąca.', za: k => `Tyle dni z kluczem w ręku: ${k.w}.`, f: d => { const n = Object.keys(d.dni).length; return n >= 8 && { w: `${n} ${odmiana(n, 'dzień', 'dni', 'dni')}`, s: prog(n, 11, 15, 20) }; } }
+};
+const CO_ROBI = ['Przypnij ją do profilu, a przy Twoim awatarze pojawi się jej znak.', 'Przypnij ją do profilu, a awatar dostanie jej znak i kolor.', 'Przypnij ją do profilu, a awatar dostanie jej znak, kolor i ruchomą obręcz.', 'Przypnij ją do profilu, a awatar dostanie jej znak, kolor i złotą, mieniącą się obręcz.'];
+const tytulKarty = k => k.t || KARTY[k.id].n;
+// Losy z ziarna: to samo konto w tym samym miesiącu zawsze dostaje te same paczki.
+function losyZZiarna(tekst) { let a = 2166136261; for (const l of tekst) a = Math.imul(a ^ l.charCodeAt(0), 16777619); return () => { a = a + 0x6D2B79F5 | 0; let w = Math.imul(a ^ a >>> 15, 1 | a); w = w + Math.imul(w ^ w >>> 7, 61 | w) ^ w; return ((w ^ w >>> 14) >>> 0) / 4294967296; }; }
+const wylosuj = (los, wagi) => { let r = los() * wagi.reduce((a, b) => a + b), i = 0; while (i < wagi.length - 1 && (r -= wagi[i]) >= 0) i++; return i + 1; };
+const pomieszaj = (los, t) => { const w = [...t]; for (let i = w.length - 1; i > 0; i--) { const j = Math.floor(los() * (i + 1)); [w[i], w[j]] = [w[j], w[i]]; } return w; };
+// Od jednej do czterech paczek, a w każdej od jednej do czterech kart. Razem najwyżej dziewięć.
+function paczkiZKartami(d, ziarno) {
+    const los = losyZZiarna(ziarno), pule = PACZKI.map(() => []);
+    for (const [id, K] of Object.entries(KARTY)) { const f = K.f(d); if (f) pule[K.p].push({ id, ...f }); }
+    const ile = wylosuj(los, [15, 30, 33, 22]), wybrane = pomieszaj(los, pule.map((_, i) => i).filter(i => pule[i].length)).slice(0, ile).sort((a, b) => a - b);
+    let miejsca = 9;
+    return wybrane.map((nr, i) => {
+        const [nazwa, znak, kol] = PACZKI[nr], n = Math.min(wylosuj(los, [18, 37, 30, 15]), pule[nr].length, miejsca - (wybrane.length - 1 - i)); miejsca -= n;
+        return { nazwa, znak, kolor: `var(--m${kol})`, tusz: `var(--t${kol})`, karty: pomieszaj(los, pule[nr]).slice(0, n).sort((a, b) => a.s - b.s) };
+    });
 }
-const kartaLos = (k, x = 0) => `<button type="button" class="karta-los s${k.s}" style="--x:${x};--k:${STOPNIE[k.s][1]};--t:${STOPNIE[k.s][2]};--f:${Math.min(.135, 1.42 / Math.max(...k.t.split(' ').map(w => w.length))).toFixed(3)}" aria-label="Zakryta karta"><span class="obrot"><span class="tyl"><svg viewBox="-130 -130 260 260" aria-hidden="true">${EMBLEMATY.ostinato('var(--m1)')}</svg><strong>Odwróć</strong></span><span class="przod"><em>${STOPNIE[k.s][0]}</em><svg class="emblem-karty" viewBox="-135 -135 270 270" aria-hidden="true">${k.z}</svg><b>${ucieczkaHtml(k.t)}</b><span>${ucieczkaHtml(k.w)}</span></span></span></button>`;
+const przodKarty = k => { const t = tytulKarty(k); return `<span class="przod" style="--f:${Math.min(.135, 1.42 / Math.max(...t.split(' ').map(w => w.length))).toFixed(3)}"><em>${STOPNIE[k.s][0]}</em><svg class="emblem-karty" viewBox="-135 -135 270 270" aria-hidden="true">${KARTY[k.id].z(k)}</svg><b>${ucieczkaHtml(t)}</b><span>${ucieczkaHtml(k.w)}</span></span>`; };
+const stylKarty = k => `--k:${STOPNIE[k.s][1]};--t:${STOPNIE[k.s][2]}`, opisKarty = k => `${STOPNIE[k.s][0]} karta: ${tytulKarty(k)}, ${k.w}`;
+const kartaLos = (k, x = 0, y = 0) => `<button type="button" class="karta-los s${k.s}" style="--x:${x};--y:${y};${stylKarty(k)}" aria-label="Zakryta karta"><span class="obrot"><span class="tyl"><svg viewBox="-130 -130 260 260" aria-hidden="true">${EMBLEMATY.ostinato('var(--m1)')}</svg><strong>Odwróć</strong></span>${przodKarty(k)}</span></button>`;
+const objasnienieKarty = k => `<div class="karta-los odkryta s${k.s}" style="${stylKarty(k)}"><span class="obrot">${przodKarty(k)}</span></div><dl><div><dt>Za co</dt><dd>${ucieczkaHtml(KARTY[k.id].za(k)).replace(/godz\.\./g, 'godz.')}</dd></div><div><dt>Co robi</dt><dd>${CO_ROBI[k.s]}</dd></div></dl>`;
 // Rozrywanie paczki: pasek u góry jest z małych kawałków, a oderwana część zwija się za palcem.
 const KAWALKI = 14;
 function rozrywanie(el, stol, g, mow) {
@@ -892,52 +969,65 @@ function rozrywanie(el, stol, g, mow) {
         })();
     });
 }
-// Karty odwraca się stuknięciem w dowolne miejsce albo przesunięciem palca: karta kręci się razem z palcem.
+// Objaśnienie karty na całym ekranie podsumowania: za co jest i co robi.
+function pokazObjasnienie(el, k) {
+    if (el.querySelector('.objasnienie')) return;
+    const o = document.createElement('div'), wroc = document.activeElement; o.className = 'objasnienie'; o.setAttribute('role', 'dialog'); o.setAttribute('aria-label', tytulKarty(k));
+    o.innerHTML = `${objasnienieKarty(k)}<button type="button" class="wr-dalej">Wróć do kart</button>`;
+    const zamknij = () => { o.remove(); if (wroc && wroc.isConnected) wroc.focus({ preventScroll: true }); };
+    ['pointerdown', 'pointerup'].forEach(n => o.addEventListener(n, e => e.stopPropagation()));
+    // Zamyka dopiero następne stuknięcie, a nie to, które otworzyło objaśnienie.
+    setTimeout(() => o.addEventListener('click', zamknij), 60);
+    el.append(o); o.querySelector('button').focus({ preventScroll: true });
+}
+const guzikDalej = (el, napis, f) => { const b = document.createElement('button'); b.type = 'button'; b.className = 'wr-dalej'; b.innerText = napis; b.onclick = () => { b.remove(); f(); }; el.append(b); return b; };
+// Kartę odwraca tylko palec: stuknięcie albo przesunięcie. Nic nie obraca się samo. Stuknięcie w odkrytą kartę ją objaśnia.
 function odwracanieKart(el, stol, karty, dane, mow) {
-    let zostalo = karty.length, chwyt = null, blokada = false, cisza = 0;
-    const nastepna = () => karty.find(k => !k.classList.contains('odkryta'));
+    let zostalo = karty.length, chwyt = null;
     return new Promise(gotowe => {
-        const wskaz = () => { const n = nastepna(); karty.forEach(k => k.classList.toggle('kolej', k === n)); if (n) mow(zostalo === karty.length ? 'Stuknij kartę albo przeciągnij po niej palcem.' : 'Teraz druga.'); };
         const odkryj = async (k, strona = 1) => {
-            if (!k || k.classList.contains('odkryta')) return;
-            const j = karty.indexOf(k), c = dane[j], o = k.querySelector('.obrot');
-            blokada = true; cisza++;
-            k.classList.remove('trzymana', 'kolej'); k.classList.add('odkryta'); k.setAttribute('aria-label', `${STOPNIE[c.s][0]}: ${c.t}, ${c.w}`);
+            if (k.classList.contains('odkryta')) return;
+            const c = dane[karty.indexOf(k)], o = k.querySelector('.obrot');
+            k.classList.remove('trzymana'); k.classList.add('odkryta'); k.setAttribute('aria-label', opisKarty(c) + '. Objaśnij');
             o.style.transform = `rotateY(${180 * strona}deg)`;
             efekt('karta', c.s); zadrzyj(c.s > 1 ? [40, 50, 120] : 25);
+            const ostatnia = !--zostalo;
             await czekaj(el, 620);
-            mow(`${STOPNIE[c.s][0]} karta: ${c.t}, ${c.w}.`);
+            mow(opisKarty(c) + '. Stuknij, żeby poznać.');
             if (c.s > 1) konfetti(el);
-            if (!--zostalo) { stol.onpointerdown = stol.onpointermove = stol.onpointerup = stol.onpointercancel = null; gotowe(); return; }
-            await czekaj(el, 1100);
-            blokada = false; wskaz(); samo();
+            if (ostatnia) gotowe();
         };
-        // Po kilku sekundach bez ruchu karta odwraca się sama, więc nikt tu nie utknie.
-        const samo = () => { if (bezRuchu.matches || wr.szybko) return; const moja = ++cisza; czekaj(el, 7000).then(() => { if (moja === cisza && !chwyt && !blokada) odkryj(nastepna()); }); };
         stol.onpointerdown = e => {
-            e.stopPropagation(); if (chwyt || blokada) return;
-            const k = karty.find(x => { const r = x.getBoundingClientRect(); return !x.classList.contains('odkryta') && e.clientX >= r.left && e.clientX <= r.right; }) || nastepna(); if (!k) return;
-            cisza++; chwyt = { id: e.pointerId, x: e.clientX, k, o: k.querySelector('.obrot'), kat: 0, daleko: 0, szer: k.offsetWidth }; k.classList.add('trzymana');
+            e.stopPropagation(); if (chwyt) return;
+            const k = karty.find(x => { const r = x.getBoundingClientRect(); return e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom; }); if (!k) return;
+            chwyt = { id: e.pointerId, x: e.clientX, k, o: k.querySelector('.obrot'), kat: 0, daleko: 0, szer: k.offsetWidth, juz: k.classList.contains('odkryta') }; if (!chwyt.juz) k.classList.add('trzymana');
             try { stol.setPointerCapture(e.pointerId); } catch (x) { /* Palec zdążył się oderwać. */ }
         };
-        stol.onpointermove = e => { if (!chwyt || e.pointerId !== chwyt.id) return; const dx = e.clientX - chwyt.x; chwyt.daleko = Math.max(chwyt.daleko, Math.abs(dx)); chwyt.kat = Math.max(-180, Math.min(180, dx / chwyt.szer * 170)); chwyt.o.style.transform = `rotateY(${chwyt.kat.toFixed(1)}deg)`; };
+        stol.onpointermove = e => { if (!chwyt || e.pointerId !== chwyt.id) return; const dx = e.clientX - chwyt.x; chwyt.daleko = Math.max(chwyt.daleko, Math.abs(dx)); if (chwyt.juz) return; chwyt.kat = Math.max(-180, Math.min(180, dx / chwyt.szer * 170)); chwyt.o.style.transform = `rotateY(${chwyt.kat.toFixed(1)}deg)`; };
         stol.onpointerup = stol.onpointercancel = e => {
             if (!chwyt || e.pointerId !== chwyt.id) return;
-            const { k, kat, daleko, o } = chwyt; chwyt = null; k.classList.remove('trzymana');
+            const { k, kat, daleko, o, juz } = chwyt; chwyt = null; k.classList.remove('trzymana');
+            if (juz) { if (e.type === 'pointerup' && daleko < 10) pokazObjasnienie(el, dane[karty.indexOf(k)]); return; }
             if (e.type === 'pointerup' && (daleko < 8 || Math.abs(kat) > 50)) { odkryj(k, kat < 0 ? -1 : 1); return; }
-            o.style.transform = ''; mow('Jeszcze trochę dalej.'); samo();
+            o.style.transform = ''; mow('Jeszcze trochę dalej.');
         };
         // Klawiatura i czytnik ekranu.
-        karty.forEach(k => { k.onclick = e => { if (!e.detail && !blokada) odkryj(k); }; });
-        wskaz(); samo();
+        karty.forEach((k, i) => { k.onclick = e => { if (e.detail) return; if (k.classList.contains('odkryta')) pokazObjasnienie(el, dane[i]); else odkryj(k); }; });
+        mow(karty.length === 1 ? 'Stuknij kartę, żeby ją odwrócić.' : 'Stuknij karty, żeby je odwrócić. Kolejność dowolna.');
     });
 }
+// Miejsca na stole: jedna, dwie, trzy albo cztery rzeczy.
+const UKLADY = { 1: [[0, 0]], 2: [[-.5, 0], [.5, 0]], 3: [[-1, 0], [0, 0], [1, 0]], 4: [[-.5, -.5], [.5, -.5], [-.5, .5], [.5, .5]] }, UKLAD_KART = { ...UKLADY, 3: [[-.5, -.5], [.5, -.5], [0, .5]] };
+const ILE_PACZEK = ['', 'Paczka', 'Dwie paczki', 'Trzy paczki', 'Cztery paczki'];
 async function otwieraniePaczek(el, dalej, paczki, nazwaMies) {
-    const stol = el.querySelector('.stol'), opis = el.querySelector('.pozniej'), naglowek = el.querySelector('h2'), n = paczki.length, zebrane = [];
+    const stol = el.querySelector('.stol'), opis = el.querySelector('.pozniej'), naglowek = el.querySelector('h2'), n = paczki.length, zebrane = [], stan = wr;
     const mow = t => { opis.innerText = t; };
-    stol.innerHTML = paczki.map((p, i) => `<button type="button" class="paczka" style="--i:${i};--x:${i - (n - 1) / 2};--k:${p.kolor};--t:${p.tusz}" aria-label="Paczka ${p.nazwa}, rozerwij"><span class="dol"><svg viewBox="-130 -130 260 260" aria-hidden="true">${EMBLEMATY[p.znak]('currentColor')}</svg><b>${p.nazwa}</b><small>${nazwaMies}, 2 karty</small></span><i class="swiatlo"></i><span class="gora">${Array.from({ length: KAWALKI }, (_, k) => `<i style="--k0:${k}"></i>`).join('')}</span><u class="palec"></u></button>`).join('');
+    stol.innerHTML = paczki.map((p, i) => `<button type="button" class="paczka" style="--i:${i};--k:${p.kolor};--t:${p.tusz}" aria-label="Paczka ${p.nazwa}, rozerwij"><span class="dol"><svg viewBox="-130 -130 260 260" aria-hidden="true">${EMBLEMATY[p.znak]('currentColor')}</svg><b>${p.nazwa}</b><small>${p.karty.length} ${odmiana(p.karty.length, 'karta', 'karty', 'kart')}</small></span><i class="swiatlo"></i><span class="gora">${Array.from({ length: KAWALKI }, (_, k) => `<i style="--k0:${k}"></i>`).join('')}</span><u class="palec"></u></button>`).join('');
     const guziki = [...stol.querySelectorAll('.paczka')];
-    stol.classList.toggle('jedna', n === 1);
+    // Wielkość paczek i kart zależy od miejsca, które zostało między napisami.
+    stol.style.setProperty('--st', stol.clientHeight + 'px');
+    const rozstaw = lista => { stol.classList.toggle('jedna', n === 1); stol.classList.toggle('cztery', lista.length === 4); lista.forEach((g, i) => { const [x, y] = UKLADY[lista.length][i]; g.style.setProperty('--x', x); g.style.setProperty('--y', y); }); };
+    rozstaw(guziki);
     const otworz = async i => {
         const p = paczki[i], g = guziki[i];
         el.classList.add('zajete');
@@ -946,26 +1036,28 @@ async function otwieraniePaczek(el, dalej, paczki, nazwaMies) {
         await czekaj(el, n === 1 ? 1300 : 650);
         await rozrywanie(el, stol, g, mow);
         mow(''); g.disabled = true; g.classList.add('rozdarta'); zadrzyj(70); efekt('rozdarcie');
+        if (stan.prawdziwe) dodajDoGabloty(stan.miesiac, p.karty);
         const blask = document.createElement('i'); blask.className = 'blask'; blask.style.setProperty('--k', p.kolor); stol.prepend(blask);
         await czekaj(el, 780);
-        const pole = document.createElement('div'); pole.className = 'wylosowane';
-        pole.innerHTML = p.karty.map((k, j) => kartaLos(k, j - .5)).join(''); stol.appendChild(pole);
+        const pole = document.createElement('div'); pole.className = 'wylosowane ile' + p.karty.length;
+        pole.innerHTML = p.karty.map((k, j) => kartaLos(k, ...UKLAD_KART[p.karty.length][j])).join(''); stol.appendChild(pole);
         await odwracanieKart(el, stol, [...pole.children], p.karty, mow);
         zebrane.push(...p.karty);
-        await czekaj(el, 2100);
+        // Karty leżą tak długo, jak ktoś chce je oglądać.
+        await new Promise(r => guzikDalej(el, guziki.filter(x => x.isConnected).length > 1 ? 'Następna paczka' : zebrane.length > 1 ? 'Pokaż wszystkie karty' : 'Gotowe', r));
+        stol.onpointerdown = stol.onpointermove = stol.onpointerup = stol.onpointercancel = null;
         pole.classList.add('schowane'); blask.classList.add('gasnie'); g.remove();
         await czekaj(el, 420); pole.remove(); blask.remove();
         const reszta = guziki.filter(x => x.isConnected);
-        reszta.forEach((x, k) => { x.disabled = false; x.onclick = () => otworz(guziki.indexOf(x)); x.classList.remove('odsunieta'); x.style.setProperty('--x', k - (reszta.length - 1) / 2); });
-        el.classList.remove('zajete');
-        if (reszta.length) { naglowek.innerText = reszta.length === 1 ? 'Została ostatnia' : 'Jeszcze dwie paczki'; mow('Którą teraz?'); return; }
-        naglowek.innerText = zebrane.length > 2 ? 'Twoja kolekcja' : 'Twoje karty';
-        stol.classList.add('zestaw'); stol.style.setProperty('--kol', Math.min(3, zebrane.length));
-        stol.innerHTML = zebrane.sort((a, b) => b.s - a.s).map(k => kartaLos(k)).join('');
-        stol.querySelectorAll('button').forEach((b, k) => { b.classList.add('odkryta'); b.style.setProperty('--i', k); b.disabled = true; b.setAttribute('aria-label', `${STOPNIE[zebrane[k].s][0]}: ${zebrane[k].t}, ${zebrane[k].w}`); });
-        const ile = STOPNIE.map((s, k) => [zebrane.filter(z => z.s === k).length, k]).filter(x => x[0]).pop();
-        mow(ile[1] ? `Najlepsza w zestawie: ${zebrane[0].t}. ${STOPNIE[ile[1]][0]} karta.` : 'Same spokojne karty. Za miesiąc nowe paczki.');
-        dalej(6500);
+        reszta.forEach(x => { x.disabled = false; x.onclick = () => otworz(guziki.indexOf(x)); x.classList.remove('odsunieta'); }); if (reszta.length) rozstaw(reszta);
+        if (reszta.length) { el.classList.remove('zajete'); naglowek.innerText = ['', 'Została ostatnia', 'Jeszcze dwie paczki', 'Jeszcze trzy paczki'][reszta.length]; mow('Którą teraz?'); return; }
+        naglowek.innerText = zebrane.length > 1 ? 'Twoje karty' : 'Twoja karta';
+        zebrane.sort((a, b) => b.s - a.s);
+        stol.classList.remove('jedna', 'cztery'); stol.classList.add('zestaw', zebrane.length < 3 ? 'malo' : zebrane.length > 6 ? 'duzo' : 'srednio'); stol.style.setProperty('--kol', zebrane.length === 4 ? 2 : Math.min(3, zebrane.length));
+        stol.innerHTML = zebrane.map(k => kartaLos(k)).join('');
+        stol.querySelectorAll('button').forEach((b, k) => { b.classList.add('odkryta'); b.style.setProperty('--i', k); b.setAttribute('aria-label', opisKarty(zebrane[k]) + '. Objaśnij'); b.onclick = () => pokazObjasnienie(el, zebrane[k]); });
+        mow(`Stuknij kartę, żeby ją poznać. ${stan.prawdziwe ? (zebrane.length > 1 ? 'Wszystkie czekają' : 'Czeka') + ' w gablocie na Koncie.' : ''}`);
+        guzikDalej(el, 'Dalej', () => { if (wr === stan) { wr.punkt = [50, 90]; pokazEkranPodsumowania(wr.nr + 1); } });
     };
     if (n === 1) otworz(0); else guziki.forEach((g, i) => { g.onclick = () => otworz(i); });
 }
@@ -1126,6 +1218,70 @@ function noweEkrany(d, w) {
         } };
     return E;
 }
+// Poznań na horyzoncie: katedra, Okrąglak, zamek, ratusz z koziołkami, domki budnicze, Teatr Wielki z Pegazem i Iglica.
+// Rysunek ma 390 jednostek szerokości. Na szerszym ekranie po bokach stoją zwykłe kamienice.
+function rysujPoznan(x, t, p, W, H, hor, dol, noc) {
+    const u = Math.min(W / 390, H / 700), zmierzch = odcinek(p, .45, .7), k = (kol, jak = .82) => zmieszaj(zmieszaj(kol, '#7a3550', zmierzch * .55), '#0a0f2e', noc * jak);
+    const pr = (a, b, w, h, kol) => { x.fillStyle = kol; x.fillRect(a, -b - h, w, h); };
+    const wiel = (kol, ...pk) => { x.fillStyle = kol; x.beginPath(); pk.forEach(([a, b], i) => i ? x.lineTo(a, -b) : x.moveTo(a, -b)); x.closePath(); x.fill(); };
+    const kopula = (cx, b, w, h, kol) => { x.fillStyle = kol; x.beginPath(); x.moveTo(cx - w / 2, -b); x.bezierCurveTo(cx - w * .62, -b - h * .5, cx - w * .16, -b - h * .5, cx - w * .1, -b - h); x.lineTo(cx + w * .1, -b - h); x.bezierCurveTo(cx + w * .16, -b - h * .5, cx + w * .62, -b - h * .5, cx + w / 2, -b); x.fill(); };
+    let nr = 0;
+    // Okno: w dzień ciemniejsze od ściany, po zmroku zapala się o swojej porze.
+    const okno = (a, b, w, h, luk = false, kol = '#31465c') => { const los = rozrzut(++nr, 14), sw = los > .82 ? 0 : odcinek(p, .64 + .24 * los, .68 + .24 * los); x.fillStyle = zmieszaj(k(kol), '#ffd873', sw); x.beginPath(); if (luk) { x.moveTo(a, -b); x.lineTo(a, -b - h + w / 2); x.arc(a + w / 2, -b - h + w / 2, w / 2, Math.PI, 0); x.lineTo(a + w, -b); } else x.rect(a, -b - h, w, h); x.fill(); };
+    x.save(); x.translate(W / 2 - 195 * u, hor + 3); x.scale(u, u);
+    const bok = Math.ceil((W / u - 390) / 2);
+    // Dalszy plan
+    const dal = zmieszaj(k('#8aa3b8'), dol, .45); x.fillStyle = dal; x.beginPath(); x.moveTo(-bok, 0);
+    for (let a = -bok; a < 390 + bok; a += 17) { const h = 26 + 26 * rozrzut(a, 21); x.lineTo(a, -h); x.lineTo(a + 8.5, -h - 8 * rozrzut(a, 22)); x.lineTo(a + 17, -h); } x.lineTo(390 + bok, 0); x.fill();
+    // Zamek Cesarski: masywna wieża za kamienicami
+    pr(127, 0, 25, 84, zmieszaj(k('#a49c8d'), dol, .22)); for (let i = 0; i < 4; i++) pr(127 + i * 7, 84, 4, 5, zmieszaj(k('#a49c8d'), dol, .22)); wiel(zmieszaj(k('#5d6a70'), dol, .2), [130, 84], [139.5, 104], [149, 84]);
+    okno(135, 60, 3.5, 11, true); okno(141.5, 60, 3.5, 11, true);
+    // Kamienice po bokach
+    for (let a = 0; a < bok; a += 26) for (const s of [-1, 1]) { const X = s < 0 ? -a - 26 : 390 + a, h = 34 + 24 * rozrzut(a + s, 31), kol = ['#d9a066', '#b7c3a1', '#d98a76', '#c9b8a0'][Math.floor(4 * rozrzut(a + s, 32))]; pr(X, 0, 26, h, k(kol)); wiel(k('#8c4a3c'), [X - 1, h], [X + 5, h + 11], [X + 21, h + 11], [X + 27, h]); for (let o = 0; o < 6; o++) if (12 + Math.floor(o / 2) * 14 < h - 9) okno(X + 5 + 11 * (o % 2), 10 + Math.floor(o / 2) * 14, 5, 8); }
+    // Katedra na Ostrowie Tumskim
+    const cegla = k('#b9603f'), cegla2 = k('#a04f34'), helm = k('#4f7f74');
+    pr(20, 0, 42, 60, cegla2); wiel(k('#7d3a2b'), [18, 60], [41, 88], [64, 60]); okno(35, 24, 12, 27, true); pr(34, 0, 14, 17, k('#5d2c22'));
+    for (const a of [3, 57]) {
+        pr(a, 0, 22, 96, cegla); pr(a - 1, 34, 24, 2, cegla2); pr(a - 1, 64, 24, 2, cegla2); pr(a - 1.5, 95, 25, 3, k('#e2c9a8'));
+        okno(a + 4, 42, 5, 16, true); okno(a + 13, 42, 5, 16, true); okno(a + 4, 71, 5, 17, true); okno(a + 13, 71, 5, 17, true); okno(a + 8.5, 12, 5, 14, true);
+        kopula(a + 11, 98, 22, 19, helm); pr(a + 7.5, 116, 7, 8, helm); kopula(a + 11, 124, 9, 9, helm); wiel(helm, [a + 9.8, 132], [a + 11, 149], [a + 12.2, 132]); pr(a + 10.4, 147, 1.2, 8, k('#e8c35a', .4)); pr(a + 8.6, 151, 4.8, 1.2, k('#e8c35a', .4));
+    }
+    // Okrąglak: walec z pasami okien
+    { const g = x.createLinearGradient(86, 0, 126, 0); g.addColorStop(0, k('#a9b4b8')); g.addColorStop(.35, k('#eef1ef')); g.addColorStop(1, k('#98a4aa')); x.fillStyle = g; x.beginPath(); x.moveTo(86, 0); x.lineTo(86, -72); x.ellipse(106, -72, 20, 3.4, 0, Math.PI, 0); x.lineTo(126, 0); x.fill();
+        for (let r = 0; r < 8; r++) for (let i = 0; i < 9; i++) { const a0 = Math.PI * (i + .16) / 9, a1 = Math.PI * (i + .84) / 9; okno(106 - 20 * Math.cos(a0), 6 + r * 8, 20 * (Math.cos(a0) - Math.cos(a1)), 4.6); }
+        x.fillStyle = k('#cfd7d8'); x.beginPath(); x.ellipse(106, -74, 13, 2.6, 0, 0, 6.2832); x.fill(); pr(93, 74, 26, 5, k('#cfd7d8')); }
+    // Kamienica pod zamkiem
+    pr(126, 0, 26, 47, k('#d8b06a')); wiel(k('#8c4a3c'), [125, 47], [131, 58], [147, 58], [153, 47]); for (let o = 0; o < 6; o++) okno(130.5 + 11 * (o % 2), 8 + Math.floor(o / 2) * 13, 6, 8.5);
+    // Ratusz: trzy piętra arkad, attyka i wieża
+    const mur = k('#efe3cb'), mur2 = k('#d3c1a0'), miedz = k('#5fa08c'), zloto = k('#eebf4c', .35);
+    pr(188, 60, 26, 92, mur); for (const b of [104, 128, 150]) pr(186.5, b, 29, 2.6, mur2);
+    okno(192, 108, 6, 14, true); okno(204, 108, 6, 14, true);
+    x.fillStyle = k('#24425c'); kolo2(x, 201, -140, 8.6); x.strokeStyle = zloto; x.lineWidth = 1.5; x.beginPath(); x.arc(201, -140, 8.6, 0, 6.2832); x.stroke();
+    { const godz = 6 + 17 * p, w1 = godz / 12 * 6.2832, w2 = godz * 6.2832; x.beginPath(); x.moveTo(201, -140); x.lineTo(201 + 4.4 * Math.sin(w1), -140 - 4.4 * Math.cos(w1)); x.moveTo(201, -140); x.lineTo(201 + 7 * Math.sin(w2), -140 - 7 * Math.cos(w2)); x.stroke(); }
+    kopula(201, 152.6, 28, 20, miedz); pr(195.5, 171, 11, 12, mur); okno(198.6, 172, 4.8, 9, true); kopula(201, 183, 13, 11, miedz); pr(198.6, 193, 4.8, 6, miedz); wiel(miedz, [199, 199], [201, 222], [203, 199]);
+    x.fillStyle = zloto; kolo2(x, 201, -222, 1.8); x.beginPath(); x.moveTo(201, -224); x.quadraticCurveTo(193, -233, 191, -228); x.quadraticCurveTo(195, -224, 201, -224); x.quadraticCurveTo(207, -224, 211, -228); x.quadraticCurveTo(209, -233, 201, -224); x.fill();
+    pr(158, 0, 86, 68, mur); for (const b of [21, 43, 66]) pr(156.5, b, 89, 2.6, mur2);
+    for (let r = 0; r < 3; r++) for (let i = 0; i < 5; i++) okno(162 + i * 16.2, 2 + r * 22, 12, 17, true, '#4a3a34');
+    pr(158, 68, 86, 15, mur); for (let i = 0; i < 9; i++) wiel(mur2, [159 + i * 9.4, 83], [159 + i * 9.4, 88], [161.500 + i * 9.4, 92], [164 + i * 9.4, 88], [164 + i * 9.4, 83]); for (let i = 0; i < 9; i++) pr(161 + i * 9.4, 71, 5.4, 8, k(['#b5533c', '#4a7f9c', '#c99a3a'][i % 3]));
+    for (const a of [158, 194, 230]) { pr(a, 83, 14, 17, mur); okno(a + 4.6, 86, 4.8, 9, true); kopula(a + 7, 100, 15, 11, miedz); wiel(miedz, [a + 6, 110], [a + 7, 122], [a + 8, 110]); }
+    // W południe nad arkadami trykają się koziołki.
+    { const kz = odcinek(p, .29, .53); if (kz > 0 && kz < 1) { const wyj = Math.min(1, kz / .16, (1 - kz) / .16), tryk = kz > .18 && kz < .84 ? Math.max(0, Math.sin((kz - .18) / .66 * Math.PI * 10)) : 0;
+        x.globalAlpha = wyj; pr(182, 103, 38, 20, k('#2d3a55')); x.globalAlpha = 1; pr(181, 101, 40, 2.4, mur2); for (const s of [-1, 1]) { x.save(); x.translate(201 + s * (17 - 8 * wyj - 3.4 * tryk), -103.4); x.scale(-s * 1.15, 1.15); x.globalAlpha = Math.min(1, wyj * 1.6); x.rotate(-.24 * tryk); x.fillStyle = k('#fffdf6', .3); x.beginPath(); x.ellipse(-3, -6.4, 5, 2.9, 0, 0, 6.2832); x.fill(); for (const n of [-6.6, -4.4, -1, .8]) x.fillRect(n, -5.6, 1.3, 5.6); x.beginPath(); x.moveTo(.4, -8); x.lineTo(3.4, -13); x.lineTo(7.4, -10.6); x.lineTo(6.8, -9); x.lineTo(3, -6); x.fill(); x.strokeStyle = k('#6b4a2a'); x.lineWidth = 1.2; x.beginPath(); x.moveTo(3.6, -12.6); x.quadraticCurveTo(1.4, -17, -1.6, -15); x.stroke(); x.restore(); } } }
+    // Domki budnicze: wąskie, każdy w innym kolorze, z podcieniami
+    ['#e2963c', '#5d9db5', '#d4604a', '#86ab62', '#e8c25a'].forEach((kol, i) => { const a = 246 + i * 11.4, h = 40 + [4, 0, 7, 2, 5][i]; pr(a, 0, 11.4, h, k(kol)); wiel(k('#a34b35'), [a - .4, h], [a + 5.7, h + 13], [a + 11.8, h]); okno(a + 2.4, 0, 6.6, 12, true, '#4a3a34'); okno(a + 2, 18, 3, 6); okno(a + 6.4, 18, 3, 6); okno(a + 2, 30, 3, 6); okno(a + 6.4, 30, 3, 6); });
+    // Iglica na Targach
+    wiel(k('#9fb2bd'), [370, 0], [376.6, 96], [377.400, 96], [384, 0], [380.500, 0], [377, 62], [373.500, 0]); wiel(k('#c9d6dc'), [376, 94], [377, 192], [378, 94]); pr(373.6, 62, 6.8, 2, k('#7f929d')); pr(374.8, 92, 4.4, 2, k('#7f929d'));
+    if (noc > .3) { x.globalAlpha = noc * (.5 + .5 * Math.sin(t * 4)); x.fillStyle = '#ff5a4a'; kolo2(x, 377, -192, 1.8); x.globalAlpha = 1; }
+    // Teatr Wielki: kolumny, tympanon i Pegaz
+    const op = k('#f0e7d6'), op2 = k('#d6c8ae'); pr(304, 0, 70, 38, op2); pr(302, 38, 74, 3.4, op); okno(306.500, 12, 5, 14, true); okno(366.500, 12, 5, 14, true);
+    pr(315, 0, 48, 45, k('#a08d74')); for (let i = 0; i < 3; i++) okno(321.500 + i * 13.500, 6, 8, 25, true); for (let i = 0; i < 6; i++) pr(315.500 + i * 8.7, 5, 3.6, 39, op); pr(312, 0, 54, 2.6, op); pr(313.500, 2.6, 51, 2.6, op2); pr(313, 44, 52, 4.4, op); wiel(op, [311, 48.400], [339, 64], [367, 48.400]); wiel(op2, [320, 50.400], [339, 60.500], [358, 50.400]);
+    { x.save(); x.translate(338, -63); x.scale(1.12, 1.12); x.fillStyle = k('#3f7568', .6); x.beginPath(); x.moveTo(-11, 0); x.lineTo(-9.500, -7); x.quadraticCurveTo(-13, -10, -15, -4); x.quadraticCurveTo(-15, -14, -8, -13.500); x.lineTo(1, -14); x.quadraticCurveTo(4, -19, 6, -23.500); x.lineTo(7.500, -26); x.lineTo(9, -23.500); x.lineTo(14, -20); x.lineTo(12.500, -18); x.lineTo(9, -18.500); x.quadraticCurveTo(8.500, -13, 6, -10); x.lineTo(12, -9); x.lineTo(13, -4.500); x.lineTo(11, -4.500); x.lineTo(10, -7); x.lineTo(4, -7); x.lineTo(5, 0); x.lineTo(2.800, 0); x.lineTo(1, -6.500); x.lineTo(-5, -6.500); x.lineTo(-7, -3); x.lineTo(-7.500, 0); x.closePath(); x.fill(); x.beginPath(); x.moveTo(1, -12); x.quadraticCurveTo(-3, -24, -14, -29); x.quadraticCurveTo(-13, -24, -11, -22); x.quadraticCurveTo(-13, -21.500, -14, -21.500); x.quadraticCurveTo(-11, -17, -8, -16.500); x.quadraticCurveTo(-6, -12, 1, -12); x.fill(); x.restore(); }
+    // Zielona bimba jedzie przez całe miasto, a w nocy ma zapalone okna.
+    { const a = -110 - bok + (610 + 2 * bok) * ((t * .085 + .1) % 1); pr(-bok, 0, 390 + 2 * bok, 1.6, k('#5b5f66'));
+        for (let w = 0; w < 3; w++) { const X = a + w * 27; x.fillStyle = k('#1f8f4e', .45); x.beginPath(); x.moveTo(X, -3); x.lineTo(X + (w ? 0 : 1), -16.500); x.lineTo(X + 25.500 - (w === 2 ? 4 : 0), -16.500); x.lineTo(X + 25.500, -8); x.lineTo(X + 25.500, -3); x.fill(); pr(X, 3, 25.500, 3.4, k('#f3d23c', .45)); for (let o = 0; o < 4; o++) { x.fillStyle = zmieszaj(k('#cfe6ee'), '#ffe9a6', noc); x.fillRect(X + 2 + o * 5.8, -14.400, 4.6, 5.6); } x.fillStyle = k('#23262b'); kolo2(x, X + 6, -2.4, 2.2); kolo2(x, X + 19.500, -2.4, 2.2); }
+        x.strokeStyle = k('#3b3f45'); x.lineWidth = .9; x.beginPath(); x.moveTo(a + 38, -16.500); x.lineTo(a + 43, -21); x.lineTo(a + 38, -25); x.moveTo(-bok, -25.400); x.lineTo(390 + bok, -25.400); x.stroke(); }
+    x.restore();
+}
 // Cały dzień w kilka sekund. p rośnie od 0 (świt) do 1 (noc), t to sekundy, więc promienie i gwiazdy żyją dalej.
 const NIEBA = [[0, '#86a8e6', '#ffc79a'], [.18, '#6fbff5', '#ffeecb'], [.4, '#3b9ff0', '#c9ecfb'], [.5, '#79aee2', '#ffe7ad'], [.59, '#f0a062', '#ffd98f'], [.68, '#8b4a93', '#ff7d45'], [.8, '#2c2764', '#94477c'], [1, '#080d2b', '#2a3a74']];
 function rysujNiebo(x, t, p, W, H, ziemia) {
@@ -1160,15 +1316,7 @@ function rysujNiebo(x, t, p, W, H, ziemia) {
     x.fillStyle = chm; x.globalAlpha = .88 - .3 * noc;
     for (const [cx, cy, sk, v] of [[.1, .3, 1, .012], [.74, .4, .8, .016], [.46, .13, .62, .009]]) { const X = ((cx + t * v) % 1.3) * W - W * .12, Y = H * cy, c = W * .085 * sk; x.beginPath(); for (const [ox, oy, or] of [[0, 0, .8], [1.1, -.42, 1.1], [2.3, -.12, .9], [3.1, .12, .62]]) { x.moveTo(X + ox * c + or * c, Y + oy * c); x.arc(X + ox * c, Y + oy * c, or * c, 0, 6.2832); } x.roundRect ? x.roundRect(X - c * .8, Y, c * 4.5, c * .8, c * .4) : x.rect(X - c * .4, Y, c * 3.7, c * .75); x.fill(); }
     x.globalAlpha = 1;
-    // Miasto na horyzoncie. Po zmroku w oknach zapalają się światła.
-    const dom = zmieszaj(zmieszaj('#3f6f8f', '#7a3f5e', odcinek(p, .45, .68)), '#0b1030', noc);
-    x.fillStyle = zmieszaj(dom, dol, .45); x.beginPath(); x.moveTo(0, hor); for (let n = 0; n <= 20; n++) x.lineTo(n * W / 20, hor - H * (.05 + .022 * Math.sin(n * .62 + 1) + .012 * Math.sin(n * 1.7))); x.lineTo(W, hor + 60); x.lineTo(0, hor + 60); x.fill();
-    const N = 9, sz = W / N;
-    for (let n = 0; n < N; n++) {
-        const w = H * (.035 + .05 * rozrzut(n, 11)), X = n * sz, wieza = n === 6; x.fillStyle = dom; const h = wieza ? H * .1 : w; x.fillRect(X, hor - h, sz + 1, h + 40);
-        if (wieza || rozrzut(n, 12) > .45) { x.beginPath(); x.moveTo(X - 2, hor - h + 1); x.lineTo(X + sz / 2, hor - h - (wieza ? H * .055 : H * .022)); x.lineTo(X + sz + 2, hor - h + 1); x.fill(); }
-        for (let o = 0; o < 6; o++) { const oy = hor - h + H * .012 + Math.floor(o / 2) * H * .021; if (oy > hor - H * .008 || rozrzut(n * 7 + o, 13) < .3) continue; const sw = odcinek(p, .66 + .26 * rozrzut(n * 7 + o, 14), .7 + .26 * rozrzut(n * 7 + o, 14)); x.fillStyle = sw > 0 ? zmieszaj(dom, '#ffd873', sw) : zmieszaj(dom, '#ffffff', .16); x.fillRect(X + sz * (.24 + .34 * (o % 2)), oy, sz * .17, H * .011); }
-    }
+    rysujPoznan(x, t, p, W, H, hor, dol, noc);
     x.fillStyle = ziemia; x.beginPath(); x.moveTo(0, hor + 4); x.quadraticCurveTo(W * .5, hor - H * .012, W, hor + 4); x.lineTo(W, H); x.lineTo(0, H); x.fill();
 }
 
@@ -1347,8 +1495,8 @@ function ekranyPodsumowania(d) {
     // Porównanie pokazujemy tylko wtedy, gdy jest miłe.
     if (d.percentyl >= 50) ekrany.push({ id: 'tlum', pismo: 'Instrument Serif', tlo: 'var(--l5)', tusz: 'var(--d5)', czas: 9500, html: `<div class="tlum" aria-hidden="true">${ciag(100, i => `<i class="${i < d.percentyl ? 'mniej' : i === d.percentyl || (d.percentyl === 100 && i === 99) ? 'ty' : ''}" style="--i:${i}"></i>`)}</div><h2 class="duzy">Więcej minut niż <span class="liczba" data-licz="${d.percentyl}">0</span>% osób</h2><p class="pozniej" style="--po:4.600s">Wśród uczniów, którzy ćwiczyli w ${MIESIACU[m]}.</p>` });
 
-    const paczki = paczkiZKartami(d);
-    ekrany.push({ id: 'paczki', tlo: 'var(--noc)', tusz: '#fff', pismo: 'Bungee', czas: 0, html: `<h2 class="duzy">${paczki.length > 1 ? 'Trzy paczki dla Ciebie' : 'Paczka dla Ciebie'}</h2><div class="stol"></div><p class="pozniej" aria-live="polite" style="--po:1.200s">${paczki.length > 1 ? 'Wybierz pierwszą.' : 'Przeciągnij palcem po pasku, żeby rozerwać.'}</p>`, start: (el, dalej) => { otwieraniePaczek(el, dalej, paczki, MIESIACE[m]); } });
+    const paczki = paczkiZKartami(d, d === podsumowanie ? zalogowanyUid + d.miesiac : String(Math.random()));
+    ekrany.push({ id: 'paczki', tlo: 'var(--noc)', tusz: '#fff', pismo: 'Bungee', czas: 0, html: `<h2 class="duzy">${ILE_PACZEK[paczki.length]} dla Ciebie</h2><div class="stol"></div><p class="pozniej" aria-live="polite" style="--po:1.200s">${paczki.length > 1 ? 'Wybierz pierwszą.' : 'Przeciągnij palcem po pasku, żeby rozerwać.'}</p>`, start: (el, dalej) => { otwieraniePaczek(el, dalej, paczki, MIESIACE[m]); } });
 
 
     if (duzo) {
@@ -1591,6 +1739,92 @@ function klatki(el, ms, f, po = 0) {
     requestAnimationFrame(krok);
 }
 
+// ===== Gablota: karty zdobyte w podsumowaniach. gablota/{uid}/karty/{RRRR-MM}/{id} = { s, w, t? }, gablota/{uid}/wybrana = 'RRRR-MM/id' =====
+let gablota = { karty: {}, wybrana: '' }, probnaGablota = null;
+const kluczGabloty = () => 'posm_gablota_' + zalogowanyUid;
+const stanGabloty = () => probnaGablota || gablota;
+const zapiszGablote = () => { try { localStorage.setItem(kluczGabloty(), JSON.stringify(gablota)); } catch (e) { /* Pełna pamięć telefonu. */ } };
+const doBazyGabloty = (sciezka, dane) => db.ref(`gablota/${zalogowanyUid}/${sciezka}`).set(dane).catch(() => { /* Kopia na telefonie dośle to przy następnym wejściu. */ });
+const samaKarta = k => ({ s: k.s, w: k.w, ...(k.t ? { t: k.t } : {}) });
+async function wczytajGablote() {
+    if (czyKontoToPracownik(zalogowanyUczen)) return;
+    let zTelefonu = null, zBazy = null;
+    try { zTelefonu = JSON.parse(localStorage.getItem(kluczGabloty())); } catch (e) { /* Uszkodzony zapis pomijamy. */ }
+    gablota = { karty: (zTelefonu && zTelefonu.karty) || {}, wybrana: (zTelefonu && zTelefonu.wybrana) || '' };
+    odswiezGablote();
+    const uid = zalogowanyUid;
+    try { zBazy = (await db.ref('gablota/' + uid).once('value')).val() || {}; } catch (e) { return; /* Stare reguły albo brak sieci: zostaje kopia z telefonu. */ }
+    if (uid !== zalogowanyUid) return;
+    // Karty z telefonu, których baza jeszcze nie zna, dosyłają się same.
+    for (const [m, karty] of Object.entries(gablota.karty)) for (const [id, k] of Object.entries(karty)) if (!((zBazy.karty || {})[m] || {})[id]) doBazyGabloty(`karty/${m}/${id}`, samaKarta(k));
+    for (const [m, karty] of Object.entries(zBazy.karty || {})) gablota.karty[m] = { ...gablota.karty[m], ...karty };
+    if (zBazy.karty || zTelefonu === null) gablota.wybrana = zBazy.wybrana || '';
+    zapiszGablote(); odswiezGablote();
+}
+function dodajDoGabloty(miesiac, karty) {
+    const m = gablota.karty[miesiac] = gablota.karty[miesiac] || {};
+    for (const k of karty) if (!m[k.id]) { m[k.id] = samaKarta(k); doBazyGabloty(`karty/${miesiac}/${k.id}`, m[k.id]); }
+    zapiszGablote(); odswiezGablote();
+}
+// Najlepszy egzemplarz każdej karty. Powtórki z innych miesięcy tylko podnoszą licznik.
+function kartyWGablocie() {
+    const w = {};
+    for (const [m, karty] of Object.entries(stanGabloty().karty).sort()) for (const [id, k] of Object.entries(karty)) {
+        if (!KARTY[id] || !STOPNIE[k.s]) continue;
+        const x = w[id] = w[id] || { ile: 0, miesiace: [] }; x.ile++; x.miesiace.push(m);
+        if (!x.k || k.s >= x.k.s) x.k = { id, ...k, m };
+    }
+    return w;
+}
+const barwyKarty = m => Object.entries(zmienneMiesiaca(+m.slice(5) - 1)).map(x => x.join(':')).join(';');
+const malaKarta = k => `<span class="karta-los odkryta s${k.s}" style="${barwyKarty(k.m)};${stylKarty(k)}"><span class="obrot">${przodKarty(k)}</span></span>`;
+const wybranaKarta = () => { const [m, id] = String(stanGabloty().wybrana || '').split('/'), k = ((stanGabloty().karty || {})[m] || {})[id]; return k && KARTY[id] && STOPNIE[k.s] ? { id, ...k, m } : null; };
+function ubierzAwatar() {
+    const a = document.getElementById('start-awatar'), k = !czyKontoToPracownik(zalogowanyUczen) && wybranaKarta();
+    a.classList.remove('z-karta', 'k0', 'k1', 'k2', 'k3'); a.querySelectorAll('.znak-karty').forEach(x => x.remove());
+    for (const n of [...a.style]) a.style.removeProperty(n);
+    if (!k) return;
+    a.style.cssText = `${barwyKarty(k.m)};${stylKarty(k)}`; a.classList.add('z-karta', 'k' + k.s);
+    a.insertAdjacentHTML('beforeend', `<i class="znak-karty"><svg viewBox="-135 -135 270 270">${KARTY[k.id].z(k)}</svg></i>`);
+}
+function odswiezGablote() {
+    const w = kartyWGablocie(), mam = Object.values(w).map(x => x.k), sekcja = document.getElementById('gablota-konto'), wszystkie = Object.keys(KARTY).length;
+    sekcja.classList.toggle('ukryta', czyKontoToPracownik(zalogowanyUczen));
+    const ostatnie = mam.sort((a, b) => b.m.localeCompare(a.m) || b.s - a.s).slice(0, 3);
+    sekcja.innerHTML = `<button type="button" id="otworz-gablote" class="gablota-mini" onclick="otworzGablote()"><span class="szyba"><span class="polka">${[0, 1, 2].map(i => ostatnie[i] ? malaKarta(ostatnie[i]) : '<span class="puste"></span>').join('')}</span></span><b>Gablota</b><span>${mam.length ? `${mam.length} z ${wszystkie} kart` : 'Karty trafią tu z paczek w podsumowaniu miesiąca.'}</span></button>`;
+    ubierzAwatar();
+    if (mam.length) wczytajCzcionki();
+}
+window.otworzGablote = function() {
+    wczytajCzcionki(); narysujPolki(); document.getElementById('gablota-karta').innerHTML = ''; document.getElementById('modal-gablota').classList.remove('z-objasnieniem');
+    pokazEkran('modal-gablota');
+};
+function narysujPolki() {
+    const w = kartyWGablocie(), wyb = wybranaKarta();
+    document.getElementById('gablota-ile').innerText = `${Object.keys(w).length} z ${Object.keys(KARTY).length} kart. Stuknij kartę, żeby ją poznać.`;
+    document.getElementById('gablota-polki').innerHTML = PACZKI.map(([nazwa], p) => {
+        const ids = Object.keys(KARTY).filter(id => KARTY[id].p === p), rzedy = []; for (let i = 0; i < ids.length; i += 3) rzedy.push(ids.slice(i, i + 3));
+        return `<section><h3>${nazwa}<span>${ids.filter(id => w[id]).length} z ${ids.length}</span></h3>${rzedy.map(r => `<div class="polka">${r.map(id => w[id] ? `<button type="button" class="miejsce" onclick="objasnijWGablocie('${id}')" aria-label="${ucieczkaHtml(opisKarty(w[id].k))}">${malaKarta(w[id].k)}${w[id].ile > 1 ? `<i class="ile-razy">×${w[id].ile}</i>` : ''}${wyb && wyb.id === id ? '<i class="przypieta"></i>' : ''}</button>` : `<button type="button" class="miejsce" onclick="objasnijWGablocie('${id}')" aria-label="${KARTY[id].n}, jeszcze nie zdobyta"><span class="puste"><svg viewBox="-135 -135 270 270" aria-hidden="true">${KARTY[id].z()}</svg><b>${KARTY[id].n}</b></span></button>`).join('')}</div>`).join('')}</section>`;
+    }).join('');
+}
+window.objasnijWGablocie = function(id) {
+    const x = kartyWGablocie()[id], pole = document.getElementById('gablota-karta'), okno = document.getElementById('modal-gablota'), wyb = wybranaKarta(), nosze = wyb && wyb.id === id;
+    const kiedy = x && x.miesiace.map(m => `${MIESIACE[+m.slice(5) - 1]} ${m.slice(0, 4)}`).join(', ');
+    pole.innerHTML = x ? `<div style="${barwyKarty(x.k.m)}">${objasnienieKarty(x.k).replace('</dl>', `<div><dt>Kiedy</dt><dd>${duzaLitera(kiedy)}</dd></div></dl>`)}</div><button type="button" class="btn btn-glowny" onclick="przypnijKarte('${nosze ? '' : `${x.k.m}/${id}`}')">${nosze ? 'Odepnij od profilu' : 'Przypnij do profilu'}</button><button type="button" class="btn" onclick="wrocDoPolek('${id}')">Wróć do gabloty</button>`
+        : `<div><div class="puste duze"><svg viewBox="-135 -135 270 270" aria-hidden="true">${KARTY[id].z()}</svg><b>${KARTY[id].n}</b></div><dl><div><dt>Jak zdobyć</dt><dd>${KARTY[id].jak} Potem musi się jeszcze trafić w paczce.</dd></div></dl></div><button type="button" class="btn" onclick="wrocDoPolek('${id}')">Wróć do gabloty</button>`;
+    okno.dataset.przewin = okno.querySelector('.okno-tresc').scrollTop; okno.classList.add('z-objasnieniem'); okno.querySelector('.okno-tresc').scrollTop = 0; pole.querySelector('.btn').focus({ preventScroll: true });
+};
+window.wrocDoPolek = function(id) {
+    const okno = document.getElementById('modal-gablota'); okno.classList.remove('z-objasnieniem'); okno.querySelector('.okno-tresc').scrollTop = +okno.dataset.przewin || 0;
+    const g = [...okno.querySelectorAll('.miejsce')].find(x => x.getAttribute('onclick').includes(`'${id}'`)); if (g) g.focus({ preventScroll: true });
+};
+window.przypnijKarte = function(ktora) {
+    const id = (ktora || stanGabloty().wybrana).split('/')[1];
+    stanGabloty().wybrana = ktora;
+    if (!probnaGablota) { zapiszGablote(); doBazyGabloty('wybrana', ktora || null); }
+    odswiezGablote(); narysujPolki(); objasnijWGablocie(id);
+};
+
 let wr = null; // stan otwartego podsumowania
 window.otworzPodsumowanie = function(dane) {
     const d = dane || podsumowanie || losoweStatystyki(), okno = document.getElementById('podsumowanie');
@@ -1598,7 +1832,7 @@ window.otworzPodsumowanie = function(dane) {
     const m = +d.miesiac.slice(5) - 1, instrument = rozpoznajInstrument(probnyInstrument || String(zalogowanyUczen.instrument || ''));
     Object.entries(zmienneMiesiaca(m)).forEach(([k, v]) => okno.style.setProperty(k, v));
     const utwor = utworMiesiaca(probnyInstrument || String(zalogowanyUczen.instrument || ''), m, +d.miesiac.slice(0, 4)), plik = probneTlo ? probneTlo === 'plik' : Math.random() < SZANSA_PLIKU;
-    wr = { ekrany: ekranyPodsumowania(d), m, instrument, utwor, plik, zagrane: false, glos: GLOS_INSTRUMENTU[instrument] || 'fortepian', nr: -1, okno, scena: okno.querySelector('.wr-scena'), punkt: [50, 60], pasek: null, fokus: document.activeElement };
+    wr = { ekrany: ekranyPodsumowania(d), prawdziwe: d === podsumowanie, miesiac: d.miesiac, m, instrument, utwor, plik, zagrane: false, glos: GLOS_INSTRUMENTU[instrument] || 'fortepian', nr: -1, okno, scena: okno.querySelector('.wr-scena'), punkt: [50, 60], pasek: null, fokus: document.activeElement };
     // Przeglądarka pozwala włączyć plik tylko w chwili dotknięcia, dlatego już teraz rusza po cichu i od razu staje.
     if (plik && dzwiek.wl && dzwiek.ctx) { const p = przygotujPlik(); if (p.a.currentTime) p.a.currentTime = 0; puscPlik(); p.chce = false; }
     okno.querySelector('.wr-paski').innerHTML = wr.ekrany.map(() => '<i><b></b></i>').join('');
@@ -1616,7 +1850,7 @@ window.zamknijPodsumowanie = function() {
     if (!wr) return;
     const { okno, scena, fokus, pasek } = wr;
     if (pasek) pasek.cancel();
-    if (dzwiek.ctx) { uciszMuzyke(.25); setTimeout(() => { if (!wr) dzwiek.ctx.suspend(); }, 700); }
+    if (dzwiek.ctx) { uciszMuzyke(.25); setTimeout(() => { if (!wr) uspijDzwiek(); }, 600); }
     wr = null;
     const schowaj = () => { if (wr) return; okno.classList.add('hidden'); scena.innerHTML = ''; };
     if (bezRuchu.matches) schowaj(); else { const a = okno.animate([{ transform: okno.style.transform || 'none', opacity: 1 }, { transform: 'translateY(40%) scale(.9)', opacity: 0 }], { duration: 260, easing: 'ease-in' }); a.onfinish = schowaj; setTimeout(schowaj, 320); }
@@ -1682,7 +1916,7 @@ function pokazEkranPodsumowania(nr) {
 window.addEventListener('DOMContentLoaded', () => {
     const okno = document.getElementById('podsumowanie'), ramka = okno.querySelector('.wr-ramka');
     let start = null, trzyma = 0;
-    const pauza = tak => { okno.classList.toggle('pauza', tak); if (dzwiek.ctx && dzwiek.wl) { tak ? dzwiek.ctx.suspend() : dzwiek.ctx.resume().catch(() => {}); if (dzwiek.grane && dzwiek.grane.rodzaj === 'plik') tak ? zatrzymajPlik() : puscPlik(); } if (wr && wr.pasek && wr.pasek.playState !== 'finished') tak ? wr.pasek.pause() : wr.pasek.play(); };
+    const pauza = tak => { okno.classList.toggle('pauza', tak); if (dzwiek.ctx && dzwiek.wl) { tak ? uspijDzwiek() : wznowDzwiek(); if (dzwiek.grane && dzwiek.grane.rodzaj === 'plik') tak ? zatrzymajPlik() : puscPlik(); } if (wr && wr.pasek && wr.pasek.playState !== 'finished') tak ? wr.pasek.pause() : wr.pasek.play(); };
     ramka.addEventListener('pointerdown', e => {
         if (e.target.closest('button, input')) return;
         start = { x: e.clientX, y: e.clientY, czas: performance.now(), dy: 0 };
@@ -1755,6 +1989,12 @@ window.devPrawdziwe = async function() {
         } catch (e) { pokazAlert('Brak dostępu', 'Najpierw wgraj nowe reguły bazy.'); return; }
     }
     pokazAlert('Brak danych', 'Portiernia nie policzyła jeszcze żadnego Twojego ćwiczenia z tego ani z poprzedniego miesiąca.');
+};
+window.devGablota = function() {
+    const pelna = probnaGablota ? null : { karty: {}, wybrana: '' };
+    if (pelna) ['09', '10', '11', '12'].forEach((mies, i) => { const kiedy = '2026-' + mies, m = pelna.karty[kiedy] = {}; for (const w of ['losowe', 'nokturn', 'aubada', 'rekord'].slice(0, i + 1)) for (const p of paczkiZKartami(losoweStatystyki(w, mies), String(Math.random()))) for (const k of p.karty) m[k.id] = samaKarta(k); });
+    probnaGablota = pelna; document.getElementById('dev-gablota').setAttribute('aria-pressed', !!pelna); odswiezGablote();
+    if (pelna) { ukryjEkran('modal-dev'); przelaczZakladkeUcznia('start'); otworzGablote(); }
 };
 window.devBaner = function() { probnyBaner = !probnyBaner; document.getElementById('dev-baner').setAttribute('aria-pressed', probnyBaner); renderujBanery(); };
 window.devInstrument = function(nazwa) { probnyInstrument = nazwa || null; odswiezDaneProfiluUI(); ukryjEkran('modal-dev'); przelaczZakladkeUcznia('start'); window.scrollTo({ top: 0 }); zagrajInstrument(); };

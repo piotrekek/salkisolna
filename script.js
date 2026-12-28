@@ -622,6 +622,7 @@ function odswiezDaneProfiluUI() {
         document.getElementById('start-instr-2').innerText = i2;
         document.getElementById('start-instr-2').parentElement.classList.toggle('ukryta', !i2);
         narysujInstrument(i1);
+        odswiezGablote();
     } catch (e) {}
 }
 
@@ -756,6 +757,7 @@ function uruchomWidokTablicy() {
         nasluchujAnkietIPropozycji();
         renderujZgodyUcznia();
         sprawdzPodsumowanie();
+        wczytajGablote();
         sprawdzDewelopera();
 
         // Pełną listę kont może pobrać tylko samorząd; pozostali widzą wyłącznie własny profil.
