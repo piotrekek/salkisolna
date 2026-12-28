@@ -1065,7 +1065,7 @@ function wnetrzeKafelka(nr, skrot) {
     const opis = { wolna: 'wolna', zajeta: 'zajęta', blokada: 'blokada' }[klasaStatusu(aktualneStatusy[nr])] + (pracownik ? ', pracownik szkoły' : '');
     const nazwa = `<span>${skrot ? skrocNazweSali(nr) : ucieczkaHtml(nr)}</span>`, gwiazdka = ulubioneSale.includes(nr) ? ikona('gwiazdka') : '', kropka = pracownik ? '<i class="kropka"></i>' : '';
     if (!skrot && !/^\d/.test(nr)) return nazwa + gwiazdka + `<small>${kropka}${duzaLitera(opis)}</small>`;
-    // Wolna sala to klucz na haczyku, zajęta to sam haczyk.
+    // Wolna sala to klucz na kółku, zajęta to samo kółko.
     if (!skrot) return `<i class="haczyk"></i><span class="wisior">${klasaStatusu(aktualneStatusy[nr]) === 'zajeta' ? '' : '<svg viewBox="0 0 48 78" aria-hidden="true"><use href="#kluczyk"/></svg>'}</span><span class="opis-klucza">${nazwa}</span><span class="znaczki">${gwiazdka}${kropka}</span><span class="sr">, ${opis}</span>`;
     return `<span class="znaczki">${gwiazdka}${kropka}</span>${nazwa}<span class="sr">, ${skrot ? ucieczkaHtml(nr) + ', ' : ''}${opis}</span>`;
 }
@@ -1144,25 +1144,53 @@ function zdejmijKlucz(k, klucz) {
     duch.classList.add('duch'); duch.setAttribute('aria-hidden', 'true'); k.appendChild(duch);
     duch.animate([{ transform: 'none', opacity: 1 }, { transform: 'translateY(-9px) rotate(8deg)', opacity: 1, offset: .35 }, { transform: 'translate(8px, 34px) rotate(30deg)', opacity: 0 }], { duration: 620, easing: 'cubic-bezier(.4, 0, .6, 1)' }).onfinish = () => duch.remove();
 }
-// Przy przewijaniu klucze odchylają się i wracają jak na sprężynie.
-function uruchomWiatr() {
-    const pole = document.getElementById('kontener-klasyczny');
-    let kat = 0, pred = 0, ostatni = window.scrollY, klatka = 0, przed = 0;
+// Klucze wiszą jak naprawdę: przechylenie telefonu je odchyla, a potrząśnięcie nimi trzęsie.
+// Trzy wahadła o różnej długości, żeby sąsiednie klucze nie ruszały się identycznie.
+function uruchomRuchKluczy() {
+    if (!window.DeviceMotionEvent) return;
+    const pole = document.getElementById('kontener-klasyczny'), guzik = document.getElementById('ruch-kluczy');
+    // Nowy Chrome też ma requestPermission, więc iPhone'a poznajemy po nazwie, a nie po tej funkcji.
+    const iPhone = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+    const moznaPytac = typeof DeviceMotionEvent.requestPermission === 'function';
+    const wahadla = [11, 15, 20].map(sila => ({ sila, kat: 0, pred: 0 }));
+    let ax = 0, ay = 9.8, klatka = 0, przed = 0, dziala = false;
+    const widac = () => !document.hidden && document.body.dataset.widok === 'salki' && obecnaWizualizacja !== 'fizyczna' && !bezRuchu.matches;
     const krok = t => {
         const dt = Math.min(.032, (t - przed) / 1000 || .016); przed = t;
-        pred += (-150 * kat - 9 * pred) * dt; kat += pred * dt;
-        if (Math.abs(kat) < .05 && Math.abs(pred) < .5) { kat = pred = klatka = 0; pole.style.removeProperty('--wiatr'); return; }
-        pole.style.setProperty('--wiatr', (24 * Math.tanh(kat / 13)).toFixed(2) + 'deg');
-        klatka = requestAnimationFrame(krok);
+        let spokoj = true;
+        wahadla.forEach((w, i) => {
+            const sila = w.sila * (ax * Math.cos(w.kat) - ay * Math.sin(w.kat)) - 14 * w.kat;
+            w.pred = Math.max(-16, Math.min(16, w.pred + (sila - 3.2 * w.pred) * dt)); w.kat += w.pred * dt;
+            if (Math.abs(sila) > 2.5 || Math.abs(w.pred) > .06) spokoj = false;
+            // Klucz odchyla się najwyżej o 40 stopni, więc nie wychodzi poza kafelek.
+            pole.style.setProperty('--wiatr' + i, (40 * Math.tanh(w.kat / .7)).toFixed(1) + 'deg');
+        });
+        klatka = spokoj || !widac() ? 0 : requestAnimationFrame(krok);
     };
-    window.addEventListener('scroll', () => {
-        const y = window.scrollY, o = y - ostatni; ostatni = y;
-        if (bezRuchu.matches || document.body.dataset.widok !== 'salki' || obecnaWizualizacja === 'fizyczna') return;
-        pred = Math.max(-190, Math.min(190, pred + o * 1.2));
-        if (!klatka && Math.abs(o) > 1) { przed = performance.now(); klatka = requestAnimationFrame(krok); }
-    }, { passive: true });
+    const czujnik = e => {
+        const a = e.accelerationIncludingGravity;
+        if (!a || a.x === null) return;
+        if (!dziala) { dziala = true; guzik.classList.add('ukryta'); }
+        // iPhone podaje wartości z odwrotnym znakiem, a w poziomie osie są obrócone.
+        const z = iPhone ? -1 : 1, o = ((screen.orientation && screen.orientation.angle) || 0) * Math.PI / 180, x = a.x * z, y = a.y * z;
+        ax += (x * Math.cos(o) - y * Math.sin(o) - ax) * .6; ay += (x * Math.sin(o) + y * Math.cos(o) - ay) * .6;
+        if (!klatka && widac() && wahadla.some(w => Math.abs(w.sila * (ax * Math.cos(w.kat) - ay * Math.sin(w.kat)) - 14 * w.kat) > 5)) { przed = performance.now(); klatka = requestAnimationFrame(krok); }
+    };
+    window.addEventListener('devicemotion', czujnik);
+    if (!moznaPytac || !navigator.maxTouchPoints) return;
+    // Telefon, który pyta o zgodę (iPhone), robi to tylko po dotknięciu ekranu.
+    const zapytaj = async () => {
+        let wynik = 'denied';
+        try { wynik = await DeviceMotionEvent.requestPermission(); } catch (e) { /* Przeglądarka odmówiła bez pytania. */ }
+        if (wynik === 'granted') localStorage.setItem('posm_ruch_kluczy', '1'); else localStorage.removeItem('posm_ruch_kluczy');
+        guzik.classList.toggle('ukryta', wynik === 'granted');
+        return wynik;
+    };
+    guzik.onclick = async () => { if (await zapytaj() !== 'granted') pokazAlert('Bez ruchu', 'Telefon nie dał zgody na czujnik ruchu. Zamknij aplikację, otwórz ją jeszcze raz i zezwól.'); };
+    // Android zwykle nadaje od razu. Dopiero gdy przez chwilę jest cisza, trzeba poprosić o zgodę.
+    setTimeout(() => { if (dziala) return; if (localStorage.getItem('posm_ruch_kluczy')) document.addEventListener('click', () => { if (!dziala) zapytaj(); }, { once: true }); else guzik.classList.remove('ukryta'); }, 1500);
 }
-window.addEventListener('DOMContentLoaded', uruchomWiatr);
+window.addEventListener('DOMContentLoaded', uruchomRuchKluczy);
 
 let bazaSal = {};
 function nasluchujZmianSal() {

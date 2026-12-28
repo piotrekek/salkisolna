@@ -194,11 +194,11 @@ body:is([data-widok="salki"], [data-widok="start"]) .gora .kto { color: var(--sc
 .wieszak.zajeta { background: none; }
 .wieszak.blokada { background: var(--pole); }
 .haczyk { position: absolute; z-index: 1; left: 50%; top: 49.5%; width: 26%; aspect-ratio: 1; translate: -50% -50%; border: 1.7px solid var(--haczyk); border-radius: 50%; pointer-events: none; }
-.wolna > .haczyk { border-color: #fff; }
-.wisior { position: absolute; inset: 0; color: #fff; transform-origin: 50% 49%; rotate: calc(var(--wiatr, 0deg) * var(--lekkosc, 1)); pointer-events: none; }
+.wolna > .haczyk { border-color: #5a6067; }
+.wisior { position: absolute; inset: 0; color: #fff; transform-origin: 50% 49%; rotate: var(--wiatr0, 0deg); pointer-events: none; }
 .wieszak.blokada > .wisior { color: var(--haczyk); }
-.wieszak:nth-child(3n) { --lekkosc: .72; }
-.wieszak:nth-child(3n + 1) { --lekkosc: 1.2; }
+.wieszak:nth-child(3n + 1) > .wisior { rotate: var(--wiatr1, 0deg); }
+.wieszak:nth-child(3n + 2) > .wisior { rotate: var(--wiatr2, 0deg); }
 .wisior svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; transition: transform .3s var(--ruch); transform-origin: 50% 49%; }
 .opis-klucza { position: absolute; left: 0; right: 0; top: 13.5%; text-align: center; }
 .wieszak.wolna { color: var(--na-wolnej); font-weight: 700; }
@@ -234,6 +234,8 @@ body:is([data-widok="salki"], [data-widok="start"]) .gora .kto { color: var(--sc
 .tablica .zajeta { background: var(--pole); }
 .tablica .blokada { background: repeating-linear-gradient(-45deg, var(--klawisz) 0 5px, var(--klawisz-brzeg) 5px 7px); }
 .tablica .sala:active { transform: scale(.9); }
+.ruch-kluczy { display: block; margin: 26px var(--bok) 0; min-height: 48px; padding: 0 20px; border-radius: 24px; background: var(--pole); font-size: 16px; font-weight: 600; }
+.ruch-kluczy.ukryta { display: none; }
 .legenda { display: flex; flex-wrap: wrap; gap: 10px 20px; padding: 26px var(--bok) 40px; font-size: 15px; color: var(--cichy); }
 .legenda span { display: inline-flex; align-items: center; gap: 8px; }
 .probka { width: 20px; height: 30px; border-radius: 3px 3px 7px 7px; flex: none; }

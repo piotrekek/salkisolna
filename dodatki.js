@@ -228,7 +228,7 @@ function renderujBanery() {
     const dane = podsumowanie || (probnyBaner && losoweStatystyki()), pracownik = czyKontoToPracownik(zalogowanyUczen);
     const teraz = new Date(czasSerwera()), zostalo = Math.max(1, DNI_PODSUMOWANIA + 1 - teraz.getDate());
     const paski = `<span class="baner-paski" aria-hidden="true">${ciag(16, i => `<i style="--i:${i}"></i>`)}</span>`;
-    const html = !dane ? '' : `<button type="button" class="baner" onclick="otworzPodsumowanie()">${paski}<b>Twój ${MIESIACE[+dane.miesiac.slice(5) - 1]}</b><span>${probnyBaner && !podsumowanie ? 'Podgląd z losowymi danymi' : `Zobacz podsumowanie, ${zostalo === 1 ? 'dziś ostatni dzień' : `jeszcze ${zostalo} dni`}`}</span></button>`;
+    const html = !dane ? '' : `<button type="button" class="baner" style="${Object.entries(zmienneMiesiaca(+dane.miesiac.slice(5) - 1)).map(x => x.join(':')).join(';')}" onclick="otworzPodsumowanie()">${paski}<b>Twój ${MIESIACE[+dane.miesiac.slice(5) - 1]}</b><span>${probnyBaner && !podsumowanie ? 'Podgląd z losowymi danymi' : `Zobacz podsumowanie, ${zostalo === 1 ? 'dziś ostatni dzień' : `jeszcze ${zostalo} dni`}`}</span></button>`;
     document.getElementById('baner-salki').innerHTML = html;
     const nastepny = new Date(teraz.getFullYear(), teraz.getMonth() + 1, 1);
     document.getElementById('baner-konto').innerHTML = html || (pracownik ? '' : `<div class="plytka"><p>Następne podsumowanie ćwiczenia</p><b>1 ${MIESIACA[nastepny.getMonth()]}</b><p>Będzie widoczne przez trzy dni.</p></div>`);
@@ -258,8 +258,8 @@ function typGracza(d) {
     return 'sonata';
 }
 
-function losoweStatystyki(wariant = 'losowe') {
-    const los = (a, b) => a + Math.floor(Math.random() * (b - a + 1)), miesiac = poprzedniMiesiac(Date.now()), [rok, m] = miesiac.split('-').map(Number), ileDni = new Date(rok, m, 0).getDate();
+function losoweStatystyki(wariant = 'losowe', ktory = '') {
+    const los = (a, b) => a + Math.floor(Math.random() * (b - a + 1)), miesiac = ktory ? new Date().getFullYear() - (+ktory > new Date().getMonth() + 1 ? 1 : 0) + '-' + ktory : poprzedniMiesiac(Date.now()), [rok, m] = miesiac.split('-').map(Number), ileDni = new Date(rok, m, 0).getDate();
     const typ = TYPY[wariant] ? wariant : null, malo = wariant === 'malo', rekord = wariant === 'rekord';
     const pora = typ === 'nokturn' ? [18, 19] : typ === 'aubada' ? [7, 9] : [12, 18];
     const pula = [...saleIIst, ...saleIst].sort(() => Math.random() - .5).slice(0, malo ? 1 : typ === 'fantazja' ? 14 : typ === 'leitmotiv' ? 2 : los(4, 8));
@@ -276,7 +276,7 @@ function losoweStatystyki(wariant = 'losowe') {
         d.seria = Math.max(d.seria, ++seria);
         if (min > d.najdluzsza.min) d.najdluzsza = { min, dzien: dz, sala: nr };
     }
-    if (!d.minuty) return losoweStatystyki(wariant);
+    if (!d.minuty) return losoweStatystyki(wariant, ktory);
     d.sale = Object.entries(sale).map(([nr, min]) => ({ nr, min })).sort((a, b) => b.min - a.min); d.ileSal = d.sale.length; d.sale = d.sale.slice(0, 5);
     d.percentyl = malo ? 8 : rekord ? 99 : los(35, 96);
     if (!malo) d.poprzednio = Math.round(d.minuty * (.6 + Math.random() * .7));
@@ -322,26 +322,340 @@ function wczytajCzcionki() {
     }).then(() => { czcionkiGotowe = true; });
     return czcionkiObietnica;
 }
+// ===== Każdy miesiąc wygląda inaczej: kolory, czcionki, przejścia, powitanie, drobiny w powietrzu i podkład =====
+// Sześć kolorów tła i kolor nocy. Odcienie i kolory napisów liczą się same, żeby wszystko było czytelne.
+const TEMATY = [
+    { k: ['#7fe3ff', '#ff5a5f', '#eaf4ff', '#1b2cc1', '#cbb9ff', '#a9f0e0'], noc: '#060b1f', wejscie: 'szron', drobiny: 'snieg', przejscia: ['romb', 'zaluzje', 'kolo'], witaj: 'Ciepłe powitanie,', zdanie: 'Na szybach mróz, a w salach grał Twój styczeń.', akordy: ['A3+C4+E4', 'F3+A3+C4', 'C4+E4+G4', 'G3+B3+D4'], bpm: 92, barwa: 'dzwonki', rytm: 1 },
+    { k: ['#ff5cab', '#ff3b2f', '#ffd166', '#5a1fd1', '#ffb8dc', '#8fe4ff'], noc: '#1d0619', wejscie: 'serpentyny', drobiny: 'konfetti', przejscia: ['skos', 'klawisze', 'romb'], witaj: 'Karnawałowe cześć,', zdanie: 'Serpentyny w górę. Oto luty w Twoim wykonaniu.', akordy: ['D3+F3+A3+C4', 'G3+B3+D4+F4', 'C4+E4+G4+B4', 'A3+C#4+E4+G4'], bpm: 116, barwa: 'gitara', rytm: 2 },
+    { k: ['#a6ee4d', '#ff7a59', '#fff07a', '#00685e', '#ffc2e2', '#9fe8ff'], noc: '#04140f', wejscie: 'kra', drobiny: 'okruchy', przejscia: ['drzwi', 'kolo', 'fala'], witaj: 'Lód puścił,', zdanie: 'Kra ruszyła, a razem z nią Twój marzec.', akordy: ['C4+E4+G4', 'E3+G3+B3', 'F3+A3+C4', 'G3+B3+D4'], bpm: 100, barwa: 'pizz', rytm: 1 },
+    { k: ['#5cbcff', '#ff6b9a', '#ffe94a', '#0a3fd1', '#e3c8ff', '#a8f0c6'], noc: '#07101f', wejscie: 'parasol', drobiny: 'deszcz', przejscia: ['zaluzje', 'kolo', 'skos'], witaj: 'Zapraszamy pod parasol,', zdanie: 'Kwiecień plecień, a muzyka gra w każdą pogodę.', akordy: ['F3+A3+C4', 'A3+C4+E4', 'D3+F3+A3', 'A#3+D4+F4'], bpm: 88, barwa: 'fortepian', rytm: 0 },
+    { k: ['#ff9ad5', '#f4442e', '#fff0a8', '#0f6b3a', '#d3f58f', '#b4dcff'], noc: '#0c1508', wejscie: 'kwiat', drobiny: 'platki', przejscia: ['kolo', 'fala', 'romb'], witaj: 'Pięknie dziś kwitnie,', zdanie: 'Maj rozwinął się nuta po nucie.', akordy: ['G3+B3+D4', 'B3+D4+F#4', 'C4+E4+G4', 'D4+F#4+A4'], bpm: 106, barwa: 'harfa', rytm: 1 },
+    { k: ['#ff6a4f', '#ff9d2e', '#ffe14a', '#006fcc', '#ffc4b8', '#8df0d6'], noc: '#1c0806', wejscie: 'kurtyna', drobiny: 'swietliki', przejscia: ['klawisze', 'skos', 'drzwi'], witaj: 'Kurtyna w górę,', zdanie: 'Ostatni akt roku szkolnego. Przed Tobą czerwiec.', akordy: ['D4+F#4+A4', 'A3+C#4+E4', 'B3+D4+F#4', 'G3+B3+D4'], bpm: 120, barwa: 'gitara', rytm: 2 },
+    { k: ['#16d5d0', '#ff7440', '#ffdf5e', '#0051c9', '#ffd0a6', '#b2f2ff'], noc: '#021420', wejscie: 'morze', drobiny: 'banki', przejscia: ['fala', 'kolo', 'zaluzje'], witaj: 'Ahoj,', zdanie: 'Fala odpłynęła i odsłoniła Twój lipiec.', akordy: ['C4+E4+G4', 'A3+C4+E4', 'F3+A3+C4', 'G3+B3+D4'], bpm: 108, barwa: 'marimba', rytm: 2 },
+    { k: ['#ffb800', '#f0532f', '#ffe9a8', '#3a1c9c', '#ffa98f', '#b7e26a'], noc: '#140b26', wejscie: 'perseidy', drobiny: 'gwiazdy', przejscia: ['kolo', 'romb', 'skos'], witaj: 'Pomyśl życzenie,', zdanie: 'Spadają gwiazdy, a pod nimi Twój sierpień.', akordy: ['E3+G3+B3', 'C4+E4+G4', 'G3+B3+D4', 'D4+F#4+A4'], bpm: 84, barwa: 'dzwonki', rytm: 0 },
+    { k: ['#f7c531', '#ea5237', '#fff5d6', '#1d5c43', '#f3b7a1', '#a9d3f5'], noc: '#0e1a15', wejscie: 'tablica', drobiny: 'samoloty', przejscia: ['skos', 'drzwi', 'klawisze'], witaj: 'Dzień dobry po wakacjach,', zdanie: 'Tablica starta. Zaczynamy od września.', akordy: ['A#3+D4+F4', 'G3+A#3+D4', 'D#3+G3+A#3', 'F3+A3+C4'], bpm: 104, barwa: 'fortepian', rytm: 1 },
+    { k: ['#ff8a1f', '#dd3a26', '#ffcf3d', '#5b1a3a', '#f7b58c', '#c9d66b'], noc: '#1a0d05', wejscie: 'liscie', drobiny: 'liscie', przejscia: ['fala', 'skos', 'kolo'], witaj: 'Wiatr rozwiał liście,', zdanie: 'Pod spodem leżał Twój październik.', akordy: ['D3+F3+A3', 'A#3+D4+F4', 'F3+A3+C4', 'C4+E4+G4'], bpm: 90, barwa: 'pizz', rytm: 1 },
+    { k: ['#ffcb85', '#ff6240', '#f1e9d2', '#2a3a8f', '#d9b8ff', '#a5c7cf'], noc: '#0d0f17', wejscie: 'latarnia', drobiny: 'mgla', przejscia: ['drzwi', 'romb', 'fala'], witaj: 'Wejdź do ciepła,', zdanie: 'Za oknem mgła, a tu świeci Twój listopad.', akordy: ['A3+C4+E4+G4', 'D3+F3+A3+C4', 'G3+B3+D4', 'C4+E4+G4+B4'], bpm: 78, barwa: 'fortepian', rytm: 0 },
+    { k: ['#ff5148', '#2fc277', '#ffd86b', '#0b4a38', '#ffc9c2', '#cfeeff'], noc: '#051a14', wejscie: 'prezent', drobiny: 'snieg', przejscia: ['kolo', 'klawisze', 'zaluzje'], witaj: 'Szczęśliwego nowego roku,', zdanie: 'Ale najpierw rozpakuj swój grudzień.', akordy: ['C4+E4+G4', 'A3+C4+E4', 'D3+F3+A3', 'G3+B3+D4'], bpm: 104, barwa: 'dzwonki', rytm: 3 }
+];
+const naRgb = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
+const zmieszaj = (a, b, ile) => { const x = naRgb(a), y = naRgb(b); return '#' + x.map((v, i) => Math.round(v + (y[i] - v) * ile).toString(16).padStart(2, '0')).join(''); };
+const jasnosc = h => { const [r, g, b] = naRgb(h).map(v => { v /= 255; return v <= .04045 ? v / 12.92 : Math.pow((v + .055) / 1.055, 2.4); }); return .2126 * r + .7152 * g + .0722 * b; };
+const tuszDo = h => jasnosc(h) > .19 ? zmieszaj(h, '#000000', .87) : '#ffffff';
+const SLOTY_TYPOW = { nokturn: 3, aubada: 2, symfonia: 1, ostinato: 0, fantazja: 4, leitmotiv: 5, presto: 2, sonata: 5 };
+function typMiesiaca(id, m) { const t = [...TYPY[id]]; t[2] = TEMATY[m].k[SLOTY_TYPOW[id]]; t[3] = tuszDo(t[2]); return t; }
+function zmienneMiesiaca(m) {
+    const w = { '--noc': TEMATY[m].noc, '--wolna': TEMATY[m].k[0] };
+    TEMATY[m].k.forEach((k, i) => { const n = i + 1; w['--m' + n] = k; w['--t' + n] = tuszDo(k); w['--l' + n] = zmieszaj(k, '#ffffff', .72); w['--d' + n] = zmieszaj(k, '#000000', jasnosc(k) > .19 ? .74 : .5); });
+    return w;
+}
+// Te same ekrany co miesiąc dostają inne czcionki: szerokie zamieniają się między sobą, wąskie między sobą.
+const KROJE_SZEROKIE = ['Unbounded', 'Bungee', 'Shrikhand', 'DynaPuff', 'Righteous'], KROJE_WASKIE = ['Anton', 'Abril Fatface', 'Instrument Serif', 'Limelight', 'Bodoni Moda', 'Caveat Brush'];
+function pismoMiesiaca(p, m) { for (const g of [KROJE_SZEROKIE, KROJE_WASKIE]) { const i = g.indexOf(p); if (i >= 0) return g[(i + m) % g.length]; } return p; }
+
+// Przejścia między ekranami jako kształty, które rosną od 0 do 1.
+const wielokat = pkt => `polygon(${pkt.map(([x, y]) => `${x.toFixed(2)}% ${y.toFixed(2)}%`).join(',')})`;
+const PRZEJSCIA = {
+    klawisze: p => { const w = [[0, 0]]; for (let i = 0; i < 7; i++) { const h = 100 * Math.min(1, Math.max(0, p * 1.9 - i * .15)); w.push([i * 14.29, h], [(i + 1) * 14.29 + .1, h]); } return wielokat([...w, [101, 0]]); },
+    skos: p => { const b = 160 * p; return wielokat([[0, 0], [b, 0], [b - 60, 100], [0, 100]]); },
+    zaluzje: p => { const w = []; for (let i = 0; i < 8; i++) { const s = 101 * Math.min(1, Math.max(0, p * 1.7 - i * .1)); w.push([0, i * 12.5], [s, i * 12.5], [s, (i + 1) * 12.5 + .1], [0, (i + 1) * 12.5 + .1]); } return wielokat(w); },
+    romb: p => { const r = 105 * p; return wielokat([[50, 50 - r], [50 + r * 1.2, 50], [50, 50 + r], [50 - r * 1.2, 50]]); },
+    fala: p => { const w = [[0, 101]]; for (let i = 0; i <= 16; i++) w.push([i * 6.25, 108 - 122 * p + 6 * Math.sin(i * .8 + p * 7)]); return wielokat([...w, [100, 101]]); },
+    drzwi: p => wielokat([[50 - 51 * p, 0], [50 + 51 * p, 0], [50 + 51 * p, 100], [50 - 51 * p, 100]])
+};
+
+// Płótno na całym ekranie podsumowania. rysuj dostaje kontekst, sekundy od wejścia i rozmiar.
+function plotno(el, rysuj, klasa = '') {
+    const r = wrOkno().querySelector('.wr-ramka'), W = r.clientWidth, H = r.clientHeight, s = Math.min(2, window.devicePixelRatio || 1), c = document.createElement('canvas');
+    c.className = 'plotno ' + klasa; c.width = W * s; c.height = H * s; c.setAttribute('aria-hidden', 'true'); el.appendChild(c);
+    const x = c.getContext('2d');
+    klatki(el, 90000, p => { x.setTransform(s, 0, 0, s, 0, 0); x.clearRect(0, 0, W, H); rysuj(x, p * 90, W, H); });
+    return c;
+}
+const kolo2 = (x, a, b, r) => { x.beginPath(); x.arc(a, b, r, 0, 6.2832); x.fill(); };
+const DROBINY = {
+    snieg: { ile: 34, r: [3, 9], vy: 34, vx: 6, kolysz: 16, obrot: .5, kol: ['#ffffff'], f: (x, r) => { x.lineWidth = r * .24; x.lineCap = 'round'; x.beginPath(); for (let i = 0; i < 6; i++) { const a = i * 1.0472, c = Math.cos(a), s = Math.sin(a); x.moveTo(0, 0); x.lineTo(c * r, s * r); x.moveTo(c * r * .55, s * r * .55); x.lineTo(Math.cos(a + .5) * r * .85, Math.sin(a + .5) * r * .85); x.moveTo(c * r * .55, s * r * .55); x.lineTo(Math.cos(a - .5) * r * .85, Math.sin(a - .5) * r * .85); } x.stroke(); } },
+    konfetti: { ile: 34, r: [4, 8], vy: 62, vx: 0, kolysz: 24, obrot: 3, f: (x, r, t) => { x.scale(1, Math.cos(t * 4)); x.fillRect(-r * .6, -r, r * 1.2, r * 2); } },
+    okruchy: { ile: 20, r: [5, 12], vy: 26, vx: 16, kolysz: 8, obrot: .8, kol: ['#ffffff', '#d8f6ff'], alfa: .75, f: (x, r) => { x.beginPath(); x.moveTo(-r, -r * .3); x.lineTo(r * .2, -r); x.lineTo(r, r * .2); x.lineTo(-r * .2, r * .8); x.fill(); } },
+    deszcz: { ile: 46, r: [7, 14], vy: 420, vx: -50, kolysz: 0, obrot: 0, kol: ['#ffffff'], alfa: .6, f: (x, r) => { x.lineWidth = 2; x.lineCap = 'round'; x.beginPath(); x.moveTo(r * .12, -r); x.lineTo(0, r); x.stroke(); } },
+    platki: { ile: 26, r: [6, 11], vy: 38, vx: 14, kolysz: 26, obrot: 1.2, kol: ['#ffffff', '#ffd9ee'], f: (x, r, t) => { x.scale(1, .55 + .45 * Math.cos(t * 2)); x.beginPath(); x.moveTo(0, r); x.quadraticCurveTo(-r, 0, 0, -r); x.quadraticCurveTo(r, 0, 0, r); x.fill(); } },
+    swietliki: { ile: 24, r: [2, 4], vy: -14, vx: 5, kolysz: 34, obrot: 0, kol: ['#fff7b0', '#ffffff'], f: (x, r, t) => { const a = x.globalAlpha * (.35 + .65 * Math.sin(t * 2.4) ** 2); x.globalAlpha = a * .25; kolo2(x, 0, 0, r * 3.2); x.globalAlpha = a; kolo2(x, 0, 0, r); } },
+    banki: { ile: 22, r: [5, 16], vy: -40, vx: 0, kolysz: 14, obrot: 0, kol: ['#ffffff'], alfa: .8, f: (x, r) => { x.lineWidth = 1.6; x.beginPath(); x.arc(0, 0, r, 0, 6.2832); x.stroke(); x.beginPath(); x.arc(0, 0, r * .66, 3.5, 4.5); x.stroke(); } },
+    gwiazdy: { ile: 34, r: [3, 9], vy: 5, vx: 3, kolysz: 2, obrot: 0, kol: ['#ffffff', '#ffe9a8'], f: (x, r, t) => { x.globalAlpha *= .3 + .7 * Math.sin(t * 1.7) ** 2; x.fill(new Path2D(gwiazda(0, 0, r))); } },
+    samoloty: { ile: 9, r: [11, 19], vy: 16, vx: 60, kolysz: 22, obrot: 0, kol: ['#ffffff'], f: (x, r, t) => { x.rotate(.12 + .18 * Math.sin(t * 1.3)); x.beginPath(); x.moveTo(r, 0); x.lineTo(-r, -r * .62); x.lineTo(-r * .55, 0); x.lineTo(-r, r * .5); x.fill(); } },
+    liscie: { ile: 24, r: [8, 15], vy: 46, vx: 22, kolysz: 34, obrot: 1.4, f: (x, r) => { x.beginPath(); x.moveTo(0, -r); x.quadraticCurveTo(r * .95, -r * .2, 0, r * .8); x.quadraticCurveTo(-r * .95, -r * .2, 0, -r); x.fill(); x.lineWidth = 1.6; x.beginPath(); x.moveTo(0, -r * .5); x.lineTo(0, r * 1.25); x.stroke(); } },
+    mgla: { ile: 9, r: [60, 120], vy: 0, vx: 13, kolysz: 10, obrot: 0, kol: ['#ffffff'], alfa: .5, f: (x, r) => { const g = x.createRadialGradient(0, 0, 0, 0, 0, r); g.addColorStop(0, '#fff'); g.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = g; kolo2(x, 0, 0, r); } }
+};
+// Rozrzut oparty na numerze, a nie na losowaniu: każda klatka rysuje te same drobiny.
+const rozrzut = (i, n) => { const v = Math.sin(i * 127.1 + n * 311.7) * 43758.5453; return v - Math.floor(v); };
+function rysujDrobiny(x, t, W, H, m, alfa = 1) {
+    const d = DROBINY[TEMATY[m].drobiny], kol = d.kol || TEMATY[m].k.filter((_, i) => i !== 3), zap = 40, SW = W + 2 * zap, SH = H + 2 * zap;
+    for (let i = 0; i < d.ile; i++) {
+        const r = d.r[0] + (d.r[1] - d.r[0]) * rozrzut(i, 1), szyb = .6 + .8 * rozrzut(i, 2), tt = t + rozrzut(i, 3) * 20;
+        const px = ((rozrzut(i, 4) * SW + d.vx * szyb * t + d.kolysz * Math.sin(tt * 1.1)) % SW + SW) % SW - zap, py = ((rozrzut(i, 5) * SH + d.vy * szyb * t) % SH + SH) % SH - zap;
+        x.save(); x.globalAlpha = alfa * (d.alfa || .9); x.fillStyle = x.strokeStyle = kol[i % kol.length]; x.translate(px, py); if (d.obrot) x.rotate(tt * d.obrot); d.f(x, r, tt); x.restore();
+    }
+}
+
+// ===== Wejścia: każdy miesiąc odsłania instrument po swojemu. t to sekundy, o rośnie od 0 do 1 między 2. a 4,3 sekundy =====
+const lagodnie = p => p * p * (3 - 2 * p), odcinek = (t, a, b) => Math.min(1, Math.max(0, (t - a) / (b - a)));
+const dziura = (x, f) => { x.save(); x.globalCompositeOperation = 'destination-out'; x.globalAlpha = 1; x.fillStyle = x.strokeStyle = '#000'; f(); x.restore(); };
+const WEJSCIA = {
+    szron: (x, o, t, W, H, k) => {
+        x.fillStyle = zmieszaj(k[0], '#ffffff', .62); x.fillRect(0, 0, W, H); x.strokeStyle = '#fff'; x.lineCap = 'round';
+        for (let i = 0; i < 26; i++) { const dl = (60 + 90 * rozrzut(i, 1)) * lagodnie(odcinek(t, i * .05, 1.1 + i * .05)), kat = rozrzut(i, 2) * 6.28; x.save(); x.translate(rozrzut(i, 3) * W, rozrzut(i, 4) * H); x.rotate(kat); x.lineWidth = 2.4; for (let r = 0; r < 6; r++) { x.rotate(1.0472); x.beginPath(); x.moveTo(0, 0); x.lineTo(dl, 0); for (let g = 1; g < 5; g++) { const q = dl * g / 5, w = dl * .24 * (1 - g / 6); x.moveTo(q, 0); x.lineTo(q + w, w); x.moveTo(q, 0); x.lineTo(q + w, -w); } x.stroke(); } x.restore(); }
+        dziura(x, () => { for (let i = 0; i < 15; i++) { const p = .55 * rozrzut(i, 8); kolo2(x, W * ((i % 3) + .5) / 3, H * (Math.floor(i / 3) + .5) / 5, lagodnie(odcinek(o, p, p + .44)) * Math.hypot(W / 3, H / 5) * .95); } });
+    },
+    serpentyny: (x, o, t, W, H, k) => { const n = 11, sz = W / n; for (let i = 0; i < n; i++) { const s = lagodnie(odcinek(o, (i * 5 % n) * .045, .55 + (i * 5 % n) * .045)), y0 = s * H * 1.25; x.fillStyle = k[[0, 2, 3, 5, 1, 4][i % 6]]; x.beginPath(); for (let j = 0; j <= 24; j++) x.lineTo(i * sz + Math.sin(j * .55 + t * 3 + i) * 7 * odcinek(j, 0, 6), y0 - 30 + j * (H + 60) / 24); for (let j = 24; j >= 0; j--) x.lineTo((i + 1) * sz + 8 + Math.sin(j * .55 + t * 3 + i) * 7 * odcinek(j, 0, 6), y0 - 30 + j * (H + 60) / 24); x.fill(); } },
+    kra: (x, o, t, W, H, k) => {
+        const K = 5, R = 9, wez = (i, j) => [W * (i + (i && i < K ? (rozrzut(i + j * 9, 1) - .5) * .8 : 0)) / K, H * (j + (j && j < R ? (rozrzut(i + j * 9, 2) - .5) * .8 : 0)) / R];
+        for (let i = 0; i < K; i++) for (let j = 0; j < R; j++) {
+            const p = [wez(i, j), wez(i + 1, j), wez(i + 1, j + 1), wez(i, j + 1)], cx = (p[0][0] + p[2][0]) / 2, cy = (p[0][1] + p[2][1]) / 2, start = .5 * rozrzut(i + j * 7, 3), s = odcinek(o, start, start + .5), pek = odcinek(t, .3 + rozrzut(i + j * 5, 4) * 1.1, 1.7);
+            x.save(); x.translate(cx, cy + s * s * H * 1.2); x.rotate(s * (rozrzut(i + j, 5) - .5) * 3); x.scale(1 - .035 * pek, 1 - .035 * pek); x.fillStyle = zmieszaj(k[5], '#ffffff', .25 + .6 * rozrzut(i + j * 3, 6)); x.beginPath(); p.forEach(q => x.lineTo(q[0] - cx, q[1] - cy)); x.closePath(); x.fill(); if (!pek) { x.strokeStyle = x.fillStyle; x.lineWidth = 2; x.stroke(); } x.restore();
+        }
+    },
+    parasol: (x, o, t, W, H, k) => { const D = Math.hypot(W, H) * .56, s = 1 - lagodnie(o); if (s <= .002) return; x.save(); x.translate(W / 2, H * .45 - o * H * .1); x.rotate(t * .35 + o * 5); x.scale(s, s); for (let i = 0; i < 8; i++) { const a = i * .7854, b = a + .7854; x.fillStyle = i % 2 ? k[1] : k[2]; x.beginPath(); x.moveTo(0, 0); x.lineTo(Math.cos(a) * D * 1.15, Math.sin(a) * D * 1.15); x.quadraticCurveTo(Math.cos(a + .39) * D * .98, Math.sin(a + .39) * D * .98, Math.cos(b) * D * 1.15, Math.sin(b) * D * 1.15); x.fill(); } x.strokeStyle = 'rgba(0,0,0,.22)'; x.lineWidth = 3; for (let i = 0; i < 8; i++) { x.beginPath(); x.moveTo(0, 0); x.lineTo(Math.cos(i * .7854) * D * 1.15, Math.sin(i * .7854) * D * 1.15); x.stroke(); } x.fillStyle = tuszDo(k[2]); kolo2(x, 0, 0, 13); x.restore(); },
+    kwiat: (x, o, t, W, H, k) => { const D = Math.hypot(W, H) * .62; for (let w = 1; w >= 0; w--) for (let i = 0; i < 8; i++) { const a = i * .7854 + w * .3927 + t * .05, s = lagodnie(odcinek(o, w ? .22 : 0, w ? 1 : .85)), wys = s * D * 1.5; x.save(); x.translate(W / 2, H * .45); x.rotate(a + s * .8); x.translate(wys, 0); x.scale(1, 1 + .04 * Math.sin(t * 2 + i)); x.fillStyle = w ? k[2] : i % 2 ? k[0] : zmieszaj(k[0], '#ffffff', .28); x.beginPath(); x.moveTo(-14, 0); x.bezierCurveTo(D * .3, -D * .62, D * 1.1, -D * .5, D * 1.15, 0); x.bezierCurveTo(D * 1.1, D * .5, D * .3, D * .62, -14, 0); x.fill(); x.restore(); } const r = 34 * (1 - lagodnie(odcinek(o, .1, .5))); x.fillStyle = k[2]; if (r > 0) kolo2(x, W / 2, H * .45, r); },
+    morze: (x, o, t, W, H, k) => { const kol = [zmieszaj(k[0], '#ffffff', .55), k[0], zmieszaj(k[0], k[3], .5), k[3]]; for (let i = 0; i < 4; i++) { const s = lagodnie(odcinek(o, .26 - i * .08, .74 + i * .085)), y = -60 + i * 26 + s * (H + 150); x.fillStyle = kol[i]; x.beginPath(); x.moveTo(0, H + 5); for (let j = 0; j <= 30; j++) x.lineTo(j * W / 30, y + Math.sin(j * .5 + t * (1.8 + i * .3) + i * 2) * 15); x.lineTo(W, H + 5); x.fill(); x.strokeStyle = 'rgba(255,255,255,.75)'; x.lineWidth = 4; x.beginPath(); for (let j = 0; j <= 30; j++) x.lineTo(j * W / 30, y + Math.sin(j * .5 + t * (1.8 + i * .3) + i * 2) * 15); x.stroke(); } },
+    perseidy: (x, o, t, W, H, k, noc) => {
+        x.fillStyle = noc; x.fillRect(0, 0, W, H);
+        for (let i = 0; i < 90; i++) { x.globalAlpha = .3 + .7 * Math.sin(t * 1.5 + i) ** 2; x.fillStyle = i % 5 ? '#fff' : k[2]; kolo2(x, rozrzut(i, 1) * W, rozrzut(i, 2) * H, .7 + rozrzut(i, 3) * 1.6); } x.globalAlpha = 1;
+        for (let i = 0; i < 7; i++) { const s = odcinek(t, .3 + i * .36, 1 + i * .36); if (s <= 0 || s >= 1) continue; const px = W * (1.1 - .15 * i) - s * W * .9, py = H * (.02 + .11 * i) + s * H * .42, g = x.createLinearGradient(px, py, px + 130, py - 90); g.addColorStop(0, '#fff'); g.addColorStop(1, 'rgba(255,255,255,0)'); x.strokeStyle = g; x.lineWidth = 3.5; x.lineCap = 'round'; x.beginPath(); x.moveTo(px, py); x.lineTo(px + 130, py - 90); x.stroke(); }
+        const r = 44; x.fillStyle = k[2]; kolo2(x, W * .5, H * .4, r); dziura(x, () => { const s = lagodnie(o) * Math.hypot(W, H); if (s > 0) kolo2(x, W * .5, H * .4, s); });
+    },
+    tablica: (x, o, t, W, H, k) => {
+        x.fillStyle = k[3]; x.fillRect(0, 0, W, H); x.strokeStyle = x.fillStyle = 'rgba(255,255,255,.88)'; x.lineCap = 'round'; x.lineWidth = 3;
+        const p = lagodnie(odcinek(t, .1, 1.7)); for (let i = 0; i < 5; i++) { x.beginPath(); x.moveTo(W * .08, H * .36 + i * 22); x.lineTo(W * (.08 + .84 * Math.min(1, p * 1.6 - i * .08 > 0 ? p * 1.6 - i * .08 : 0)), H * .36 + i * 22); x.stroke(); }
+        for (let i = 0; i < 6; i++) { if (p < .3 + i * .11) continue; const nx = W * (.2 + i * .13), ny = H * .36 + [66, 44, 55, 22, 33, 11][i]; x.save(); x.translate(nx, ny); x.rotate(-.35); x.beginPath(); x.ellipse(0, 0, 13, 9, 0, 0, 7); x.fill(); x.restore(); x.beginPath(); x.moveTo(nx + 11, ny - 3); x.lineTo(nx + 11, ny - 62); x.stroke(); }
+        dziura(x, () => { const n = 7, h = H / (n - .5), dl = o * (n * W * 1.35); x.lineWidth = h * 1.35; x.lineCap = 'round'; x.lineJoin = 'round'; x.setLineDash([Math.max(.01, dl), 1e5]); x.beginPath(); for (let i = 0; i < n; i++) { x.lineTo(i % 2 ? W * 1.1 : -W * .1, i * h); x.lineTo(i % 2 ? -W * .1 : W * 1.1, i * h + h * .5); } if (o > 0) x.stroke(); });
+        if (o > .985) x.clearRect(0, 0, W, H);
+    },
+    liscie: (x, o, t, W, H, k) => { const kol = [k[0], k[1], k[2], k[4], k[5], zmieszaj(k[1], '#000000', .25)]; if (o < .02) { x.fillStyle = kol[5]; x.fillRect(0, 0, W, H); } for (let i = 0; i < 230; i++) { const sx = (i % 12 + rozrzut(i, 1)) / 12, sy = (Math.floor(i / 12) + rozrzut(i, 2)) / 19, a = .45 * sx * .8 + .15 * rozrzut(i, 3), s = odcinek(o, a, a + .42), r = 34 + 22 * rozrzut(i, 4); x.save(); x.translate(sx * W + s * s * W * 1.6, sy * H - s * H * .5 * rozrzut(i, 5) + Math.sin(s * 8 + i) * 26 * s); x.rotate(rozrzut(i, 6) * 6.28 + s * 7 + Math.sin(t * 2 + i) * .06); x.fillStyle = kol[i % 6]; x.strokeStyle = 'rgba(0,0,0,.2)'; DROBINY.liscie.f(x, r); x.restore(); } },
+    latarnia: (x, o, t, W, H, k, noc) => { const s = lagodnie(odcinek(t, 0, 1.8)), px = W * (.15 + .35 * s + .06 * Math.sin(t * 2)), py = H * (.7 - .3 * s), r = 60 + 30 * s + lagodnie(o) * Math.hypot(W, H); x.fillStyle = noc; x.fillRect(0, 0, W, H); x.save(); x.globalCompositeOperation = 'destination-out'; const g = x.createRadialGradient(px, py, 0, px, py, r * 1.5); g.addColorStop(0, '#000'); g.addColorStop(.6, 'rgba(0,0,0,.96)'); g.addColorStop(1, 'rgba(0,0,0,0)'); x.fillStyle = g; x.fillRect(0, 0, W, H); x.restore(); if (o > .97) x.clearRect(0, 0, W, H); },
+    prezent: (x, o, t, W, H, k) => {
+        const wst = lagodnie(odcinek(t, 1.2, 2.3)), s = lagodnie(odcinek(o, .12, 1)), drz = o > 0 ? 0 : Math.sin(t * 34) * 2.5 * odcinek(t, .3, 1.2);
+        for (const z of [-1, 1]) { x.save(); x.beginPath(); x.rect(z < 0 ? -s * W * .62 : W / 2 + s * W * .62, 0, W / 2 + 1, H); x.clip(); x.translate(z * s * W * .62 + drz, 0); x.fillStyle = k[0]; x.fillRect(-5, 0, W + 10, H); x.fillStyle = zmieszaj(k[0], '#ffffff', .5); for (let i = 0; i < 70; i++) x.fill(new Path2D(gwiazda((i % 7 + (Math.floor(i / 7) % 2) * .5 + .25) * W / 7, (Math.floor(i / 7) + .5) * H / 10, 13))); x.restore(); }
+        if (wst < 1) { x.fillStyle = k[2]; const g = 54; x.fillRect(W / 2 - g / 2 + drz, -wst * H * 1.1, g, H); x.fillRect(wst * W * 1.1, H * .45 - g / 2, W, g); x.save(); x.translate(W / 2 + drz, H * .45 - wst * H * .8); x.rotate(wst * 2); for (const z of [-1, 1]) { x.save(); x.scale(z, 1); x.fillStyle = zmieszaj(k[2], '#ffffff', .35); x.beginPath(); x.moveTo(0, 0); x.bezierCurveTo(30, -100, 150, -90, 120, -14); x.bezierCurveTo(105, 30, 40, 22, 0, 0); x.fill(); x.fillStyle = k[2]; x.beginPath(); x.moveTo(0, 0); x.lineTo(74, 104); x.lineTo(48, 100); x.lineTo(34, 122); x.fill(); x.restore(); } x.fillStyle = zmieszaj(k[2], '#000000', .2); kolo2(x, 0, 0, 21); x.restore(); }
+    }
+};
+
+// ===== Dźwięk podsumowania. Wszystko gra syntezator w przeglądarce, więc nie ma tu żadnych plików ani nagrań =====
+const dzwiek = { wl: localStorage.getItem('posm_dzwiek') !== '0', ctx: null, grane: null, licznik: 0 };
+// Barwy: siła kolejnych alikwotów, atak i wybrzmienie w sekundach, wibrato (Hz, centy) i filtr.
+const BARWY = {
+    smyczek: { h: [1, .6, .45, .32, .25, .18, .13, .1, .07, .05], a: .07, r: .16, vib: [5.4, 9], f: 3400, dwa: 5, s: .5 },
+    flet: { h: [1, .28, .08, .03], a: .05, r: .1, vib: [5, 9], f: 5000, s: .8, dech: .05 },
+    klarnet: { h: [1, .04, .55, .04, .28, .03, .14, .02, .07], a: .04, r: .1, f: 3800, s: .6 },
+    oboj: { h: [.6, .8, 1, .7, .4, .35, .2, .12], a: .04, r: .09, vib: [5.2, 7], f: 4200, s: .42 },
+    fagot: { h: [.55, 1, .85, .5, .5, .28, .15, .1, .06], a: .03, r: .08, f: 2600, s: .62 },
+    saksofon: { h: [1, .8, .65, .55, .35, .3, .2, .15, .1, .07], a: .05, r: .1, vib: [5, 12], f: 2900, s: .5 },
+    trabka: { h: [.8, 1, .95, .8, .6, .45, .3, .2, .12, .08], a: .03, r: .08, f: 4600, s: .4, blysk: 1 },
+    puzon: { h: [1, .9, .7, .5, .3, .18, .1, .06], a: .045, r: .1, f: 2600, s: .55, blysk: 1 },
+    waltornia: { h: [1, .6, .28, .12, .05], a: .06, r: .16, f: 1900, s: .75 },
+    organy: { h: [1, .7, .35, .6, .1, .3, .02, .4], a: .015, r: .12, f: 6000, s: .42 },
+    akordeon: { h: [1, .55, .6, .35, .4, .22, .2, .15], a: .04, r: .08, f: 4200, dwa: 13, s: .36 },
+    spiew: { h: [1, .85, .3, .12, .22, .28, .1, .04], a: .09, r: .16, vib: [5.6, 24], f: 3200, dwa: 4, s: .5 },
+    synt: { h: [1, .5, .33, .25, .2, .16, .14, .12, .11, .1], a: .006, r: .2, f: 900, dwa: 8, s: .5, blysk: 3 },
+    fortepian: { h: [1, .5, .3, .18, .1, .06, .04, .02], a: .004, zanik: 1.5, f: 3600, dwa: 1.5, s: .75 },
+    dzwonki: { h: [1, 0, 0, .3, 0, 0, 0, 0, 0, .12], a: .002, zanik: .9, f: 9000, s: .5 },
+    marimba: { h: [1, 0, 0, .32, 0, 0, 0, 0, 0, .06], a: .002, zanik: .35, f: 4000, s: .85 },
+    gitara: { struna: [.5, .996] }, harfa: { struna: [.45, .9975] }, klawesyn: { struna: [1, .996] }, bas: { struna: [.3, .997] }, pizz: { struna: [.35, .985] }
+};
+const GLOS_INSTRUMENTU = { skrzypce: 'smyczek', altowka: 'smyczek', wiolonczela: 'smyczek', kontrabas: 'smyczek', bas: 'bas', gitara: 'gitara', harfa: 'harfa', klawesyn: 'klawesyn', organy: 'organy', akordeon: 'akordeon', fortepian: 'fortepian', flet: 'flet', klarnet: 'klarnet', oboj: 'oboj', fagot: 'fagot', saksofon: 'saksofon', trabka: 'trabka', puzon: 'puzon', waltornia: 'waltornia', perkusja: 'marimba', spiew: 'spiew', lutnictwo: 'smyczek', dyrygentura: 'smyczek', realizator: 'synt', nuty: 'fortepian' };
+// Utwory z domeny publicznej. Zapis: nuta:długość w szesnastkach (bez liczby to jedna szesnastka), R to pauza. g to melodia, d to akompaniament.
+const WALC = (b, a) => `${b}:4 ${a}:4 ${a}:4`;
+const UTWORY = {
+    skrzypce: { t: 'Wiosna', k: 'Antonio Vivaldi', bpm: 100, g: 'E5:2 G#5:2 G#5:2 G#5:2 F#5 E5 B5:6 B5 A5 G#5:2 G#5:2 G#5:2 F#5 E5 B5:6 B5 A5 G#5:2 A5 B5 A5:2 G#5:2 F#5:6', d: 'R:2 E3+B3+G#4:8 E3+B3+G#4:8 E3+B3+G#4:8 E3+B3+G#4:8 E3+B3+G#4:8 B2+F#3+D#4:6' },
+    altowka: { t: 'Eine kleine Nachtmusik', k: 'Wolfgang Amadeus Mozart', bpm: 132, g: 'G4:4 R:2 D4:2 G4:4 R:2 D4:2 G4:2 D4:2 G4:2 B4:2 D5:4 R:4 C5:4 R:2 A4:2 C5:4 R:2 A4:2 C5:2 A4:2 F#4:2 A4:2 D4:4', d: 'G3:4 R:2 D3:2 G3:4 R:2 D3:2 G3:2 D3:2 G3:2 B3:2 D4:4 R:4 C4:4 R:2 A3:2 C4:4 R:2 A3:2 C4:2 A3:2 F#3:2 A3:2 D3:4' },
+    wiolonczela: { t: 'Preludium z I suity', k: 'Johann Sebastian Bach', bpm: 72, g: ['G2 D3 B3 A3 B3 D3 B3 D3', 'G2 E3 C4 B3 C4 E3 C4 E3', 'G2 F#3 C4 B3 C4 F#3 C4 F#3'].map(x => x + ' ' + x).join(' ') + ' G2 G3 B3 A3 B3 G3 B3 G3 G2 G3 B3 A3 B3 G3 B3 F#3 G2+D3+B3+G4:10' },
+    kontrabas: { t: 'I symfonia, część trzecia', k: 'Gustav Mahler', bpm: 88, g: 'D3:4 E3:4 F3:4 D3:4 D3:4 E3:4 F3:4 D3:4 F3:4 G3:4 A3:8 F3:4 G3:4 A3:8 A3:3 A#3 A3:2 G3:2 F3:4 D3:4 A3:3 A#3 A3:2 G3:2 F3:4 D3:4 D3:4 A2:4 D3:8', d: Array(14).fill('D2+D3:4 A2:4').join(' ') },
+    bas: { t: 'Kanon D-dur', k: 'Johann Pachelbel', bpm: 84, g: 'D3:2 F#3:2 A2:2 C#3:2 B2:2 D3:2 F#2:2 A2:2 G2:2 B2:2 D3:2 F#2:2 G2:2 B2:2 A2:2 C#3:2 D3:2 F#3:2 A2:2 C#3:2 B2:2 D3:2 F#2:2 A2:2 G2:2 B2:2 D3:2 F#2:2 G2:2 B2:2 A2:2 C#3:2 D3:8', d: 'F#4:4 E4:4 D4:4 C#4:4 B3:4 A3:4 B3:4 C#4:4 D4:4 C#4:4 B3:4 A3:4 G3:4 F#3:4 G3:4 E3:4 F#3+A3+D4:8' },
+    gitara: { t: 'Greensleeves', k: 'melodia dawna', bpm: 100, g: 'A4:2 C5:4 D5:2 E5:3 F5 E5:2 D5:4 B4:2 G4:3 A4 B4:2 C5:4 A4:2 A4:3 G#4 A4:2 B4:4 G#4:2 E4:4 A4:2 C5:4 D5:2 E5:3 F5 E5:2 D5:4 B4:2 G4:3 A4 B4:2 C5:3 B4 A4:2 G#4:3 F#4 G#4:2 A4:12', d: 'R:2 A2:2 E3:2 A3:2 C4:2 A3:2 E3:2 G2:2 D3:2 G3:2 B3:2 G3:2 D3:2 A2:2 E3:2 A3:2 C4:2 A3:2 E3:2 E3:2 G#3:2 B3:2 E3:2 G#3:2 B3:2 A2:2 E3:2 A3:2 C4:2 A3:2 E3:2 G2:2 D3:2 G3:2 B3:2 G3:2 D3:2 A2:2 E3:2 A3:2 E3:2 G#3:2 B3:2 A2+E3+A3+C4:12' },
+    harfa: { t: 'Wełtawa', k: 'Bedřich Smetana', bpm: 104, g: 'B4:2 E5:4 F#5:2 G5:4 A5:2 B5:6 B5:4 B5:2 C6:6 C6:4 C6:2 B5:12 A5:6 A5:4 A5:2 G5:6 G5:4 G5:2 F#5:6 F#5:4 F#5:2 E5:12', d: 'R:2 ' + ['E3 B3 E4 G4 E4 B3', 'E3 B3 E4 G4 E4 B3', 'C3 G3 C4 E4 C4 G3', 'E3 B3 E4 G4 E4 B3', 'A2 E3 A3 C4 A3 E3', 'E3 B3 E4 G4 E4 B3', 'B2 F#3 B3 D#4 B3 F#3', 'E3 B3 E4 G4 E4 B3'].map(x => x.split(' ').map(n => n + ':2').join(' ')).join(' ') },
+    klawesyn: { t: 'Menuet G-dur', k: 'Christian Petzold', bpm: 120, g: 'D5:4 G4:2 A4:2 B4:2 C5:2 D5:4 G4:4 G4:4 E5:4 C5:2 D5:2 E5:2 F#5:2 G5:4 G4:4 G4:4 C5:4 D5:2 C5:2 B4:2 A4:2 B4:4 C5:2 B4:2 A4:2 G4:2 A4:4 B4:2 A4:2 G4:2 F#4:2 G4:12', d: 'G3+B3+D4:8 A3:4 B3:12 C4:12 B3:12 A3:12 G3:12 C3:4 D3:8 G3:12' },
+    organy: { t: 'Toccata i fuga d-moll', k: 'Johann Sebastian Bach', bpm: 60, g: 'A5 G5 A5:9 R:2 G5 F5 E5 D5 C#5:3 D5:7 R:3 A4 G4 A4:7 R:2 E4:2 F4:2 C#4:2 D4:7 R:2 D4+F#4+A4+D5:12', d: 'A4 G4 A4:9 R:2 G4 F4 E4 D4 C#4:3 D4:7 R:3 A3 G3 A3:7 R:2 E3:2 F3:2 C#3:2 D3:7 R:2 D2+D3+A3:12' },
+    akordeon: { t: 'Nad pięknym modrym Dunajem', k: 'Johann Strauss (syn)', bpm: 172, g: 'D4:4 D4:4 F#4:4 A4:4 A4:8 A5:4 A5:8 F#5:4 F#5:8 D4:4 D4:4 F#4:4 A4:4 A4:8 A5:4 A5:8 G5:4 G5:8 C#4:4 C#4:4 E4:4 B4:4 B4:8 B5:4 B5:8 G5:4 G5:8 C#4:4 C#4:4 E4:4 B4:4 B4:8 B5:4 B5:8 F#5:4 F#5:8', d: 'R:4 ' + [...Array(6).fill(WALC('D3', 'F#3+A3')), ...Array(8).fill(WALC('A2', 'G3+C#4')), WALC('D3', 'F#3+A3'), 'D3+F#3+A3:8'].join(' ') },
+    fortepian: { t: 'Dla Elizy', k: 'Ludwig van Beethoven', bpm: 72, g: 'E5 D#5 E5 D#5 E5 B4 D5 C5 A4:2 R C4 E4 A4 B4:2 R E4 G#4 B4 C5:2 R E4 E5 D#5 E5 D#5 E5 B4 D5 C5 A4:2 R C4 E4 A4 B4:2 R E4 C5 B4 A4:6', d: 'R:8 A2 E3 A3 R:3 E2 E3 G#3 R:3 A2 E3 A3 R:9 A2 E3 A3 R:3 E2 E3 G#3 R:3 A2 E3 A3:4' },
+    flet: { t: 'Poranek', k: 'Edvard Grieg', bpm: 92, g: 'B5:2 G#5:2 F#5:2 E5:2 F#5:2 G#5:2 B5:2 G#5:2 F#5:2 E5:2 F#5 G#5 F#5 G#5 B5:2 G#5:2 B5:2 C#6:2 G#5:2 C#6:2 B5:2 G#5:2 F#5:2 E5:8', d: 'E3+B3+G#4:24 C#3+G#3+E4:12 E3+B3+G#4:14' },
+    klarnet: { t: 'Kołysanka', k: 'Johannes Brahms', bpm: 80, g: 'E4:2 E4:2 G4:6 E4:2 E4:4 G4:8 E4:2 G4:2 C5:4 B4:6 A4:2 A4:4 G4:4 D4:2 E4:2 F4:4 D4:4 D4:2 E4:2 F4:8 D4:2 F4:2 B4:2 A4:2 G4:4 B4:4 C5:12', d: 'R:4 C3+G3+E4:12 C3+G3+E4:12 C3+G3+E4:12 C3+G3+E4:12 G2+D3+B3:12 G2+D3+B3:12 G2+F3+B3:12 C3+G3+E4:12' },
+    oboj: { t: 'Jezioro łabędzie', k: 'Piotr Czajkowski', bpm: 86, g: 'F#5:8 B4:2 C#5:2 D5:2 E5:2 F#5:6 D5:2 F#5:6 D5:2 F#5:6 B4:2 D5:2 B4:2 G4:2 D5:2 B4:14', d: 'B2+F#3+D4:16 B2+F#3+D4:16 B2+F#3+D4:8 G2+D3+B3:8 B2+F#3+D4:14' },
+    fagot: { t: 'W grocie Króla Gór', k: 'Edvard Grieg', bpm: 132, krotko: .55, g: 'B2:2 C#3:2 D3:2 E3:2 F#3:2 D3:2 F#3:4 F3:2 C#3:2 F3:4 E3:2 C3:2 E3:4 B2:2 C#3:2 D3:2 E3:2 F#3:2 D3:2 F#3:2 B3:2 A3:2 F#3:2 D3:2 F#3:2 A3:8 B3:2 C#4:2 D4:2 E4:2 F#4:2 D4:2 F#4:4 F4:2 C#4:2 F4:4 E4:2 C4:2 E4:4 B3:2 C#4:2 D4:2 E4:2 F#4:2 D4:2 F#4:2 B4:2 A4:2 F#4:2 D4:2 F#4:2 B4:8', d: Array(16).fill('B2:2 R:2 F#3:2 R:2').join(' '), db: 'pizz' },
+    saksofon: { t: 'Bolero', k: 'Maurice Ravel', bpm: 76, g: 'C5:5 B4 C5 D5 C5 B4 A4 C5 C5 A4 C5:5 B4 C5 A4 G4 E4 F4 G4:11', d: 'C3+G3:2 R:2 G3:2 R:2 G3:2 R:2 C3+G3:2 R:2 G3:2 R:2 G3:2 R:2 C3+G3:2 R:2 G3:2 R:2 C3+G3:4', db: 'pizz', bebny: 'bolero' },
+    trabka: { t: 'When the Saints Go Marching In', k: 'melodia tradycyjna', bpm: 184, g: 'C4:4 E4:4 F4:4 G4:16 R:4 C4:4 E4:4 F4:4 G4:16 R:4 C4:4 E4:4 F4:4 G4:8 E4:8 C4:8 E4:8 D4:16 R:4 E4:4 E4:4 D4:4 C4:12 C4:4 E4:8 G4:8 G4:4 F4:12 R:8 E4:4 F4:4 G4:8 E4:8 C4:8 D4:8 C4:16', d: 'R:12 ' + [...'CCCCCCGGCCFFCGC'].map(a => ({ C: 'C3:4 E3+G3:4 G2:4 E3+G3:4', G: 'G2:4 F3+B3:4 D3:4 F3+B3:4', F: 'F2:4 F3+A3:4 C3:4 F3+A3:4' })[a]).join(' '), db: 'fortepian' },
+    puzon: { t: 'Cwał Walkirii', k: 'Richard Wagner', bpm: 132, g: 'F#3:2 B3:3 F#3 B3:2 D4:6 B3:6 D4:3 B3 D4:2 F#4:6 D4:6 F#4:3 D4 F#4:2 A4:6 A3:6 D4:3 A3 D4:2 F#4:16', d: 'R:2 B2+F#3:18 B2+F#3+B3:18 D3+F#3+A3:18 D3+A3+D4:22', db: 'smyczek' },
+    waltornia: { t: 'Largo z IX symfonii', k: 'Antonín Dvořák', bpm: 60, g: 'E4:3 G4 G4:4 E4:3 D4 C4:4 D4:3 E4 G4:3 E4 D4:8 E4:3 G4 G4:4 E4:3 D4 C4:4 D4:3 E4 D4:3 C4 C4:8', d: 'C3+G3:16 G2+D3+B3:16 C3+G3:16 G2+D3+B3:8 C3+G3+E4:8', db: 'smyczek' },
+    perkusja: { t: 'rytm z „Bolera”', k: 'Maurice Ravel', bpm: 80, g: 'C5:5 B4 C5 D5 C5 B4 A4 C5 C5 A4 C5:5 B4 C5 A4 G4 E4 F4 G4:11', bebny: 'bolero' },
+    spiew: { t: 'Oda do radości', k: 'Ludwig van Beethoven', bpm: 138, g: 'F#4:4 F#4:4 G4:4 A4:4 A4:4 G4:4 F#4:4 E4:4 D4:4 D4:4 E4:4 F#4:4 F#4:6 E4:2 E4:8 F#4:4 F#4:4 G4:4 A4:4 A4:4 G4:4 F#4:4 E4:4 D4:4 D4:4 E4:4 F#4:4 E4:6 D4:2 D4:10', d: 'D3+A3+D4:16 A2+E3+C#4:16 D3+A3+D4:16 A2+E3+C#4:16 D3+A3+D4:16 A2+E3+C#4:16 D3+A3+D4:16 A2+G3+C#4:6 D3+A3+D4:12' },
+    lutnictwo: { t: 'Kaprys nr 24', k: 'Niccolò Paganini', bpm: 100, g: 'A4:3 A4 A4 C5 B4 A4 E5:3 E4 E4 G#4 F#4 E4 A4:3 A4 A4 C5 B4 A4 E5:3 E4 E4 G#4 F#4 E4 A4:8', d: 'A2+E3+C4:8 E3+G#3+B3:8 A2+E3+C4:8 E3+G#3+B3:8 A2+E3+C4:8' },
+    dyrygentura: { t: 'V symfonia', k: 'Ludwig van Beethoven', bpm: 196, g: 'R:2 G4:2 G4:2 G4:2 D#4:14 R:2 F4:2 F4:2 F4:2 D4:18 R:2 G4:2 G4:2 G4:2 D#4:2 G#4:2 G#4:2 G#4:2 G4:2 D#5:2 D#5:2 D#5:2 C5:14', d: 'R:2 G3:2 G3:2 G3:2 D#3:14 R:2 F3:2 F3:2 F3:2 D3:18 R:8 C3+G3:8 C3+G3:8 C3+G3+D#4:14' },
+    realizator: { t: 'Preludium C-dur', k: 'Johann Sebastian Bach', bpm: 76, g: ['C4 E4 G4 C5 E5 G4 C5 E5', 'C4 D4 A4 D5 F5 A4 D5 F5', 'B3 D4 G4 D5 F5 G4 D5 F5', 'C4 E4 G4 C5 E5 G4 C5 E5'].map(x => x + ' ' + x).join(' ') + ' C4+E4+G4+C5:8' },
+    nuty: { t: 'Kanon D-dur', k: 'Johann Pachelbel', bpm: 84, g: 'F#5:4 E5:4 D5:4 C#5:4 B4:4 A4:4 B4:4 C#5:4 D5:4 C#5:4 B4:4 A4:4 G4:4 F#4:4 G4:4 E4:4 D4+F#4+A4:10', d: ['D3 F#3 A3 F#3', 'A2 C#3 E3 A3'].join(' ').split(' ').map(n => n + ':2').join(' ') + ' B2:2 D3:2 F#3:2 D3:2 F#2:2 A2:2 C#3:2 F#3:2 G2:2 B2:2 D3:2 G3:2 D3:2 F#3:2 A3:2 F#3:2 G2:2 B2:2 D3:2 G3:2 A2:2 C#3:2 E3:2 A3:2 D3+A3:10' }
+};
+// Barwy różnią się głośnością, więc każdy utwór dostaje własną poprawkę.
+const GLOSNOSC = { akordeon: 1.5, fagot: 1.7, flet: .62, fortepian: .65, gitara: 1.5, harfa: 1.8, klawesyn: 1.9, organy: 1.4, puzon: 1.5, saksofon: 1.6, trabka: 1.9, perkusja: 1.5, dyrygentura: .75, realizator: .85, nuty: .75 };
+const POLTONY = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
+const naMidi = n => 12 * (+n.slice(-1) + 1) + POLTONY[n[0]] + (n[1] === '#' ? 1 : 0);
+const czytajNuty = zapis => { let t = 0; return zapis.trim().split(/\s+/).map(x => { const [n, d = '1'] = x.split(':'), w = { t, d: +d, m: n === 'R' ? [] : n.split('+').map(naMidi) }; t += +d; return w; }); };
+
+function obudzDzwiek() {
+    if (!dzwiek.wl) return false;
+    if (!dzwiek.ctx) {
+        const AC = window.AudioContext || window.webkitAudioContext;
+        if (!AC) return false;
+        // Na iPhonie dźwięk miesza się z muzyką w tle zamiast ją wyłączać.
+        try { if (navigator.audioSession) navigator.audioSession.type = 'ambient'; } catch (e) { /* Starsze Safari. */ }
+        const c = dzwiek.ctx = new AC(), sr = c.sampleRate, glowna = dzwiek.glowna = c.createGain(), lim = c.createDynamicsCompressor(), pog = c.createConvolver(), mokro = c.createGain(), ir = c.createBuffer(2, sr * 1.9, sr);
+        for (let k = 0; k < 2; k++) { const b = ir.getChannelData(k); for (let i = 0; i < b.length; i++) b[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / b.length, 3.2); }
+        pog.buffer = ir; mokro.gain.value = .2; glowna.gain.value = .85; lim.threshold.value = -14;
+        glowna.connect(lim); lim.connect(c.destination); mokro.connect(pog); pog.connect(glowna);
+        dzwiek.muzyka = c.createGain(); dzwiek.efekty = c.createGain(); dzwiek.efekty.gain.value = .8;
+        for (const g of [dzwiek.muzyka, dzwiek.efekty]) { g.connect(glowna); g.connect(mokro); }
+        const sz = dzwiek.szum = c.createBuffer(1, sr * 2, sr), b = sz.getChannelData(0); for (let i = 0; i < b.length; i++) b[i] = Math.random() * 2 - 1;
+        dzwiek.fale = {}; dzwiek.struny = {};
+    }
+    if (dzwiek.ctx.state !== 'running') dzwiek.ctx.resume().catch(() => {});
+    return true;
+}
+const slychac = () => dzwiek.wl && dzwiek.ctx && !(wr && wr.szybko);
+
+// Struna szarpana metodą Karplusa i Stronga: krótki szum krąży w pętli i sam zamienia się w dźwięk struny.
+function strunaBufor(m, [jasnoscStr, zanik]) {
+    const klucz = m + '/' + jasnoscStr + '/' + zanik;
+    if (dzwiek.struny[klucz]) return dzwiek.struny[klucz];
+    const c = dzwiek.ctx, sr = c.sampleRate, f = 440 * Math.pow(2, (m - 69) / 12), N = Math.max(2, Math.round(sr / f - .5)), b = c.createBuffer(1, sr * 2, sr), y = b.getChannelData(0);
+    let p = 0; for (let i = 0; i < N; i++) { p += (Math.random() * 2 - 1 - p) * jasnoscStr; y[i] = p; }
+    for (let i = N + 1; i < y.length; i++) y[i] = zanik * .5 * (y[i - N] + y[i - N - 1]);
+    let maks = 0; for (let i = 0; i < 4000; i++) maks = Math.max(maks, Math.abs(y[i])); for (let i = 0; i < y.length; i++) y[i] *= .9 / maks * Math.min(1, (y.length - i) / 3000);
+    return dzwiek.struny[klucz] = { b, wsp: f * (N + .5) / sr };
+}
+// Jedna nuta. Zwraca źródła, żeby dało się ją uciszyć.
+function ton(barwa, m, kiedy, dl, sila, cel) {
+    const c = dzwiek.ctx, B = BARWY[barwa], g = c.createGain(); g.connect(cel);
+    if (B.struna) { const z = c.createBufferSource(), s = strunaBufor(m, B.struna); z.buffer = s.b; z.playbackRate.value = s.wsp; g.gain.setValueAtTime(sila, kiedy); g.gain.setTargetAtTime(0, kiedy + Math.max(dl, .25), .12); z.connect(g); z.start(kiedy); z.stop(kiedy + Math.max(dl, .25) + .8); return [z]; }
+    if (!dzwiek.fale[barwa]) { const re = new Float32Array(B.h.length + 1), im = new Float32Array([0, ...B.h]); dzwiek.fale[barwa] = c.createPeriodicWave(re, im); }
+    const f = 440 * Math.pow(2, (m - 69) / 12), filtr = c.createBiquadFilter(), z = [], moc = sila * B.s, koniec = B.zanik ? kiedy + Math.max(dl, B.zanik * 1.6) : kiedy + dl;
+    filtr.type = 'lowpass'; filtr.frequency.setValueAtTime(B.blysk ? B.f * (.35 + B.blysk) : B.f, kiedy); if (B.blysk) filtr.frequency.setTargetAtTime(B.f, kiedy, .14); filtr.connect(g);
+    g.gain.setValueAtTime(0, kiedy); g.gain.linearRampToValueAtTime(moc, kiedy + B.a);
+    if (B.zanik) g.gain.setTargetAtTime(0, kiedy + B.a, B.zanik / 3); else { g.gain.setTargetAtTime(moc * .8, kiedy + B.a, .12); g.gain.setTargetAtTime(0, Math.max(kiedy + B.a, koniec - B.r * .4), B.r / 3); }
+    for (const roz of B.dwa ? [-B.dwa, B.dwa] : [0]) { const o = c.createOscillator(); o.setPeriodicWave(dzwiek.fale[barwa]); o.frequency.value = f; o.detune.value = roz; o.connect(filtr); o.start(kiedy); o.stop(koniec + .5); z.push(o); }
+    if (B.vib && dl > .3) { const l = c.createOscillator(), lg = c.createGain(); l.frequency.value = B.vib[0]; lg.gain.setValueAtTime(0, kiedy); lg.gain.linearRampToValueAtTime(B.vib[1], kiedy + .4); l.connect(lg); z.forEach(o => lg.connect(o.detune)); l.start(kiedy); l.stop(koniec + .5); z.push(l); }
+    if (B.dech) szum({ od: f * 2, dl, sila: moc * B.dech, q: 1, kiedy, cel });
+    return z;
+}
+function szum({ od, doo = od, dl = .3, sila = .3, q = 1, typ = 'bandpass', kiedy = dzwiek.ctx.currentTime, atak = .01, cel = dzwiek.efekty }) {
+    const c = dzwiek.ctx, z = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain();
+    z.buffer = dzwiek.szum; z.loop = true; f.type = typ; f.Q.value = q; f.frequency.setValueAtTime(od, kiedy); f.frequency.exponentialRampToValueAtTime(Math.max(30, doo), kiedy + dl);
+    g.gain.setValueAtTime(0, kiedy); g.gain.linearRampToValueAtTime(sila, kiedy + atak); g.gain.setTargetAtTime(0, kiedy + Math.max(atak, dl * .5), dl / 5);
+    z.connect(f); f.connect(g); g.connect(cel); z.start(kiedy, Math.random()); z.stop(kiedy + dl * 1.8 + .1); return z;
+}
+function beben(rodzaj, kiedy, sila, cel) {
+    if (rodzaj === 'k') { const c = dzwiek.ctx, o = c.createOscillator(), g = c.createGain(); o.frequency.setValueAtTime(130, kiedy); o.frequency.exponentialRampToValueAtTime(46, kiedy + .12); g.gain.setValueAtTime(sila, kiedy); g.gain.setTargetAtTime(0, kiedy + .03, .07); o.connect(g); g.connect(cel); o.start(kiedy); o.stop(kiedy + .5); return o; }
+    const B = { w: { od: 1900, dl: .16, sila: sila * .5, q: .8 }, h: { od: 8200, dl: .05, sila: sila * .22, typ: 'highpass' }, z: { od: 6400, dl: .12, sila: sila * .2, q: 9 } };
+    return szum({ ...B[rodzaj], kiedy, cel });
+}
+// Podkład: cztery akordy w kółko, w barwie i tempie miesiąca. Rytm z szesnastu kroków.
+const RYTMY = [{}, { k: 'x.......x.......', h: '..x...x...x...x.' }, { k: 'x..x....x..x....', w: '....x.......x...', h: 'x.x.x.x.x.x.x.x.' }, { k: 'x.......x.......', z: 'x.x.x.x.x.x.x.x.' }];
+function uciszMuzyke(czas = .9) {
+    const g = dzwiek.grane; dzwiek.grane = null;
+    if (!g) return;
+    clearInterval(g.zegar); const t = dzwiek.ctx.currentTime;
+    g.szyna.gain.cancelScheduledValues(t); g.szyna.gain.setTargetAtTime(0, t, czas / 4);
+    g.zrodla.forEach(z => { try { z.stop(t + czas * 1.5); } catch (e) { /* Już wybrzmiało. */ } }); setTimeout(() => g.szyna.disconnect(), czas * 2500);
+}
+function nowaMuzyka(rodzaj, sila) {
+    uciszMuzyke(); const szyna = dzwiek.ctx.createGain(); szyna.gain.value = sila; szyna.connect(dzwiek.muzyka);
+    return dzwiek.grane = { rodzaj, szyna, zrodla: [] };
+}
+function grajPodklad(m, moc = 1) {
+    if (!slychac()) return;
+    if (dzwiek.grane && dzwiek.grane.rodzaj === 'podklad') { dzwiek.grane.szyna.gain.setTargetAtTime(.34 * moc, dzwiek.ctx.currentTime, .4); return; }
+    const T = TEMATY[m], g = nowaMuzyka('podklad', .34 * moc), krok16 = 15 / T.bpm, akordy = T.akordy.map(a => a.split('+').map(naMidi)), R = RYTMY[T.rytm], ARP = [0, 2, 1, 2, 3, 2, 1, 2];
+    let krok = 0, kiedy = dzwiek.ctx.currentTime + .15;
+    const planuj = () => {
+        if (dzwiek.ctx.state !== 'running') return;
+        if (kiedy < dzwiek.ctx.currentTime) kiedy = dzwiek.ctx.currentTime + .05;
+        g.zrodla = g.zrodla.slice(-60);
+        while (kiedy < dzwiek.ctx.currentTime + .45) {
+            const w = krok % 16, takt = Math.floor(krok / 16), a = akordy[takt % 4], dod = z => g.zrodla.push(...[].concat(z));
+            if (w === 0) { dod(ton('bas', a[0] - 12, kiedy, krok16 * 9, .5, g.szyna)); if (takt % 8 > 3) a.slice(0, 3).forEach(n => dod(ton('smyczek', n, kiedy, krok16 * 15.5, .09, g.szyna))); }
+            if (w % 2 === 0) { const i = ARP[w / 2], n = i < a.length ? a[i] : a[0] + 12; dod(ton(T.barwa, n + 12, kiedy, krok16 * 2, w % 8 ? .22 : .32, g.szyna)); }
+            if (takt > 1) for (const b in R) if (R[b][w] === 'x') dod(beben(b, kiedy, .5, g.szyna));
+            krok++; kiedy += krok16;
+        }
+    };
+    planuj(); g.zegar = setInterval(planuj, 120);
+}
+// Utwór instrumentu. Zwraca listę chwil (w sekundach), żeby rysunek mógł grać razem z melodią.
+function chwileUtworu(id) { const u = UTWORY[id] || UTWORY.nuty, j = 15 / u.bpm; return czytajNuty(u.g).filter(n => n.m.length).map(n => n.t * j); }
+function grajUtwor(id, sila = 1) {
+    if (!slychac()) return;
+    const u = UTWORY[id] || UTWORY.nuty, j = 15 / u.bpm, start = dzwiek.ctx.currentTime + .08, g = nowaMuzyka('utwor', .55 * sila * (GLOSNOSC[id] || 1)), glos = GLOS_INSTRUMENTU[id] || 'fortepian';
+    const nuty = czytajNuty(u.g), koniec = nuty[nuty.length - 1], dlugosc = koniec.t + koniec.d;
+    nuty.forEach(n => n.m.forEach(m => g.zrodla.push(...ton(glos, m, start + n.t * j, n.d * j * (u.krotko || .96), .5 / Math.sqrt(n.m.length), g.szyna))));
+    if (u.d) czytajNuty(u.d).filter(n => n.t < dlugosc).forEach(n => n.m.forEach(m => g.zrodla.push(...ton(u.db || (glos === 'fortepian' || glos === 'gitara' || glos === 'harfa' || glos === 'organy' || glos === 'klawesyn' || glos === 'akordeon' ? glos : 'fortepian'), m, start + n.t * j, n.d * j, .24 / Math.sqrt(n.m.length), g.szyna))));
+    // Rytm werbla z „Bolera”: ósemki na przemian z triolami szesnastek.
+    if (u.bebny === 'bolero') { let t = 0; const wzor = 'o3o3ooo3o333'; while (t < dlugosc) { for (const w of wzor) { if (w === 'o') g.zrodla.push(beben('w', start + t * j, .5, g.szyna)); else for (let i = 0; i < 3; i++) g.zrodla.push(beben('w', start + (t + i * 2 / 3) * j, .3, g.szyna)); t += 2; } } }
+}
+function muzykaEkranu(e) {
+    if (!slychac() || !wr) return;
+    if (e.muzyka === 'cisza') uciszMuzyke(); else if (e.muzyka !== 'wlasna') grajPodklad(wr.m, e.cicho ? .45 : 1);
+}
+
+// Krótkie efekty. Każdy to kilka dźwięków, bez plików.
+const EFEKTY = {
+    ruch: rodzaj => {
+        const t = dzwiek.ctx.currentTime;
+        if (rodzaj === 'klawisze') { [79, 76, 74, 72, 69, 67, 64].forEach((n, i) => ton(wr.glos, n - (['fagot', 'puzon', 'bas', 'waltornia'].includes(wr.glos) ? 24 : 0), t + i * .055, .14, .2, dzwiek.efekty)); return; }
+        const [od, doo] = { kolo: [300, 2600], skos: [2600, 420], zaluzje: [900, 3800], romb: [240, 3200], fala: [380, 1300], drzwi: [1600, 260] }[rodzaj] || [500, 2000];
+        szum({ od, doo, dl: .62, sila: .34, q: 1.1, atak: .16 });
+    },
+    tyk: (nr = 0) => ton('marimba', nr ? 84 : 91, dzwiek.ctx.currentTime, .06, .5, dzwiek.efekty),
+    licz: p => ton('marimba', 60 + Math.round(p * 24), dzwiek.ctx.currentTime, .05, .14, dzwiek.efekty),
+    puk: n => ton('dzwonki', 72 + [0, 2, 4, 7, 9][n % 5] + 12 * (Math.floor(n / 5) % 2), dzwiek.ctx.currentTime, .1, .22, dzwiek.efekty),
+    brawo: () => [72, 76, 79, 84, 88].forEach((n, i) => ton('dzwonki', n, dzwiek.ctx.currentTime + i * .075, .3, .42, dzwiek.efekty)),
+    pudlo: () => [64, 60].forEach((n, i) => ton('marimba', n, dzwiek.ctx.currentTime + i * .17, .2, .55, dzwiek.efekty)),
+    werbel: (s = 1.5) => { const t = dzwiek.ctx.currentTime; for (let i = 0; i < s * 22; i++) beben('w', t + i / 22, .12 + .4 * i / (s * 22), dzwiek.efekty); beben('k', t + s, .9, dzwiek.efekty); },
+    odslona: () => { const t = dzwiek.ctx.currentTime; beben('k', t, 1, dzwiek.efekty); szum({ od: 5200, doo: 3000, dl: 1.6, sila: .3, q: .4, typ: 'highpass' }); [60, 64, 67, 72, 76].forEach(n => ton('fortepian', n, t + .02, 1.6, .34, dzwiek.efekty)); },
+    kawalek: () => szum({ od: 2600 + Math.random() * 2200, dl: .07, sila: .5, q: 1.4 }),
+    rozdarcie: () => { szum({ od: 1400, doo: 5200, dl: .32, sila: .6, q: .7 }); beben('k', dzwiek.ctx.currentTime + .05, .6, dzwiek.efekty); },
+    karta: s => { const t = dzwiek.ctx.currentTime; szum({ od: 700, doo: 3400, dl: .2, sila: .34 }); for (let i = 0; i < 2 + s * 2; i++) ton('dzwonki', 72 + [0, 4, 7, 12, 16, 19, 24, 28][i], t + .3 + i * .06, .3, .3 + s * .06, dzwiek.efekty); },
+    druk: () => { const t = dzwiek.ctx.currentTime; for (let i = 0; i < 22; i++) szum({ od: 2100 + (i % 3) * 420, dl: .13, sila: .16, q: 5, kiedy: t + i * .227 }); },
+    pstryk: () => { const t = dzwiek.ctx.currentTime; szum({ od: 3200, dl: .03, sila: .7, q: 2 }); szum({ od: 1500, dl: .05, sila: .8, q: 2, kiedy: t + .11 }); },
+    winda: () => [79, 75].forEach((n, i) => ton('dzwonki', n, dzwiek.ctx.currentTime + i * .32, .6, .5, dzwiek.efekty)),
+    drap: () => szum({ od: 3600 + Math.random() * 1500, dl: .08, sila: .26, q: .9 }),
+    // Orkiestra stroi się do „a”, zanim zacznie się koncert.
+    strojenie: () => { const t = dzwiek.ctx.currentTime; [[69, 'oboj', 0], [57, 'smyczek', .5], [69, 'smyczek', .7], [64, 'smyczek', 1.1], [76, 'smyczek', 1.3], [62, 'smyczek', 1.6], [81, 'flet', 1.5]].forEach(([n, b, po]) => ton(b, n, t + po, 3.1 - po, .13, dzwiek.efekty)); },
+    oklaski: () => { const t = dzwiek.ctx.currentTime; for (let i = 0; i < 130; i++) { const p = Math.random(); szum({ od: 900 + Math.random() * 1500, dl: .05, sila: .12 * Math.sin(Math.PI * Math.min(1, p * 1.05)) + .02, q: 1.6, kiedy: t + p * 4 }); } }
+};
+function efekt(nazwa, ...a) { if (!slychac() || dzwiek.ctx.state !== 'running') return; try { EFEKTY[nazwa](...a); } catch (e) { /* Dźwięk to dodatek, nie może zatrzymać podsumowania. */ } }
+function pokazGuzikDzwieku() { const b = document.querySelector('.wr-glos'); b.setAttribute('aria-pressed', dzwiek.wl); b.setAttribute('aria-label', dzwiek.wl ? 'Wyłącz dźwięk' : 'Włącz dźwięk'); }
+function ustawDzwiek(tak) {
+    if (!tak && dzwiek.ctx) { uciszMuzyke(.1); dzwiek.ctx.suspend(); }
+    dzwiek.wl = tak; localStorage.setItem('posm_dzwiek', tak ? '1' : '0'); pokazGuzikDzwieku();
+    if (tak && obudzDzwiek() && wr && wr.nr >= 0) { const e = wr.ekrany[wr.nr]; if (e.muzyka === 'wlasna') grajUtwor(wr.instrument); else muzykaEkranu(e); }
+}
+window.przelaczDzwiek = () => ustawDzwiek(!dzwiek.wl);
+
 const czekaj = (el, ms) => new Promise(r => klatki(el, ms, p => { if (p === 1) r(); }));
 const zadrzyj = wzor => { try { if (navigator.vibrate && !bezRuchu.matches) navigator.vibrate(wzor); } catch (e) { /* Telefon bez wibracji. */ } };
 
 // ===== Paczki z kartami: każda karta to prawdziwy wynik, a rzadkość zależy od tego, jak dobry =====
-const STOPNIE = [['Zwykła', '#ffffff', '#0b0b0b'], ['Rzadka', '#8fd3ff', '#00263f'], ['Epicka', '#ff9ecb', '#43002b'], ['Legendarna', '#ffd21f', '#2b1c00']];
+const STOPNIE = [['Zwykła', '#ffffff', '#0b0b0b'], ['Rzadka', 'var(--m6)', 'var(--t6)'], ['Epicka', 'var(--m5)', 'var(--t5)'], ['Legendarna', 'var(--m3)', 'var(--t3)']];
 const prog = (n, a, b, c) => n >= c ? 3 : n >= b ? 2 : n >= a ? 1 : 0;
 const duzyZnak = (t, pismo = 'Bungee') => `<text x="0" y="0" dy=".36em" text-anchor="middle" font-family="${pismo}, sans-serif" font-size="${Math.min(130, 330 / Math.max(1, t.length)).toFixed(0)}" fill="currentColor">${ucieczkaHtml(t)}</text>`;
 function paczkiZKartami(d) {
     const top = d.sale[0], szczyt = d.godziny.indexOf(Math.max(...d.godziny)), maxT = Math.max(...d.tydzien), dz = d.tydzien.indexOf(maxT), naj = d.najdluzsza.min, E = id => EMBLEMATY[id]('currentColor');
-    const miejsca = { nazwa: 'Miejsca', kolor: '#ff4b2b', tusz: '#240300', znak: 'fantazja', karty: [
+    const miejsca = { nazwa: 'Miejsca', kolor: 'var(--m2)', tusz: 'var(--t2)', znak: 'fantazja', karty: [
         { t: duzaLitera(nazwaSali(top.nr)), w: czasSlownie(top.min), s: prog(top.min, 180, 480, 900), z: duzyZnak(top.nr) },
         { t: d.ileSal >= 8 ? 'Wędrowiec' : d.ileSal >= 4 ? 'Odkrywca' : 'Stały bywalec', w: `${d.ileSal} ${odmiana(d.ileSal, 'sala', 'sale', 'sal')}`, s: prog(d.ileSal, 4, 8, 12), z: E('fantazja') }] };
-    const pory = { nazwa: 'Pory', kolor: '#ffd21f', tusz: '#1f1700', znak: 'aubada', karty: [
+    const pory = { nazwa: 'Pory', kolor: 'var(--m3)', tusz: 'var(--t3)', znak: 'aubada', karty: [
         { t: szczyt < 10 ? 'Ranny ptaszek' : szczyt < 14 ? 'Między lekcjami' : szczyt < 18 ? 'Popołudniówka' : 'Nocna zmiana', w: `około ${szczyt}:00`, s: szczyt < 8 || szczyt >= 20 ? 3 : szczyt < 9 || szczyt >= 19 ? 2 : szczyt < 10 || szczyt >= 18 ? 1 : 0, z: E(szczyt >= 18 ? 'nokturn' : 'aubada') },
         { t: ['Mocny początek', 'Wtorkowy rytuał', 'Środek tygodnia', 'Czwartkowa forma', 'Piątkowy finisz', 'Sobotni dyżur', 'Niedzielny dyżur'][dz], w: czasSlownie(maxT), s: dz > 4 ? 3 : prog(maxT, 240, 480, 900), z: duzyZnak(['PN', 'WT', 'ŚR', 'CZ', 'PT', 'SB', 'ND'][dz]) }] };
     const maraton = { t: naj >= 120 ? 'Maraton' : naj >= 60 ? 'Długi dystans' : 'Sprint', w: czasSlownie(naj), s: prog(naj, 75, 120, 180), z: E('presto') };
-    const rekordy = { nazwa: 'Rekordy', kolor: '#2fdc6c', tusz: '#03200d', znak: 'presto', karty: [maraton, { t: d.seria >= 6 ? 'Niezłomność' : d.seria >= 3 ? 'Dobra passa' : 'Pierwsza iskra', w: `${d.seria} ${odmiana(d.seria, 'dzień', 'dni', 'dni')} z rzędu`, s: prog(d.seria, 3, 6, 10), z: E('ostinato') }] };
+    const rekordy = { nazwa: 'Rekordy', kolor: 'var(--m1)', tusz: 'var(--t1)', znak: 'presto', karty: [maraton, { t: d.seria >= 6 ? 'Niezłomność' : d.seria >= 3 ? 'Dobra passa' : 'Pierwsza iskra', w: `${d.seria} ${odmiana(d.seria, 'dzień', 'dni', 'dni')} z rzędu`, s: prog(d.seria, 3, 6, 10), z: E('ostinato') }] };
     return d.sesje >= 4 ? [miejsca, pory, rekordy] : [{ ...miejsca, nazwa: 'Start', karty: [miejsca.karty[0], maraton] }];
 }
-const kartaLos = (k, x = 0) => `<button type="button" class="karta-los s${k.s}" style="--x:${x};--k:${STOPNIE[k.s][1]};--t:${STOPNIE[k.s][2]};--f:${Math.min(.135, 1.42 / Math.max(...k.t.split(' ').map(w => w.length))).toFixed(3)}" aria-label="Zakryta karta"><span class="obrot"><span class="tyl"><svg viewBox="-130 -130 260 260" aria-hidden="true">${EMBLEMATY.ostinato('#2fdc6c')}</svg></span><span class="przod"><em>${STOPNIE[k.s][0]}</em><svg class="emblem-karty" viewBox="-135 -135 270 270" aria-hidden="true">${k.z}</svg><b>${ucieczkaHtml(k.t)}</b><span>${ucieczkaHtml(k.w)}</span></span></span></button>`;
+const kartaLos = (k, x = 0) => `<button type="button" class="karta-los s${k.s}" style="--x:${x};--k:${STOPNIE[k.s][1]};--t:${STOPNIE[k.s][2]};--f:${Math.min(.135, 1.42 / Math.max(...k.t.split(' ').map(w => w.length))).toFixed(3)}" aria-label="Zakryta karta"><span class="obrot"><span class="tyl"><svg viewBox="-130 -130 260 260" aria-hidden="true">${EMBLEMATY.ostinato('var(--m1)')}</svg><strong>Odwróć</strong></span><span class="przod"><em>${STOPNIE[k.s][0]}</em><svg class="emblem-karty" viewBox="-135 -135 270 270" aria-hidden="true">${k.z}</svg><b>${ucieczkaHtml(k.t)}</b><span>${ucieczkaHtml(k.w)}</span></span></span></button>`;
 // Rozrywanie paczki: pasek u góry jest z małych kawałków, a oderwana część zwija się za palcem.
 const KAWALKI = 14;
 function rozrywanie(el, stol, g, mow) {
@@ -390,7 +704,7 @@ function rozrywanie(el, stol, g, mow) {
             if (!ile) kierunek(dx > 0 ? 1 : -1);
             const nowe = Math.min(1, chwyt.od + Math.abs(dx) / (chwyt.szer * 1.1));
             if (nowe <= ile) return;
-            if (Math.floor(nowe * KAWALKI) > Math.floor(ile * KAWALKI)) zadrzyj(9);
+            if (Math.floor(nowe * KAWALKI) > Math.floor(ile * KAWALKI)) { zadrzyj(9); efekt('kawalek'); }
             ile = nowe; ustaw(ile);
             if (ile > .96) skoncz();
         };
@@ -420,6 +734,46 @@ function rozrywanie(el, stol, g, mow) {
         })();
     });
 }
+// Karty odwraca się stuknięciem w dowolne miejsce albo przesunięciem palca: karta kręci się razem z palcem.
+function odwracanieKart(el, stol, karty, dane, mow) {
+    let zostalo = karty.length, chwyt = null, blokada = false, cisza = 0;
+    const nastepna = () => karty.find(k => !k.classList.contains('odkryta'));
+    return new Promise(gotowe => {
+        const wskaz = () => { const n = nastepna(); karty.forEach(k => k.classList.toggle('kolej', k === n)); if (n) mow(zostalo === karty.length ? 'Stuknij kartę albo przeciągnij po niej palcem.' : 'Teraz druga.'); };
+        const odkryj = async (k, strona = 1) => {
+            if (!k || k.classList.contains('odkryta')) return;
+            const j = karty.indexOf(k), c = dane[j], o = k.querySelector('.obrot');
+            blokada = true; cisza++;
+            k.classList.remove('trzymana', 'kolej'); k.classList.add('odkryta'); k.setAttribute('aria-label', `${STOPNIE[c.s][0]}: ${c.t}, ${c.w}`);
+            o.style.transform = `rotateY(${180 * strona}deg)`;
+            efekt('karta', c.s); zadrzyj(c.s > 1 ? [40, 50, 120] : 25);
+            await czekaj(el, 620);
+            mow(`${STOPNIE[c.s][0]} karta: ${c.t}, ${c.w}.`);
+            if (c.s > 1) konfetti(el);
+            if (!--zostalo) { stol.onpointerdown = stol.onpointermove = stol.onpointerup = stol.onpointercancel = null; gotowe(); return; }
+            await czekaj(el, 1100);
+            blokada = false; wskaz(); samo();
+        };
+        // Po kilku sekundach bez ruchu karta odwraca się sama, więc nikt tu nie utknie.
+        const samo = () => { if (bezRuchu.matches || wr.szybko) return; const moja = ++cisza; czekaj(el, 7000).then(() => { if (moja === cisza && !chwyt && !blokada) odkryj(nastepna()); }); };
+        stol.onpointerdown = e => {
+            e.stopPropagation(); if (chwyt || blokada) return;
+            const k = karty.find(x => { const r = x.getBoundingClientRect(); return !x.classList.contains('odkryta') && e.clientX >= r.left && e.clientX <= r.right; }) || nastepna(); if (!k) return;
+            cisza++; chwyt = { id: e.pointerId, x: e.clientX, k, o: k.querySelector('.obrot'), kat: 0, daleko: 0, szer: k.offsetWidth }; k.classList.add('trzymana');
+            try { stol.setPointerCapture(e.pointerId); } catch (x) { /* Palec zdążył się oderwać. */ }
+        };
+        stol.onpointermove = e => { if (!chwyt || e.pointerId !== chwyt.id) return; const dx = e.clientX - chwyt.x; chwyt.daleko = Math.max(chwyt.daleko, Math.abs(dx)); chwyt.kat = Math.max(-180, Math.min(180, dx / chwyt.szer * 170)); chwyt.o.style.transform = `rotateY(${chwyt.kat.toFixed(1)}deg)`; };
+        stol.onpointerup = stol.onpointercancel = e => {
+            if (!chwyt || e.pointerId !== chwyt.id) return;
+            const { k, kat, daleko, o } = chwyt; chwyt = null; k.classList.remove('trzymana');
+            if (e.type === 'pointerup' && (daleko < 8 || Math.abs(kat) > 50)) { odkryj(k, kat < 0 ? -1 : 1); return; }
+            o.style.transform = ''; mow('Jeszcze trochę dalej.'); samo();
+        };
+        // Klawiatura i czytnik ekranu.
+        karty.forEach(k => { k.onclick = e => { if (!e.detail && !blokada) odkryj(k); }; });
+        wskaz(); samo();
+    });
+}
 async function otwieraniePaczek(el, dalej, paczki, nazwaMies) {
     const stol = el.querySelector('.stol'), opis = el.querySelector('.pozniej'), naglowek = el.querySelector('h2'), n = paczki.length, zebrane = [];
     const mow = t => { opis.innerText = t; };
@@ -433,25 +787,13 @@ async function otwieraniePaczek(el, dalej, paczki, nazwaMies) {
         g.classList.add('srodek'); mow('Przeciągnij palcem po pasku, żeby rozerwać.');
         await czekaj(el, n === 1 ? 1300 : 650);
         await rozrywanie(el, stol, g, mow);
-        g.disabled = true; g.classList.add('rozdarta'); zadrzyj(70);
+        g.disabled = true; g.classList.add('rozdarta'); zadrzyj(70); efekt('rozdarcie');
         const blask = document.createElement('i'); blask.className = 'blask'; blask.style.setProperty('--k', p.kolor); stol.prepend(blask);
         await czekaj(el, 550);
         const pole = document.createElement('div'); pole.className = 'wylosowane';
         pole.innerHTML = p.karty.map((k, j) => kartaLos(k, j - .5)).join(''); stol.appendChild(pole);
-        mow('Dwie karty. Stuknij, żeby odwrócić.');
-        const karty = [...pole.children];
-        await Promise.all(karty.map((k, j) => new Promise(gotowe => {
-            k.onclick = async () => {
-                if (k.classList.contains('odkryta')) return;
-                const c = p.karty[j];
-                k.classList.add('odkryta'); k.setAttribute('aria-label', `${STOPNIE[c.s][0]}: ${c.t}, ${c.w}`);
-                zadrzyj(c.s > 1 ? [40, 50, 120] : 25);
-                await czekaj(el, 520);
-                mow(`${STOPNIE[c.s][0]} karta: ${c.t}, ${c.w}.`);
-                if (c.s > 1) konfetti(el);
-                zebrane.push(c); gotowe();
-            };
-        })));
+        await odwracanieKart(el, stol, [...pole.children], p.karty, mow);
+        zebrane.push(...p.karty);
         await czekaj(el, 2100);
         pole.classList.add('schowane'); blask.classList.add('gasnie'); g.remove();
         await czekaj(el, 420); pole.remove(); blask.remove();
@@ -481,25 +823,166 @@ function wiekCwiczeniowy(d, ileDni) {
     return [wiek, wiek < 24 ? 'Krótko, spontanicznie i bez planu. Młodość.' : czesci.sort((a, b) => b[0] - a[0])[0][1]];
 }
 
+// ===== Dodatkowe ekrany podsumowania =====
+const TEMPA = [[1, 'Largo'], [4, 'Adagio'], [7, 'Andante'], [10, 'Moderato'], [13, 'Allegro'], [16, 'Vivace'], [20, 'Presto'], [25, 'Prestissimo']];
+const KSZTALT_KLUCZA = '<circle cx="60" cy="52" r="38" fill="none" stroke="currentColor" stroke-width="18"/><path d="M60 92V232M60 226H100M60 190H88" stroke="currentColor" stroke-width="18" stroke-linecap="round" fill="none"/>';
+const CZESCI_SZKOLY = [['1 piętro', () => saleIIst], ['Parter', () => saleIst], ['Sale jazzowe', () => saleJazz]];
+function noweEkrany(d, w) {
+    const { m, rok, imie, instrument, lista, ileDni, top, godzin, duzo, dniMiesiaca } = w, u = UTWORY[instrument] || UTWORY.nuty, E = {}, maksDnia = Math.max(...Object.values(d.dni)), rekordowy = +Object.keys(d.dni).find(k => d.dni[k] === maksDnia).slice(1);
+    const nazwaInstrumentu = String(probnyInstrument || zalogowanyUczen.instrument || '').trim();
+
+    // --- Początek: dźwięk, zamek i obsada
+    E.sluchawki = { id: 'sluchawki', tlo: 'var(--noc)', tusz: '#fff', pismo: 'Righteous', czas: 0, muzyka: 'cisza', html: `<div class="sluchawki" aria-hidden="true"><svg viewBox="0 0 300 260"><path d="M48 168V132a102 102 0 0 1 204 0v36" fill="none" stroke="currentColor" stroke-width="15" stroke-linecap="round"/><rect x="24" y="146" width="50" height="92" rx="23" fill="var(--m2)"/><rect x="226" y="146" width="50" height="92" rx="23" fill="var(--m2)"/>${ciag(9, i => `<rect class="slup-dzwieku" style="--i:${i}" x="${94 + i * 13}" y="150" width="7" height="${[24, 44, 66, 40, 84, 52, 70, 38, 22][i]}" rx="3.5" fill="var(--m${i % 6 + 1})" transform="translate(0 ${-[24, 44, 66, 40, 84, 52, 70, 38, 22][i] / 2 + 40})"/>`)}</svg></div>
+        <h2 class="duzy">To podsumowanie gra</h2><p class="pozniej" style="--po:.700s">Weź słuchawki albo podgłośnij telefon. Na iPhonie wyłącz tryb cichy.</p><div class="dwa-guziki"><button type="button" class="wr-btn" data-glos="1">Z dźwiękiem</button><button type="button" class="wr-btn cicha" data-glos="0">Po cichu</button></div>`,
+        start: el => el.querySelectorAll('[data-glos]').forEach(b => { b.onclick = () => { const stan = wr; ustawDzwiek(b.dataset.glos === '1'); efekt('brawo'); klatki(el, 350, p => { if (p === 1 && wr === stan) pokazEkranPodsumowania(1); }); }; }) };
+
+    E.zamek = { id: 'zamek', tlo: 'var(--m6)', tusz: 'var(--t6)', pismo: 'Unbounded', czas: 0, muzyka: 'cisza', html: `<button type="button" class="zamek" aria-label="Przekręć klucz"><svg viewBox="0 0 240 400" aria-hidden="true"><rect x="45" y="8" width="150" height="236" rx="44" fill="var(--t6)"/><circle cx="120" cy="104" r="26" fill="var(--m3)"/><path d="M107 120h26l12 66h-50z" fill="var(--m3)"/><g class="klucz-w-zamku" color="var(--m2)"><g transform="translate(180 392) rotate(180)">${KSZTALT_KLUCZA}</g></g></svg></button><h2 class="duzy">Otwórz ${MIESIACE[m]}</h2><p class="pozniej" style="--po:.900s">Stuknij klucz.</p>`,
+        start: el => {
+            const g = el.querySelector('.zamek'), klucz = el.querySelector('.klucz-w-zamku'), stan = wr; let ruszony = false;
+            const otworz = () => {
+                if (ruszony) return; ruszony = true; g.classList.add('otwierany'); el.querySelector('.pozniej').innerText = 'Klik.';
+                klatki(el, 1900, p => {
+                    const a = lagodnie(odcinek(p, 0, .4)), b = lagodnie(odcinek(p, .48, .78));
+                    klucz.style.transform = `translateY(${-108 * a}px) scale(${1 - .28 * a}) rotate(${90 * b}deg)`;
+                    if (p >= .4 && !g.dataset.w) { g.dataset.w = 1; efekt('tyk', 1); zadrzyj(20); }
+                    if (p >= .76 && !g.dataset.k) { g.dataset.k = 1; efekt('odslona'); zadrzyj([30, 40, 80]); }
+                    if (p === 1 && wr === stan) { stan.punkt = [50, 32]; pokazEkranPodsumowania(stan.nr + 1); }
+                });
+            };
+            g.onclick = otworz;
+            // Kto nie wie, co zrobić, i tak przejdzie dalej.
+            if (!bezRuchu.matches && !wr.szybko) klatki(el, 7000, p => { if (p === 1) otworz(); });
+        } };
+
+    E.obsada = { id: 'obsada', tlo: 'var(--noc)', tusz: '#fff', pismo: 'Abril Fatface', czas: 9500, pada: true, html: `<p class="maly">Samorząd Solnej przedstawia</p><dl class="napisy">${[['W roli głównej', imie], nazwaInstrumentu ? ['Na scenie', nazwaInstrumentu] : null, ['Muzyka', `${u.k}, ${u.t}`], ['Czas akcji', `${MIESIACE[m]} ${rok}`], ['Zdjęcia', `${ileDni} ${odmiana(ileDni, 'dzień', 'dni', 'dni')} zdjęciowych`]].filter(Boolean).map(([a, b], i) => `<div style="--i:${i}"><dt>${a}</dt><dd>${ucieczkaHtml(b)}</dd></div>`).join('')}</dl>` };
+
+    // --- Instrument gra swój utwór, a rysunek rusza się razem z melodią
+    E.utwor = { id: 'utwor', tlo: 'var(--m5)', tusz: 'var(--t5)', pismo: 'Shrikhand', czas: Math.max(9500, Math.min(19000, (chwileUtworu(instrument).pop() + 2) * 1000)), muzyka: 'wlasna', html: `<button type="button" class="koncert" aria-label="Zagraj jeszcze raz"><svg viewBox="0 0 360 170" aria-hidden="true">${RYSUNKI[instrument]()}</svg></button><p class="maly">Teraz solo dla Ciebie</p><h2 class="duzy">${u.t}</h2><p class="pozniej" style="--po:1.400s">${duzaLitera(u.k)}. Stuknij rysunek, żeby zagrać od początku.</p>`,
+        start: el => {
+            const g = [...el.querySelectorAll('.gra')], chwile = chwileUtworu(instrument); let proba = 0;
+            const graj = () => {
+                const moja = ++proba; let n = 0; grajUtwor(instrument);
+                klatki(el, 20000, p => {
+                    if (moja !== proba || bezRuchu.matches || wr.szybko) return;
+                    while (n < chwile.length && chwile[n] <= p * 20) { if (g.length) rusz(g[n % g.length]); if (n % 2 === 0) nutka(el, n); n++; }
+                });
+            };
+            el.querySelector('.koncert').onclick = graj; graj();
+        } };
+
+    // --- Ile to jest w innych jednostkach
+    const zamiast = [[Math.round(d.minuty / 3), n => odmiana(n, 'piosenka po 3 minuty', 'piosenki po 3 minuty', 'piosenek po 3 minuty')], [Math.floor(d.minuty / 45), n => odmiana(n, 'lekcja po 45 minut', 'lekcje po 45 minut', 'lekcji po 45 minut')], [Math.floor(d.minuty / 90), n => odmiana(n, 'mecz piłki nożnej', 'mecze piłki nożnej', 'meczów piłki nożnej')]].filter(x => x[0] >= 1);
+    if (zamiast.length > 1) E.zamiast = { id: 'zamiast', tlo: 'var(--m6)', tusz: 'var(--t6)', pismo: 'DynaPuff', czas: 9500, html: `<h2 class="duzy">To tyle samo, co</h2><div class="zamiast">${zamiast.map(([n, f], i) => `<div style="--i:${i}"><b class="liczba" data-licz="${n}" data-po="${900 + i * 1300}">0</b><span>${f(n)}</span></div>`).join('')}</div><p class="pozniej" style="--po:5.600s">A to wszystko ćwiczenie z jednego miesiąca.</p>` };
+
+    // --- Poziom jak w grze
+    const poziom = 1 + Math.floor(Math.sqrt(d.minuty / 15)), prog1 = 15 * (poziom - 1) ** 2, prog2 = 15 * poziom ** 2, tempo = TEMPA.filter(t => t[0] <= poziom).pop()[1];
+    E.poziom = { id: 'poziom', tlo: 'var(--d4)', tusz: '#fff', pismo: 'Bungee', czas: 10000, html: `<ol class="drabina" aria-hidden="true">${TEMPA.map((x, i) => `<li style="--i:${i}" class="${x[1] === tempo ? 'tu' : x[0] < poziom ? 'zaliczone' : ''}">${x[1]}</li>`).join('')}</ol><p class="maly">Zdobyty poziom</p><h2 class="olbrzym" style="--n:3"><span class="nr-poziomu">${poziom}</span></h2><div class="pasek-poziomu"><i></i></div><p class="pozniej" style="--po:4.600s">Twoje tempo to ${tempo}. Do poziomu ${poziom + 1} ${odmiana(prog2 - d.minuty, 'brakuje', 'brakują', 'brakuje')} ${czasSlownie(prog2 - d.minuty)}.</p>`,
+        start: el => {
+            const nr = el.querySelector('.nr-poziomu'), pasek = el.querySelector('.pasek-poziomu i'), cel = poziom - 1 + (d.minuty - prog1) / (prog2 - prog1); let byl = 0;
+            klatki(el, 3600, p => {
+                const v = cel * (1 - Math.pow(1 - p, 2.2)), l = p === 1 ? poziom : Math.floor(v) + 1; pasek.style.transform = `scaleX(${(p === 1 ? cel % 1 : v % 1).toFixed(3)})`;
+                if (l !== byl) { byl = l; nr.innerText = l; if (p > 0) efekt('puk', l); if (!bezRuchu.matches) nr.animate([{ transform: 'scale(1.35)' }, { transform: 'none' }], { duration: 260, easing: 'ease-out' }); }
+                if (p === 1) efekt('brawo');
+            }, 700);
+        } };
+
+    // --- Puls miesiąca: każdy dzień z ćwiczeniem to jedno uderzenie
+    const krokX = 340 / dniMiesiaca; let puls = 'M10 100';
+    for (let i = 1; i <= dniMiesiaca; i++) { const x0 = 10 + (i - 1) * krokX, h = (d.dni['d' + i] || 0) / maksDnia * 84; puls += h ? `L${(x0 + krokX * .2).toFixed(1)} 100L${(x0 + krokX * .38).toFixed(1)} ${(100 + h * .18).toFixed(1)}L${(x0 + krokX * .55).toFixed(1)} ${(100 - h).toFixed(1)}L${(x0 + krokX * .75).toFixed(1)} ${(100 + h * .3).toFixed(1)}L${(x0 + krokX * .9).toFixed(1)} 100` : `L${(x0 + krokX).toFixed(1)} 100`; }
+    if (duzo) E.puls = { id: 'puls', tlo: 'var(--m2)', tusz: 'var(--t2)', pismo: 'Anton', czas: 10000, html: `<div class="puls" aria-hidden="true"><svg viewBox="0 0 360 150"><path d="${puls}" fill="none" stroke="currentColor" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"/><circle cx="${(10 + (rekordowy - .45) * krokX).toFixed(1)}" cy="16" r="9" fill="#fff"/></svg></div><p class="maly">Puls miesiąca najmocniej uderzył</p><h2 class="olbrzym" style="--n:${`${rekordowy} ${MIESIACA[m]}`.length};--od:4.100s">${literki(`${rekordowy} ${MIESIACA[m]}`)}</h2><p class="pozniej" style="--po:5.200s">Tego dnia masz ${czasSlownie(maksDnia)}.</p>`,
+        start: el => { const s = el.querySelector('.puls path'), dl = s.getTotalLength(); let byl = 0; s.style.strokeDasharray = dl; klatki(el, 3600, p => { s.style.strokeDashoffset = dl * (1 - p); const dz = Math.floor(p * dniMiesiaca); if (dz > byl) { byl = dz; if (d.dni['d' + dz]) efekt('tyk', dz === rekordowy ? 0 : 1); } if (p === 1) el.classList.add('zmierzone'); }, 400); } };
+
+    // --- Tygodnie jako góry
+    const tygodnie = Array.from({ length: Math.ceil(dniMiesiaca / 7) }, (_, i) => { let s = 0; for (let k = i * 7 + 1; k <= Math.min(dniMiesiaca, i * 7 + 7); k++) s += d.dni['d' + k] || 0; return s; }), maksT = Math.max(...tygodnie), szT = tygodnie.indexOf(maksT);
+    if (duzo) E.gory = { id: 'gory', tlo: 'var(--l6)', tusz: 'var(--d6)', pismo: 'Limelight', czas: 9500, pada: true, html: `<div class="gory" aria-hidden="true"><svg viewBox="0 0 360 300" preserveAspectRatio="none">${tygodnie.map((t, i) => { const h = 40 + 210 * t / maksT, x0 = 360 * (i + .5) / tygodnie.length, s = 66 + 30 * t / maksT; return `<g class="gora-tyg" style="--i:${i}" color="var(--m${[4, 1, 2, 5, 3][i]})"><path d="M${(x0 - s).toFixed(0)} 300L${x0.toFixed(0)} ${(300 - h).toFixed(0)}L${(x0 + s).toFixed(0)} 300Z" fill="currentColor"/><path d="M${x0.toFixed(0)} ${(300 - h).toFixed(0)}L${(x0 - s * .24).toFixed(1)} ${(300 - h * .76).toFixed(1)}L${(x0 - s * .06).toFixed(1)} ${(300 - h * .82).toFixed(1)}L${(x0 + s * .08).toFixed(1)} ${(300 - h * .74).toFixed(1)}L${(x0 + s * .24).toFixed(1)} ${(300 - h * .76).toFixed(1)}Z" fill="#fff"/></g>`; }).join('')}</svg><i class="flaga" style="left:${(100 * (szT + .5) / tygodnie.length).toFixed(1)}%;bottom:${((250) / 300 * 100).toFixed(1)}%"></i></div><p class="maly">Szczyt miesiąca</p><h2 class="duzy mocny" style="--od:2.600s">${literki(`${szT * 7 + 1}-${Math.min(dniMiesiaca, szT * 7 + 7)} ${MIESIACA[m]}`)}</h2><p class="pozniej" style="--po:3.800s">W tym tygodniu masz ${czasSlownie(maksT)}, najwięcej ze wszystkich.</p>`,
+        start: el => { tygodnie.forEach((_, i) => klatki(el, 60, p => { if (p === 1) efekt('puk', i); }, 500 + i * 300)); klatki(el, 60, p => { if (p === 1) efekt('brawo'); }, 2300); } };
+
+    // --- Winda: na którym piętrze jest najwięcej minut
+    const pietra = CZESCI_SZKOLY.map(([n, f]) => { const zb = f(); return [n, lista.filter(x => zb.includes(x.nr)).reduce((a, x) => a + x.min, 0)]; }), sumaP = lista.reduce((a, x) => a + x.min, 0) || 1, naP = pietra.reduce((a, p, i) => p[1] > pietra[a][1] ? i : a, 0);
+    if (duzo && lista.length >= 4 && pietra[naP][1]) E.winda = { id: 'winda', tlo: 'var(--d1)', tusz: 'var(--l1)', pismo: 'Righteous', czas: 10000, html: `<h2 class="duzy">Gdzie staje Twoja winda?</h2><div class="budynek" style="--cel:${naP}">${pietra.map(([n, v], i) => `<div class="${i === naP ? 'cel' : ''}"><b>${n}</b><span>${Math.round(v / sumaP * 100)}%</span></div>`).join('')}<i class="kabina"><u></u><u></u></i></div><p class="pozniej" style="--po:5.200s">${pietra[naP][0]}: tu masz ${czasSlownie(pietra[naP][1])}.</p>`,
+        start: el => {
+            const k = el.querySelector('.kabina'), trasa = [2, 0, 1, 2, naP]; let byl = -1;
+            klatki(el, 4300, p => { const t = Math.min(trasa.length - 1.001, p * (trasa.length - 1)), i = Math.floor(t), v = trasa[i] + (trasa[i + 1] - trasa[i]) * lagodnie(Math.min(1, (t - i) * 1.25)), z = p === 1 ? naP : v; k.style.transform = `translateY(${z * 100}%)`; if (i !== byl) { byl = i; if (i) efekt('tyk', 1); } if (p === 1) { el.classList.add('dojechala'); efekt('winda'); } }, 600);
+        } };
+
+    // --- Najwcześniej i najpóźniej
+    if (duzo && lista.length >= 4) {
+        const rano = Math.min(...lista.map(x => x.g)), wieczor = Math.max(...lista.map(x => x.g + x.min));
+        E.slonce = { id: 'slonce', tlo: 'var(--m3)', tusz: 'var(--t3)', pismo: 'Instrument Serif', czas: 9500, html: `<div class="niebo" aria-hidden="true"><i class="tarcza"></i></div><div class="od-do"><div><p>Najwcześniej</p><h2>${godzinaZMinut(rano)}</h2></div><div><p>Najpóźniej do</p><h2>${godzinaZMinut(Math.min(1439, wieczor))}</h2></div></div><p class="pozniej" style="--po:4.600s">Między pierwszym a ostatnim dźwiękiem dnia mieści się ${czasSlownie(Math.min(1439, wieczor) - rano)}.</p>`,
+            start: el => { const s = el.querySelector('.tarcza'), n = el.querySelector('.niebo'); klatki(el, 4200, p => { const a = Math.PI * (1 - lagodnie(p)); s.style.left = 50 + 38 * Math.cos(a) + '%'; s.style.top = 88 - 66 * Math.sin(a) + '%'; const noc = Math.max(0, (p - .5) / .5); n.style.setProperty('--noc-ile', noc.toFixed(3)); wrOkno().style.setProperty('--tusz', noc > .45 ? '#fff' : 'var(--t6)'); }, 300); } };
+    }
+
+    // --- Pojedynek dwóch ćwiczeń
+    const wgCzasu = [...lista].sort((a, b) => b.min - a.min), A = wgCzasu[1], B = wgCzasu.slice(2).find(x => A && x.d !== A.d && A.min - x.min >= 12);
+    if (duzo && A && B) {
+        const para = [A, B].sort((a, b) => a.d - b.d);
+        E.pojedynek = { id: 'pojedynek', tlo: 'var(--m1)', tusz: 'var(--t1)', pismo: 'Anton', czas: 0, html: `<p class="maly">Pojedynek</p><h2 class="duzy">Kiedy ćwiczenie trwało dłużej?</h2><div class="polowki pojedynek">${para.map(x => `<button type="button" data-min="${x.min}"><b>${x.d}</b><span>${MIESIACA[m]}</span><em>${ucieczkaHtml(nazwaSali(x.nr))}</em></button>`).join('')}</div><p class="pozniej" aria-live="polite" style="--po:1.500s">Wybierz dzień.</p>`,
+            start: (el, dalej) => el.querySelectorAll('.polowki button').forEach(b => { b.onclick = async () => {
+                if (el.classList.contains('wybrane')) return;
+                const trafione = +b.dataset.min === A.min, tekst = el.querySelector('.pozniej');
+                el.classList.add('wybrane'); b.classList.add('moje'); tekst.innerText = 'Mierzymy...'; efekt('werbel', 1.4); await czekaj(el, 1500);
+                el.querySelector(`[data-min="${A.min}"]`).classList.add('dobra'); el.classList.add('wiadomo'); efekt(trafione ? 'brawo' : 'pudlo');
+                tekst.innerText = `${trafione ? 'Dobra pamięć!' : 'Jednak nie.'} ${A.d} ${MIESIACA[m]}: ${czasSlownie(A.min)}, ${B.d} ${MIESIACA[m]}: ${czasSlownie(B.min)}.`; if (trafione) konfetti(el); dalej(4200);
+            }; }) };
+    }
+
+    // --- Gazeta z nagłówkiem o Tobie
+    const naglowek = d.sale[0].min / d.minuty > .5 ? `${duzaLitera(nazwaSali(top.nr))} bez dnia wolnego!` : ileDni >= 15 ? `${ileDni} dni i ani kroku w tył!` : d.najdluzsza.min >= 120 ? 'Maraton w murach szkoły!' : 'Muzyka słyszana na korytarzu!';
+    E.gazeta = { id: 'gazeta', tlo: 'var(--m3)', tusz: 'var(--t3)', pismo: 'Abril Fatface', czas: 11500, html: `<article class="gazeta"><header><b>Kurier Solnej</b><p><span>${duzaLitera(MIESIACE[m])} ${rok}</span><span>Wydanie dla: ${ucieczkaHtml(imie)}</span></p></header><h2>${ucieczkaHtml(naglowek)}</h2><div class="lamy"><p>${liczbaPL(d.minuty)} ${odmiana(d.minuty, 'minuta', 'minuty', 'minut')} w ${ileDni} ${odmiana(ileDni, 'dzień', 'dni', 'dni')}. Takie liczby podaje zeszyt portierni.</p><figure><svg viewBox="0 0 360 170" aria-hidden="true">${RYSUNKI[instrument]()}</svg></figure><p><b>Sport.</b> Najdłuższy bieg bez przerwy: ${czasSlownie(d.najdluzsza.min)}.</p><p><b>Ogłoszenia.</b> Zaginął wolny czas. Ostatnio widziany: ${ucieczkaHtml(nazwaSali(top.nr))}.</p></div></article>`, start: () => { efekt('ruch', 'skos'); } };
+
+    // --- Zdrapka z celem na następny miesiąc
+    const cel = Math.max(30, Math.ceil(d.minuty * 1.1 / 30) * 30), nast = (m + 1) % 12;
+    E.zdrapka = { id: 'zdrapka', tlo: 'var(--m1)', tusz: 'var(--t1)', pismo: 'Bungee', czas: 0, html: `<h2 class="duzy">Zdrap cel na ${MIESIACE[nast]}</h2><div class="zdrapka"><div class="pod-spodem"><small>Cel na ${MIESIACE[nast]}</small><b>${czasSlownie(cel)}</b><small>O krok dalej niż w ${MIESIACU[m]}</small></div><canvas aria-hidden="true"></canvas></div><p class="pozniej" aria-live="polite" style="--po:1.100s">Pocieraj palcem po srebrnym polu.</p><button type="button" class="wr-btn odkryj">Odkryj od razu</button>`,
+        start: (el, dalej) => {
+            const c = el.querySelector('canvas'), x = c.getContext('2d', { willReadFrequently: true }), b = el.querySelector('.odkryj'), W = c.width = c.clientWidth, H = c.height = c.clientHeight; let ost = null, gotowe = false, ruchy = 0;
+            const g = x.createLinearGradient(0, 0, W, H); ['#c9ccd2', '#f4f5f7', '#b6bac2', '#e4e6ea', '#a9adb6'].forEach((k, i) => g.addColorStop(i / 4, k)); x.fillStyle = g; x.fillRect(0, 0, W, H);
+            x.fillStyle = 'rgba(0,0,0,.13)'; for (let i = 0; i < 40; i++) x.fill(new Path2D(gwiazda((i % 8 + (Math.floor(i / 8) % 2) * .5 + .3) * W / 8, (Math.floor(i / 8) + .5) * H / 5, 9)));
+            x.globalCompositeOperation = 'destination-out'; x.lineCap = x.lineJoin = 'round'; x.lineWidth = Math.max(38, W * .15);
+            const koniec = () => { if (gotowe) return; gotowe = true; c.classList.add('zdarta'); b.disabled = true; el.querySelector('.pozniej').innerText = `Do zobaczenia za miesiąc. Sprawdzimy, jak poszło!`; efekt('brawo'); zadrzyj([30, 40, 90]); konfetti(el); dalej(5000); };
+            const punkt = e => { const r = c.getBoundingClientRect(); return [(e.clientX - r.left) * W / r.width, (e.clientY - r.top) * H / r.height]; };
+            c.onpointerdown = e => { e.stopPropagation(); if (gotowe) return; ost = punkt(e); try { c.setPointerCapture(e.pointerId); } catch (z) { /* Palec już oderwany. */ } };
+            c.onpointermove = e => {
+                if (!ost || gotowe) return; e.stopPropagation(); const p = punkt(e); x.beginPath(); x.moveTo(...ost); x.lineTo(p[0] + .1, p[1]); x.stroke(); ost = p;
+                if (++ruchy % 5) return; efekt('drap'); if (ruchy % 10 === 0) zadrzyj(6);
+                const px = x.getImageData(0, 0, W, H).data; let puste = 0, razem = 0; for (let i = 3; i < px.length; i += 4 * 97) { razem++; if (px[i] < 90) puste++; } if (puste / razem > .5) koniec();
+            };
+            c.onpointerup = c.onpointercancel = e => { e.stopPropagation(); ost = null; };
+            b.onclick = koniec;
+        } };
+    return E;
+}
+// Nutka, która wylatuje z instrumentu.
+function nutka(el, n) {
+    const s = document.createElement('i'); s.className = 'lecaca-nutka'; s.innerHTML = '<svg viewBox="0 0 24 24"><ellipse cx="8" cy="18" rx="5" ry="3.8" transform="rotate(-18 8 18)" fill="currentColor"/><path d="M12.500 17V3c1 3.500 6 3.500 6.500 8" fill="none" stroke="currentColor" stroke-width="2.200" stroke-linecap="round"/></svg>';
+    s.style.left = 12 + (n * 37 % 76) + '%'; el.appendChild(s);
+    s.animate([{ transform: 'translateY(0) rotate(-12deg) scale(.4)', opacity: 0 }, { opacity: 1, offset: .2 }, { transform: `translate(${(n * 53 % 60) - 30}px, -32cqh) rotate(18deg) scale(1.1)`, opacity: 0 }], { duration: 2100, easing: 'ease-out' }).onfinish = () => s.remove();
+}
+
 // Każdy ekran: kolory, czas trwania, treść i ewentualny ruch po wejściu.
 function ekranyPodsumowania(d) {
-    const m = +d.miesiac.slice(5) - 1, rok = +d.miesiac.slice(0, 4), imie = String(zalogowanyUczen.imie_nazwisko || '').trim().split(/\s+/)[0], ileDni = Object.keys(d.dni).length, idTypu = typGracza(d), typ = TYPY[idTypu];
+    const m = +d.miesiac.slice(5) - 1, rok = +d.miesiac.slice(0, 4), imie = String(zalogowanyUczen.imie_nazwisko || '').trim().split(/\s+/)[0], ileDni = Object.keys(d.dni).length, idTypu = typGracza(d), typ = typMiesiaca(idTypu, m), temat = TEMATY[m];
     const dniMiesiaca = new Date(rok, m + 1, 0).getDate(), pierwszy = (new Date(rok, m, 1).getDay() + 6) % 7, naj = Math.max(...Object.values(d.dni));
     const szczyt = d.godziny.indexOf(Math.max(...d.godziny)), maxG = Math.max(...d.godziny), top = d.sale[0], ekrany = [], lista = Object.values(d.lista || {});
     const zmiana = d.poprzednio ? d.minuty - d.poprzednio : 0, duzo = d.sesje >= 4, godzin = Math.round(d.minuty / 60);
 
-    const moment = new Date(czasSerwera()).getHours(), witaj = moment < 5 || moment >= 18 ? 'Dobry wieczór' : 'Dzień dobry', instrument = rozpoznajInstrument(probnyInstrument || String(zalogowanyUczen.instrument || ''));
-    ekrany.push({ id: 'powitanie', tlo: '#2fdc6c', tusz: '#03200d', pismo: 'Style Script', czas: 10500, html: `<div class="scena-koncertu" aria-hidden="true"><svg viewBox="0 0 360 170">${RYSUNKI[instrument]()}</svg></div>
-        <div class="kurtyna" aria-hidden="true"><i class="lewa"></i><i class="prawa"></i><b class="lambrekin"></b><u class="reflektor"></u></div>
-        <p class="maly" style="animation-delay:3.600s">${witaj},</p><h2 class="olbrzym" style="--n:${imie.length + 1};--od:3.900s">${literki(imie + '!')}</h2><p class="pozniej" style="--po:5.200s">Kurtyna w górę. Przed Tobą ${MIESIACE[m]} w Twoim wykonaniu.</p><p class="podpowiedz">Stuknij, żeby iść dalej. Przytrzymaj, żeby zatrzymać.</p>`,
+    const instrument = rozpoznajInstrument(probnyInstrument || String(zalogowanyUczen.instrument || '')), kurtyna = temat.wejscie === 'kurtyna';
+    const N = noweEkrany(d, { m, rok, imie, instrument, lista, ileDni, top, godzin, duzo, dniMiesiaca }), dodaj = (...id) => id.forEach(x => { if (N[x]) ekrany.push(N[x]); });
+    dodaj('sluchawki', 'zamek');
+    ekrany.push({ id: 'powitanie', tlo: 'var(--m1)', tusz: 'var(--t1)', pismo: 'Style Script', czas: 11000, muzyka: 'wlasna', pada: true, html: `<div class="scena-koncertu" aria-hidden="true"><svg viewBox="0 0 360 170">${RYSUNKI[instrument]()}</svg></div>
+        ${kurtyna ? '<div class="kurtyna" aria-hidden="true"><i class="lewa"></i><i class="prawa"></i><b class="lambrekin"></b><u class="reflektor"></u></div>' : ''}
+        <p class="maly" style="animation-delay:3.600s">${temat.witaj}</p><h2 class="olbrzym" style="--n:${imie.length + 1};--od:3.900s">${literki(imie + '!')}</h2><p class="pozniej" style="--po:5.200s">${temat.zdanie}</p><p class="podpowiedz">Stuknij albo przesuń w lewo, żeby iść dalej. Przytrzymaj, żeby zatrzymać.</p>`,
         start: el => {
-            wrOkno().style.setProperty('--tusz', '#fff');
-            czekaj(el, 4300).then(() => { const g = [...el.querySelectorAll('.scena-koncertu .gra')]; g.forEach((x, i) => rusz(x, i * Math.min(130, 2600 / g.length))); });
+            uciszMuzyke(.4); efekt('strojenie');
+            if (!kurtyna) plotno(el, (x, t, W, H) => { const o = odcinek(t, 2, 4.3); if (o < 1) { x.save(); WEJSCIA[temat.wejscie](x, o, t, W, H, temat.k, temat.noc); x.restore(); } }, 'na-wierzchu');
+            const g = [...el.querySelectorAll('.scena-koncertu .gra')], chwile = chwileUtworu(instrument);
+            czekaj(el, 2000).then(() => efekt('ruch', temat.wejscie === 'morze' ? 'fala' : 'skos'));
+            czekaj(el, 4300).then(() => { grajUtwor(instrument, .9); let n = 0; klatki(el, 9000, p => { if (bezRuchu.matches || wr.szybko) return; while (n < chwile.length && chwile[n] <= p * 9) { if (g.length) rusz(g[n % g.length]); n++; } }); });
         } });
+    dodaj('obsada');
 
-    ekrany.push({ id: 'nabicie', pismo: 'Anton', tlo: '#0b0b0b', tusz: '#fff', czas: 6400, html: `<div class="metronom" aria-hidden="true"><svg viewBox="0 0 200 230"><path d="M66 14H134L176 216H24Z" fill="none" stroke="currentColor" stroke-width="9" stroke-linejoin="round"/><path d="M38 164H162" stroke="currentColor" stroke-width="9"/><g class="wahadlo"><path d="M100 164V34" stroke="currentColor" stroke-width="7" stroke-linecap="round"/><rect x="84" y="62" width="32" height="28" rx="7" fill="currentColor"/></g></svg><b>1</b></div><p class="sredni nabicie-tekst">Zbieramy Twoje klucze</p>`,
+    ekrany.push({ id: 'nabicie', muzyka: 'cisza', pismo: 'Anton', tlo: 'var(--noc)', tusz: '#fff', czas: 6400, html: `<div class="metronom" aria-hidden="true"><svg viewBox="0 0 200 230"><path d="M66 14H134L176 216H24Z" fill="none" stroke="currentColor" stroke-width="9" stroke-linejoin="round"/><path d="M38 164H162" stroke="currentColor" stroke-width="9"/><g class="wahadlo"><path d="M100 164V34" stroke="currentColor" stroke-width="7" stroke-linecap="round"/><rect x="84" y="62" width="32" height="28" rx="7" fill="currentColor"/></g></svg><b>1</b></div><p class="sredni nabicie-tekst">Zbieramy Twoje klucze</p>`,
         start: el => {
-            const cyfra = el.querySelector('.metronom b'), tekst = el.querySelector('.nabicie-tekst'), svg = el.querySelector('.wahadlo'), kolory = ['#0b0b0b', '#ff4b2b', '#ffd21f', '#2fdc6c'], napisy = ['Zbieramy Twoje klucze', 'Obchodzimy sale', 'Stroimy się', 'Uwaga'];
+            const cyfra = el.querySelector('.metronom b'), tekst = el.querySelector('.nabicie-tekst'), svg = el.querySelector('.wahadlo'), kolory = ['var(--noc)', 'var(--m2)', 'var(--m3)', 'var(--m1)'], tusze = ['#fff', 'var(--t2)', 'var(--t3)', 'var(--t1)'], napisy = ['Zbieramy Twoje klucze', 'Obchodzimy sale', 'Stroimy się', 'Uwaga'];
             let byl = -1;
             klatki(el, 6000, p => {
                 const t = p * 4, takt = Math.min(3, Math.floor(t));
@@ -507,80 +990,84 @@ function ekranyPodsumowania(d) {
                 if (takt === byl) return;
                 byl = takt;
                 cyfra.innerText = takt + 1; tekst.innerText = napisy[takt];
-                el.style.background = kolory[takt]; el.style.color = takt ? '#0b0b0b' : '#fff';
+                el.style.background = kolory[takt]; el.style.color = tusze[takt]; efekt('tyk', takt ? 0 : 1);
                 wrOkno().style.setProperty('--tusz', el.style.color);
                 if (!bezRuchu.matches) cyfra.animate([{ transform: 'scale(1.7)', opacity: 0 }, { transform: 'scale(1)', opacity: 1 }], { duration: 420, easing: 'cubic-bezier(.16, 1, .3, 1)' });
             });
         } });
 
-    ekrany.push({ id: 'wstep', tlo: '#0b0b0b', tusz: '#fff', pismo: 'Shrikhand', czas: 8000, html: `<div class="equ" aria-hidden="true">${ciag(18, i => `<i style="--i:${i};--h:${(.25 + .75 * Math.abs(Math.sin(i * 1.3 + 1))).toFixed(2)}"></i>`)}</div>
+    ekrany.push({ id: 'wstep', pada: true, tlo: 'var(--noc)', tusz: '#fff', pismo: 'Shrikhand', czas: 8000, html: `<div class="equ" aria-hidden="true">${ciag(18, i => `<i style="--i:${i};--h:${(.25 + .75 * Math.abs(Math.sin(i * 1.3 + 1))).toFixed(2)}"></i>`)}</div>
         <p class="maly">Oto Twój</p><div class="miesiac-pismo"><h2 class="olbrzym" style="--n:${MIESIACE[m].length}">${MIESIACE[m]}</h2></div>`,
         start: el => {
             // Nazwa miesiąca przymierza kolejne czcionki, coraz wolniej, aż znajdzie swoją.
-            const h = el.querySelector('h2'), kroje = ['Bungee', 'Abril Fatface', 'VT323', 'Caprasimo', 'Anton', 'Limelight', 'DynaPuff', 'Instrument Serif', 'Righteous', 'Unbounded', 'Style Script', 'Caveat Brush', 'Bodoni Moda', 'Shrikhand'], kolory = ['#fff', '#ff9ecb', '#ffd21f', '#8fd3ff', '#ff4b2b', '#2fdc6c'];
+            const h = el.querySelector('h2'), kroje = ['Bungee', 'Abril Fatface', 'VT323', 'Anton', 'Limelight', 'DynaPuff', 'Instrument Serif', 'Righteous', 'Unbounded', 'Style Script', 'Caveat Brush', 'Bodoni Moda', 'Shrikhand'], kolory = ['#fff', 'var(--m5)', 'var(--m3)', 'var(--m6)', 'var(--m2)', 'var(--m1)'];
             let byl = -1;
             klatki(el, 4200, p => {
                 const i = Math.min(kroje.length - 1, Math.floor((1 - Math.pow(1 - p, 2)) * kroje.length)); if (i === byl) return; byl = i;
                 h.style.fontFamily = `"${kroje[i]}"`; h.style.fontWeight = WAGA_PISMA[kroje[i]] || 400; h.style.color = kolory[i % 6];
-                h.style.fontSize = ''; dopasujSlowo(h, .2);
+                h.style.fontSize = ''; dopasujSlowo(h, .2); if (p < 1) efekt('licz', i / kroje.length); else efekt('odslona');
                 if (i === kroje.length - 1 && !bezRuchu.matches) h.animate([{ transform: 'scale(1.35) rotate(-5deg)' }, { transform: 'none' }], { duration: 700, easing: 'cubic-bezier(.2, 1.5, .4, 1)' });
             }, 900);
         } });
 
 
-    if (duzo && lista.length) ekrany.push({ id: 'pierwszy', pismo: 'Caprasimo', tlo: '#8fd3ff', tusz: '#00263f', czas: 8500, html: `<div class="brelok" aria-hidden="true"><svg viewBox="0 0 220 420"><path d="M110 -20V74" stroke="currentColor" stroke-width="5"/><circle cx="110" cy="96" r="24" fill="none" stroke="currentColor" stroke-width="7"/><g transform="rotate(16 110 112)"><circle cx="110" cy="148" r="30" fill="none" stroke="currentColor" stroke-width="15"/><path d="M110 178V292M110 286H140M110 258H132" stroke="currentColor" stroke-width="15"/></g><g transform="rotate(-20 110 112)"><rect x="58" y="126" width="104" height="150" rx="22" fill="#fff"/><circle cx="110" cy="144" r="7" fill="#8fd3ff"/><text x="110" y="${lista[0].nr.length > 4 ? 216 : 226}" text-anchor="middle" font-size="${lista[0].nr.length > 4 ? Math.min(20, 150 / lista[0].nr.length).toFixed(1) : 48}" font-weight="700" fill="#00263f">${ucieczkaHtml(lista[0].nr)}</text></g></svg></div>
+    dodaj('utwor');
+    if (duzo && lista.length) ekrany.push({ id: 'pierwszy', pismo: 'Shrikhand', tlo: 'var(--m6)', tusz: 'var(--t6)', czas: 8500, html: `<div class="brelok" aria-hidden="true"><svg viewBox="0 0 220 420"><path d="M110 -20V74" stroke="currentColor" stroke-width="5"/><circle cx="110" cy="96" r="24" fill="none" stroke="currentColor" stroke-width="7"/><g transform="rotate(16 110 112)"><circle cx="110" cy="148" r="30" fill="none" stroke="currentColor" stroke-width="15"/><path d="M110 178V292M110 286H140M110 258H132" stroke="currentColor" stroke-width="15"/></g><g transform="rotate(-20 110 112)"><rect x="58" y="126" width="104" height="150" rx="22" fill="#fff"/><circle cx="110" cy="144" r="7" fill="var(--m6)"/><text x="110" y="${lista[0].nr.length > 4 ? 216 : 226}" text-anchor="middle" font-size="${lista[0].nr.length > 4 ? Math.min(20, 150 / lista[0].nr.length).toFixed(1) : 48}" font-weight="700" fill="var(--t6)">${ucieczkaHtml(lista[0].nr)}</text></g></svg></div>
         <p class="maly">Zaczęło się od tego klucza</p><h2 class="duzy mocny" style="--od:1.6s">${literki(`${lista[0].d} ${MIESIACA[m]}`)}</h2><p class="pozniej">Godzina ${godzinaZMinut(lista[0].g)}, ${ucieczkaHtml(nazwaSali(lista[0].nr))}. Pierwsze ${lista[0].min} min z ${liczbaPL(d.minuty)}.</p>` });
 
     if (duzo) {
         const maks = [10, 20, 40, 60, 100, 200, 400].find(x => x >= godzin * 1.35) || 800;
-        ekrany.push({ id: 'strzal', pismo: 'Unbounded', tlo: '#ff4b2b', tusz: '#240300', czas: 0, html: `<h2 class="duzy">Ile godzin udało Ci się przegrać?</h2><div class="strzal"><output>${maks / 2}</output><input type="range" min="1" max="${maks}" value="${maks / 2}" aria-label="Twój strzał w godzinach"><button type="button" class="wr-btn">Sprawdź</button></div><p class="pozniej" aria-live="polite">Przesuń suwak i zobacz, jak blisko jesteś.</p>`,
+        ekrany.push({ id: 'strzal', pismo: 'Unbounded', tlo: 'var(--m2)', tusz: 'var(--t2)', czas: 0, html: `<h2 class="duzy">Ile godzin udało Ci się przegrać?</h2><div class="strzal"><output>${maks / 2}</output><input type="range" min="1" max="${maks}" value="${maks / 2}" aria-label="Twój strzał w godzinach"><button type="button" class="wr-btn">Sprawdź</button></div><p class="pozniej" aria-live="polite">Przesuń suwak i zobacz, jak blisko jesteś.</p>`,
             start: (el, dalej) => {
                 const suwak = el.querySelector('input'), wynik = el.querySelector('output'), b = el.querySelector('button');
                 const pokaz = () => { wynik.innerText = suwak.value; suwak.style.setProperty('--p', (suwak.value - 1) / (maks - 1)); };
-                suwak.oninput = pokaz; pokaz();
+                suwak.oninput = () => { pokaz(); efekt('licz', suwak.value / maks); }; pokaz();
                 b.onclick = () => {
                     if (b.disabled) return;
                     b.disabled = suwak.disabled = true;
                     const roznica = godzin - suwak.value, blisko = Math.abs(roznica) <= Math.max(1, godzin * .1), tekst = el.querySelector('.pozniej');
-                    tekst.innerText = 'Sprawdzamy w zeszycie portierni...';
-                    klatki(el, 1500, p => { if (p < 1) return; tekst.innerText = blisko ? 'Prawie idealnie!' : roznica > 0 ? 'Więcej! Zobacz, ile.' : 'Trochę mniej. Zobacz, ile.'; if (blisko) konfetti(el); dalej(2200); });
+                    tekst.innerText = 'Sprawdzamy w zeszycie portierni...'; efekt('werbel', 1.4);
+                    klatki(el, 1500, p => { if (p < 1) return; tekst.innerText = blisko ? 'Prawie idealnie!' : roznica > 0 ? 'Więcej! Zobacz, ile.' : 'Trochę mniej. Zobacz, ile.'; efekt(blisko ? 'brawo' : 'pudlo'); if (blisko) konfetti(el); dalej(2200); });
                 };
             } });
     }
 
-    ekrany.push({ id: 'minuty', pismo: 'Unbounded', tlo: '#ff4b2b', tusz: '#240300', czas: 11000, html: `<div class="kregi" aria-hidden="true">${ciag(Math.min(26, Math.max(3, godzin)), i => `<i style="--i:${i}"></i>`)}</div>
+    ekrany.push({ id: 'minuty', pismo: 'Unbounded', tlo: 'var(--m2)', tusz: 'var(--t2)', czas: 11000, html: `<div class="kregi" aria-hidden="true">${ciag(Math.min(26, Math.max(3, godzin)), i => `<i style="--i:${i}"></i>`)}</div>
         <p class="maly">Razem w salach szkoły</p><h2 class="olbrzym liczba" style="--n:${Math.max(3, liczbaPL(d.minuty).length)}" data-licz="${d.minuty}">0</h2><p class="sredni">${odmiana(d.minuty, 'minuta', 'minuty', 'minut')} z instrumentem</p>
         <p class="pozniej" style="--po:4.600s">${porownanieUtworow(d.minuty)}${zmiana > 0 ? ` O ${czasSlownie(zmiana)} więcej niż miesiąc wcześniej.` : ''}</p>` });
 
-    ekrany.push({ id: 'dni', pismo: 'DynaPuff', tlo: '#ffd21f', tusz: '#1f1700', czas: 10500, html: `<p class="maly">Dni z ćwiczeniem</p><h2 class="olbrzym liczba" style="--n:3" data-licz="${ileDni}">0</h2>
+    dodaj('zamiast', 'poziom');
+    ekrany.push({ id: 'dni', pismo: 'DynaPuff', tlo: 'var(--m3)', tusz: 'var(--t3)', czas: 10500, html: `<p class="maly">Dni z ćwiczeniem</p><h2 class="olbrzym liczba" style="--n:3" data-licz="${ileDni}">0</h2>
         <div class="kalendarz" aria-hidden="true">${ciag(pierwszy, () => '<span></span>')}${ciag(dniMiesiaca, i => { const min = d.dni['d' + (i + 1)] || 0; return `<span><i class="${min ? 'grane' : ''}" style="--i:${i};--s:${min ? (.5 + .5 * min / naj).toFixed(2) : .16}"></i></span>`; })}</div>
-        <p class="pozniej" style="--po:4.800s">${d.seria >= 3 ? `Najdłuższa seria: ${d.seria} ${odmiana(d.seria, 'dzień', 'dni', 'dni')} z rzędu. Wolne weekendy jej nie przerywają.` : 'Im większe koło, tym dłużej trwało ćwiczenie.'}</p>` });
+        <p class="pozniej" style="--po:4.800s">${d.seria >= 3 ? `Najdłuższa seria: ${d.seria} ${odmiana(d.seria, 'dzień', 'dni', 'dni')} z rzędu. Wolne weekendy jej nie przerywają.` : 'Im większe koło, tym dłużej trwało ćwiczenie.'}</p>`, start: el => { let n = 0; Object.keys(d.dni).map(x => +x.slice(1)).sort((a, b) => a - b).forEach(dz => klatki(el, 60, p => { if (p === 1 && !wr.szybko && !bezRuchu.matches) efekt('puk', n++); }, 1600 + dz * 85)); } });
+    dodaj('gory');
 
     if (duzo) {
         const maxT = Math.max(...d.tydzien), dz = d.tydzien.indexOf(maxT);
-        ekrany.push({ id: 'tydzien', pismo: 'Righteous', tlo: '#07402a', tusz: '#d2ffe0', czas: 9500, html: `<p class="maly">Który dzień jest Twój?</p><div class="slupki" aria-hidden="true">${d.tydzien.map((t, i) => `<span class="${i === dz ? 'naj' : ''}" style="--i:${i};--s:${Math.max(.05, t / maxT).toFixed(3)}"><i></i><b>${['pn', 'wt', 'śr', 'cz', 'pt', 'sb', 'nd'][i]}</b></span>`).join('')}</div>
+        ekrany.push({ id: 'tydzien', pismo: 'Righteous', tlo: 'var(--d1)', tusz: 'var(--l1)', czas: 9500, html: `<p class="maly">Który dzień jest Twój?</p><div class="slupki" aria-hidden="true">${d.tydzien.map((t, i) => `<span class="${i === dz ? 'naj' : ''}" style="--i:${i};--s:${Math.max(.05, t / maxT).toFixed(3)}"><i></i><b>${['pn', 'wt', 'śr', 'cz', 'pt', 'sb', 'nd'][i]}</b></span>`).join('')}</div>
             <h2 class="olbrzym" style="--n:${DNI_TYGODNIA[dz].length};--od:4s">${literki(DNI_TYGODNIA[dz])}</h2><p class="pozniej" style="--po:5s">${czasSlownie(maxT)} przez cały miesiąc.</p>` });
     }
 
+    dodaj('puls');
     if (d.sale.length > 1) {
         const opcje = d.sale.slice(0, 3).sort((a, b) => a.nr.localeCompare(b.nr, 'pl', { numeric: true }));
-        ekrany.push({ id: 'zgadnij', pismo: 'Bungee', tlo: '#2438ff', tusz: '#fff', czas: 0, html: `<h2 class="duzy">Zgadnij, gdzie grasz najwięcej</h2><div class="wybor">${opcje.map((s, i) => `<button type="button" style="--i:${i}" data-nr="${ucieczkaHtml(s.nr)}" class="${s.nr.length > 4 ? 'dluga' : ''}"><b>${ucieczkaHtml(s.nr)}</b></button>`).join('')}</div><p class="pozniej" id="wynik-zgadywania" aria-live="polite" style="--po:1.500s">Naciśnij klawisz.</p>`,
+        ekrany.push({ id: 'zgadnij', pismo: 'Bungee', tlo: 'var(--m4)', tusz: '#fff', czas: 0, html: `<h2 class="duzy">Zgadnij, gdzie grasz najwięcej</h2><div class="wybor">${opcje.map((s, i) => `<button type="button" style="--i:${i}" data-nr="${ucieczkaHtml(s.nr)}" class="${s.nr.length > 4 ? 'dluga' : ''}"><b>${ucieczkaHtml(s.nr)}</b></button>`).join('')}</div><p class="pozniej" id="wynik-zgadywania" aria-live="polite" style="--po:1.500s">Naciśnij klawisz.</p>`,
             start: (el, dalej) => el.querySelectorAll('.wybor button').forEach(b => b.onclick = () => {
                 if (el.classList.contains('sprawdzane')) return;
                 const trafione = b.dataset.nr === top.nr, tekst = el.querySelector('#wynik-zgadywania');
                 el.classList.add('sprawdzane'); b.classList.add('wybrany');
-                tekst.innerText = 'Hmm...';
+                tekst.innerText = 'Hmm...'; efekt('werbel', 1.6);
                 // Werbel: klawisze drżą, zanim zapali się właściwy.
                 klatki(el, 1700, p => {
                     if (p < 1) return;
                     el.classList.add('zgadniete');
                     el.querySelector(`[data-nr="${CSS.escape(top.nr)}"]`).classList.add('dobry');
                     tekst.innerText = trafione ? 'Zgadza się!' : `Prawie. To ${nazwaSali(top.nr)}.`;
-                    if (trafione) konfetti(el);
+                    efekt(trafione ? 'brawo' : 'pudlo'); if (trafione) konfetti(el);
                     dalej(3200);
                 });
             }) });
-        if (duzo && d.sale.length > 2 && lista.length >= 5) ekrany.push({ id: 'wyscig', pismo: 'Faster One', tlo: '#c4ccff', tusz: '#0a1270', czas: 12500, html: `<h2 class="duzy">Wyścig sal</h2><p class="sredni licznik-dni">1 ${MIESIACA[m]}</p><div class="tor">${d.sale.map(s => `<div><b class="${s.nr.length > 4 ? 'dluga' : ''}">${ucieczkaHtml(s.nr)}</b><span></span></div>`).join('')}</div><p class="pozniej" style="--po:9.500s">Wygrywa ${ucieczkaHtml(nazwaSali(top.nr))}. Razem ${d.ileSal} ${odmiana(d.ileSal, 'sala', 'sale', 'sal')}.</p>`,
+        if (duzo && d.sale.length > 2 && lista.length >= 5) ekrany.push({ id: 'wyscig', pismo: 'Faster One', tlo: 'var(--l4)', tusz: 'var(--d4)', czas: 12500, html: `<h2 class="duzy">Wyścig sal</h2><p class="sredni licznik-dni">1 ${MIESIACA[m]}</p><div class="tor">${d.sale.map(s => `<div><b class="${s.nr.length > 4 ? 'dluga' : ''}">${ucieczkaHtml(s.nr)}</b><span></span></div>`).join('')}</div><p class="pozniej" style="--po:9.500s">Wygrywa ${ucieczkaHtml(nazwaSali(top.nr))}. Razem ${d.ileSal} ${odmiana(d.ileSal, 'sala', 'sale', 'sal')}.</p>`,
             start: el => {
                 const tory = [...el.querySelectorAll('.tor > div')], dzien = el.querySelector('.licznik-dni'), miejsca = tory.map((_, i) => i);
                 klatki(el, 8000, p => {
@@ -597,55 +1084,59 @@ function ekranyPodsumowania(d) {
                     });
                 }, 900);
             } });
-        else ekrany.push({ id: 'sale', pismo: 'Bungee', tlo: '#c4ccff', tusz: '#0a1270', czas: 8000, html: `<h2 class="duzy">Twoje sale</h2><ol class="ranking">${d.sale.map((s, i) => `<li style="--i:${i};--s:${(.3 + .7 * s.min / top.min).toFixed(3)}"><b class="${s.nr.length > 4 ? 'dluga' : ''}">${ucieczkaHtml(s.nr)}</b><span>${czasSlownie(s.min)}</span></li>`).join('')}</ol><p class="pozniej">Razem ${d.ileSal} ${odmiana(d.ileSal, 'sala', 'sale', 'sal')}.</p>` });
-    } else ekrany.push({ id: 'jedna', pismo: 'Bungee', tlo: '#2438ff', tusz: '#fff', czas: 7000, html: `<p class="maly">Cały miesiąc w jednym miejscu</p><h2 class="olbrzym" style="--n:${Math.max(3, top.nr.length)};--od:1.200s">${literki(top.nr, 4)}</h2><p class="pozniej" style="--po:2.600s">${czasSlownie(top.min)} i ani jednej zdrady.</p>` });
+        else ekrany.push({ id: 'sale', pismo: 'Bungee', tlo: 'var(--l4)', tusz: 'var(--d4)', czas: 8000, html: `<h2 class="duzy">Twoje sale</h2><ol class="ranking">${d.sale.map((s, i) => `<li style="--i:${i};--s:${(.3 + .7 * s.min / top.min).toFixed(3)}"><b class="${s.nr.length > 4 ? 'dluga' : ''}">${ucieczkaHtml(s.nr)}</b><span>${czasSlownie(s.min)}</span></li>`).join('')}</ol><p class="pozniej">Razem ${d.ileSal} ${odmiana(d.ileSal, 'sala', 'sale', 'sal')}.</p>` });
+    } else ekrany.push({ id: 'jedna', pismo: 'Bungee', tlo: 'var(--m4)', tusz: '#fff', czas: 7000, html: `<p class="maly">Cały miesiąc w jednym miejscu</p><h2 class="olbrzym" style="--n:${Math.max(3, top.nr.length)};--od:1.200s">${literki(top.nr, 4)}</h2><p class="pozniej" style="--po:2.600s">${czasSlownie(top.min)} i ani jednej zdrady.</p>` });
 
+    dodaj('winda');
     const suma = d.godziny.reduce((a, b) => a + b, 0) || 1, przed15 = Math.round(d.godziny.slice(0, 15).reduce((a, b) => a + b, 0) / suma * 100);
-    if (duzo) ekrany.push({ id: 'prawda', tlo: '#dfe3e8', tusz: '#0b1a2b', pismo: 'Anton', czas: 0, html: `<p class="maly">Prawda czy fałsz?</p><h2 class="duzy">Ponad połowę minut masz przed 15:00</h2><div class="polowki"><button type="button" data-o="1">Prawda</button><button type="button" data-o="0">Fałsz</button></div><p class="pozniej" aria-live="polite" style="--po:1.500s">Wybierz stronę.</p>`,
+    if (duzo) ekrany.push({ id: 'prawda', tlo: 'var(--l6)', tusz: 'var(--d6)', pismo: 'Anton', czas: 0, html: `<p class="maly">Prawda czy fałsz?</p><h2 class="duzy">Ponad połowę minut masz przed 15:00</h2><div class="polowki"><button type="button" data-o="1">Prawda</button><button type="button" data-o="0">Fałsz</button></div><p class="pozniej" aria-live="polite" style="--po:1.500s">Wybierz stronę.</p>`,
         start: (el, dalej) => el.querySelectorAll('.polowki button').forEach(b => b.onclick = async () => {
             if (el.classList.contains('wybrane')) return;
             const prawda = przed15 > 50, trafione = (b.dataset.o === '1') === prawda, tekst = el.querySelector('.pozniej');
-            el.classList.add('wybrane'); b.classList.add('moje'); tekst.innerText = 'Liczymy godziny...';
+            el.classList.add('wybrane'); b.classList.add('moje'); tekst.innerText = 'Liczymy godziny...'; efekt('werbel', 1.4);
             await czekaj(el, 1500);
             el.querySelector(`[data-o="${prawda ? 1 : 0}"]`).classList.add('dobra'); el.classList.add('wiadomo');
             tekst.innerText = `${trafione ? 'Tak jest!' : 'Niespodzianka!'} Przed 15:00 masz ${przed15}% minut.`;
-            if (trafione) konfetti(el);
+            efekt(trafione ? 'brawo' : 'pudlo'); if (trafione) konfetti(el);
             dalej(3600);
         }) });
 
 
-    ekrany.push({ id: 'godziny', pismo: 'Limelight', tlo: '#ff9ecb', tusz: '#43002b', czas: 9500, html: `<p class="maly">Twoja pora</p><div class="zegar"><svg viewBox="-150 -150 300 300" aria-hidden="true">${ciag(24, g => `<g transform="rotate(${g * 15})"><path style="--i:${g}" pathLength="1" d="M0 -74V${-(80 + 62 * d.godziny[g] / maxG).toFixed(1)}" stroke="currentColor" stroke-width="13" stroke-linecap="round" opacity="${d.godziny[g] ? 1 : .2}"/></g>`)}</svg><h2>${szczyt}:00</h2></div>
+    ekrany.push({ id: 'godziny', pismo: 'Limelight', tlo: 'var(--m5)', tusz: 'var(--t5)', czas: 9500, html: `<p class="maly">Twoja pora</p><div class="zegar"><svg viewBox="-150 -150 300 300" aria-hidden="true">${ciag(24, g => `<g transform="rotate(${g * 15})"><path style="--i:${g}" pathLength="1" d="M0 -74V${-(80 + 62 * d.godziny[g] / maxG).toFixed(1)}" stroke="currentColor" stroke-width="13" stroke-linecap="round" opacity="${d.godziny[g] ? 1 : .2}"/></g>`)}</svg><h2>${szczyt}:00</h2></div>
         <p class="pozniej" style="--po:4.700s">Między ${szczyt}:00 a ${szczyt + 1}:00 masz na koncie najwięcej minut.</p>` });
 
-    ekrany.push({ id: 'najdluzsza', pismo: 'Monoton', tlo: '#2fdc6c', tusz: '#03200d', czas: 10500, html: `<svg class="spirala" viewBox="-150 -150 300 300" aria-hidden="true"><path pathLength="1" fill="none" stroke="currentColor" stroke-width="7" stroke-linecap="round" d="${(() => { const obr = Math.min(9, 2 + d.najdluzsza.min / 30); let s = ''; for (let i = 0; i <= obr * 40; i++) { const a = i / 40 * 6.2832, r = 10 + 134 * i / (obr * 40); s += (i ? 'L' : 'M') + (r * Math.cos(a)).toFixed(1) + ' ' + (r * Math.sin(a)).toFixed(1); } return s; })()}"/></svg>
+    dodaj('slonce');
+    ekrany.push({ id: 'najdluzsza', pismo: 'Monoton', tlo: 'var(--m1)', tusz: 'var(--t1)', czas: 10500, html: `<svg class="spirala" viewBox="-150 -150 300 300" aria-hidden="true"><path pathLength="1" fill="none" stroke="currentColor" stroke-width="7" stroke-linecap="round" d="${(() => { const obr = Math.min(9, 2 + d.najdluzsza.min / 30); let s = ''; for (let i = 0; i <= obr * 40; i++) { const a = i / 40 * 6.2832, r = 10 + 134 * i / (obr * 40); s += (i ? 'L' : 'M') + (r * Math.cos(a)).toFixed(1) + ' ' + (r * Math.sin(a)).toFixed(1); } return s; })()}"/></svg>
         <p class="maly">Najdłuższe ćwiczenie</p><h2 class="duzy mocny" style="--od:3.400s">${literki(czasSlownie(d.najdluzsza.min))}</h2><p class="pozniej" style="--po:4.900s">${d.najdluzsza.dzien} ${MIESIACA[m]}, ${ucieczkaHtml(nazwaSali(d.najdluzsza.sala))}</p>` });
 
+    dodaj('pojedynek');
     // Płyta z największymi hitami: pięć najdłuższych ćwiczeń jako utwory.
     if (duzo && lista.length >= 4) {
         const hity = [...lista].sort((a, b) => b.min - a.min).slice(0, 5);
-        ekrany.push({ id: 'plyta', tlo: '#ffd21f', tusz: '#1f1700', pismo: 'Righteous', czas: 11500, html: `<div class="gramofon" aria-hidden="true"><svg class="winyl" viewBox="-150 -150 300 300"><circle r="148" fill="#0b0b0b"/>${ciag(14, i => `<circle r="${62 + i * 6}" fill="none" stroke="#fff" stroke-width="1" opacity="${i % 3 ? .16 : .32}"/>`)}<path d="M0 0L-60 -135A148 148 0 0 1 -20 -146Z M0 0L60 135A148 148 0 0 1 20 146Z" fill="#fff" opacity=".13"/><circle r="50" fill="#ff4b2b"/><g transform="scale(.32)" color="#240300">${EMBLEMATY[idTypu]('currentColor')}</g></svg><svg class="ramie" viewBox="0 0 120 260"><path d="M86 34V170L44 232" fill="none" stroke="#ff4b2b" stroke-width="10" stroke-linejoin="round"/><path d="M52 214L22 250" stroke="#ff4b2b" stroke-width="24"/><circle cx="86" cy="34" r="26" fill="#1f1700"/><circle cx="86" cy="34" r="10" fill="#ff4b2b"/></svg></div>
+        ekrany.push({ id: 'plyta', tlo: 'var(--m3)', tusz: 'var(--t3)', pismo: 'Righteous', czas: 11500, html: `<div class="gramofon" aria-hidden="true"><svg class="winyl" viewBox="-150 -150 300 300"><circle r="148" fill="#0b0b0b"/>${ciag(14, i => `<circle r="${62 + i * 6}" fill="none" stroke="#fff" stroke-width="1" opacity="${i % 3 ? .16 : .32}"/>`)}<path d="M0 0L-60 -135A148 148 0 0 1 -20 -146Z M0 0L60 135A148 148 0 0 1 20 146Z" fill="#fff" opacity=".13"/><circle r="50" fill="var(--m2)"/><g transform="scale(.32)" color="var(--t2)">${EMBLEMATY[idTypu]('currentColor')}</g></svg><svg class="ramie" viewBox="0 0 120 260"><path d="M86 34V170L44 232" fill="none" stroke="var(--m2)" stroke-width="10" stroke-linejoin="round"/><path d="M52 214L22 250" stroke="var(--m2)" stroke-width="24"/><circle cx="86" cy="34" r="26" fill="var(--t3)"/><circle cx="86" cy="34" r="10" fill="var(--m2)"/></svg></div>
             <h2 class="duzy">Największe hity</h2><ol class="utwory">${hity.map((u, i) => `<li style="--i:${i}"><b>${i + 1}</b><span>${u.d} ${MIESIACA[m]}, ${ucieczkaHtml(nazwaSali(u.nr))}</span><em>${godzinaZMinut(u.min)}</em></li>`).join('')}</ol>` });
     }
 
 
     // Porównanie pokazujemy tylko wtedy, gdy jest miłe.
-    if (d.percentyl >= 50) ekrany.push({ id: 'tlum', pismo: 'Instrument Serif', tlo: '#e3e3e6', tusz: '#0a0a0a', czas: 9500, html: `<div class="tlum" aria-hidden="true">${ciag(100, i => `<i class="${i < d.percentyl ? 'mniej' : i === d.percentyl || (d.percentyl === 100 && i === 99) ? 'ty' : ''}" style="--i:${i}"></i>`)}</div><h2 class="duzy">Więcej minut niż <span class="liczba" data-licz="${d.percentyl}">0</span>% osób</h2><p class="pozniej" style="--po:4.600s">Wśród uczniów, którzy ćwiczyli w ${MIESIACU[m]}.</p>` });
+    if (d.percentyl >= 50) ekrany.push({ id: 'tlum', pismo: 'Instrument Serif', tlo: 'var(--l5)', tusz: 'var(--d5)', czas: 9500, html: `<div class="tlum" aria-hidden="true">${ciag(100, i => `<i class="${i < d.percentyl ? 'mniej' : i === d.percentyl || (d.percentyl === 100 && i === 99) ? 'ty' : ''}" style="--i:${i}"></i>`)}</div><h2 class="duzy">Więcej minut niż <span class="liczba" data-licz="${d.percentyl}">0</span>% osób</h2><p class="pozniej" style="--po:4.600s">Wśród uczniów, którzy ćwiczyli w ${MIESIACU[m]}.</p>` });
 
     const paczki = paczkiZKartami(d);
-    ekrany.push({ id: 'paczki', tlo: '#0b0b0b', tusz: '#fff', pismo: 'Bungee', czas: 0, html: `<h2 class="duzy">${paczki.length > 1 ? 'Trzy paczki dla Ciebie' : 'Paczka dla Ciebie'}</h2><div class="stol"></div><p class="pozniej" aria-live="polite" style="--po:1.200s">${paczki.length > 1 ? 'Wybierz pierwszą.' : 'Przeciągnij palcem po pasku, żeby rozerwać.'}</p>`, start: (el, dalej) => { otwieraniePaczek(el, dalej, paczki, MIESIACE[m]); } });
+    ekrany.push({ id: 'paczki', tlo: 'var(--noc)', tusz: '#fff', pismo: 'Bungee', czas: 0, html: `<h2 class="duzy">${paczki.length > 1 ? 'Trzy paczki dla Ciebie' : 'Paczka dla Ciebie'}</h2><div class="stol"></div><p class="pozniej" aria-live="polite" style="--po:1.200s">${paczki.length > 1 ? 'Wybierz pierwszą.' : 'Przeciągnij palcem po pasku, żeby rozerwać.'}</p>`, start: (el, dalej) => { otwieraniePaczek(el, dalej, paczki, MIESIACE[m]); } });
 
 
     if (duzo) {
         const [wiek, powod] = wiekCwiczeniowy(d, ileDni);
-        ekrany.push({ id: 'wiek', pismo: 'Abril Fatface', tlo: '#ff8a1f', tusz: '#3b1300', czas: 9500, html: `<p class="maly">Twój wiek ćwiczeniowy</p><div class="beben" aria-label="${wiek}">${[...String(wiek)].map((c, i) => `<span aria-hidden="true"><i style="--i:${i};--c:${+c + 20}">${ciag(30, k => `<b>${k % 10}</b>`)}</i></span>`).join('')}</div><p class="sredni" style="animation-delay:4.300s">${odmiana(wiek, 'rok', 'lata', 'lat')}</p><p class="pozniej" style="--po:4.900s">${powod} To żart, ale policzony z Twoich godzin.</p>` });
+        ekrany.push({ id: 'wiek', pismo: 'Abril Fatface', tlo: 'var(--m1)', tusz: 'var(--t1)', czas: 9500, html: `<p class="maly">Twój wiek ćwiczeniowy</p><div class="beben" aria-label="${wiek}">${[...String(wiek)].map((c, i) => `<span aria-hidden="true"><i style="--i:${i};--c:${+c + 20}">${ciag(30, k => `<b>${k % 10}</b>`)}</i></span>`).join('')}</div><p class="sredni" style="animation-delay:4.300s">${odmiana(wiek, 'rok', 'lata', 'lat')}</p><p class="pozniej" style="--po:4.900s">${powod} To żart, ale policzony z Twoich godzin.</p>` });
 
-        const blyski = [[`${liczbaPL(d.minuty)}`, odmiana(d.minuty, 'minuta', 'minuty', 'minut'), '#ff4b2b', '#240300'], [String(ileDni), odmiana(ileDni, 'dzień', 'dni', 'dni'), '#ffd21f', '#1f1700'], [top.nr, 'Twoja sala', '#2438ff', '#fff'], [`${szczyt}:00`, 'Twoja pora', '#ff9ecb', '#43002b'], ['A razem?', 'Złóżmy z tego utwór', '#0b0b0b', '#fff']];
+        dodaj('gazeta');
+        const blyski = [[`${liczbaPL(d.minuty)}`, odmiana(d.minuty, 'minuta', 'minuty', 'minut'), 'var(--m2)', 'var(--t2)'], [String(ileDni), odmiana(ileDni, 'dzień', 'dni', 'dni'), 'var(--m3)', 'var(--t3)'], [top.nr, 'Twoja sala', 'var(--m4)', '#fff'], [`${szczyt}:00`, 'Twoja pora', 'var(--m5)', 'var(--t5)'], ['A razem?', 'Złóżmy z tego utwór', 'var(--noc)', '#fff']];
         ekrany.push({ id: 'blyski', pismo: 'Anton', tlo: blyski[0][2], tusz: blyski[0][3], czas: 7400, html: '<h2 class="blysk"></h2><p class="sredni"></p>',
             start: el => {
                 const duze = el.querySelector('h2'), male = el.querySelector('p'); let byl = -1;
                 klatki(el, 7000, p => {
                     const i = Math.min(4, Math.floor(p * 5.6)); if (i === byl) return; byl = i;
-                    const [a, b, tlo, tusz] = blyski[i];
+                    const [a, b, tlo, tusz] = blyski[i]; efekt('ruch', ['kolo', 'skos', 'romb', 'fala', 'drzwi'][i]);
                     duze.innerText = a; male.innerText = b; el.style.background = tlo; el.style.color = tusz; wrOkno().style.setProperty('--tusz', tusz);
                     const kr = ['Unbounded', 'DynaPuff', 'Bungee', 'Limelight', 'Style Script'][i]; duze.style.fontFamily = `"${kr}"`; duze.style.fontWeight = WAGA_PISMA[kr] || 400; duze.style.fontSize = ''; dopasujSlowo(duze, .3);
                     if (!bezRuchu.matches) duze.animate([{ transform: `translateX(${i % 2 ? -70 : 70}%) skewX(${i % 2 ? 16 : -16}deg)` }, { transform: 'none' }], { duration: 480, easing: 'cubic-bezier(.16, 1, .3, 1)' });
@@ -653,7 +1144,7 @@ function ekranyPodsumowania(d) {
             } });
     }
 
-    ekrany.push({ id: 'typ', pismo: typ[5], tlo: '#0b0b0b', tusz: '#fff', czas: 14500, html: `<div class="typ-tlo" style="background:${typ[2]}"></div><svg class="losowanie" viewBox="-130 -130 260 260" aria-hidden="true"><path fill="currentColor"/></svg><svg class="emblemat" viewBox="-130 -130 260 260" aria-hidden="true">${EMBLEMATY[idTypu]('currentColor')}</svg><p class="maly">Gdyby Twój miesiąc był utworem</p><div class="typ-nazwa"><p class="olbrzym szukanie" aria-hidden="true"></p><h2 class="olbrzym" style="--n:${typ[0].length}">${literki(typ[0])}</h2></div><p class="pozniej" style="--po:1.500s">${typ[1]}</p>`,
+    ekrany.push({ id: 'typ', muzyka: 'cisza', pismo: typ[5], tlo: 'var(--noc)', tusz: '#fff', czas: 14500, html: `<div class="typ-tlo" style="background:${typ[2]}"></div><svg class="losowanie" viewBox="-130 -130 260 260" aria-hidden="true"><path fill="currentColor"/></svg><svg class="emblemat" viewBox="-130 -130 260 260" aria-hidden="true">${EMBLEMATY[idTypu]('currentColor')}</svg><p class="maly">Gdyby Twój miesiąc był utworem</p><div class="typ-nazwa"><p class="olbrzym szukanie" aria-hidden="true"></p><h2 class="olbrzym" style="--n:${typ[0].length}">${literki(typ[0])}</h2></div><p class="pozniej" style="--po:1.500s">${typ[1]}</p>`,
         start: el => {
             const id = Object.keys(TYPY).filter(x => x !== idTypu).sort(() => Math.random() - .5), kolej = [...id, idTypu], sciezka = el.querySelector('.losowanie path'), nazwa = el.querySelector('.szukanie'); let byl = -1;
             klatki(el, 5200, p => {
@@ -662,16 +1153,17 @@ function ekranyPodsumowania(d) {
                 sciezka.setAttribute('d', sylwetka(kolej[i], kolej[i + 1], gl));
                 sciezka.style.transform = `rotate(${(p * 200).toFixed(1)}deg)`;
                 const teraz = u > .5 ? i + 1 : i;
-                if (teraz !== byl && p < 1) { byl = teraz; const T = TYPY[kolej[teraz]]; nazwa.innerText = T[0]; nazwa.style.fontFamily = `"${T[5]}"`; nazwa.style.fontWeight = WAGA_PISMA[T[5]] || 400; nazwa.style.fontSize = ''; dopasujSlowo(nazwa, .24); el.querySelector('.losowanie').style.color = T[2] === '#1c1e5c' ? '#8fa0ff' : T[2]; }
+                if (teraz !== byl && p < 1) { byl = teraz; const T = typMiesiaca(kolej[teraz], m); efekt('licz', teraz / kolej.length); nazwa.innerText = T[0]; nazwa.style.fontFamily = `"${T[5]}"`; nazwa.style.fontWeight = WAGA_PISMA[T[5]] || 400; nazwa.style.fontSize = ''; dopasujSlowo(nazwa, .24); el.querySelector('.losowanie').style.color = jasnosc(T[2]) < .19 ? zmieszaj(T[2], '#ffffff', .6) : T[2]; }
                 if (p < 1) return;
                 el.classList.add('odkryte'); el.style.color = typ[3]; wrOkno().style.setProperty('--tusz', typ[3]);
-                konfetti(el);
+                konfetti(el); efekt('odslona'); czekaj(el, 900).then(() => grajPodklad(m));
             }, 1200);
         } });
 
-    ekrany.push({ id: 'paragon', pismo: 'VT323', tlo: '#2438ff', tusz: '#fff', czas: 11500, html: `<div class="drukarka"><div class="papier"><p><b>Samorząd Solnej</b><span>${MIESIACE[m]} ${rok}</span></p><hr>${d.sale.map(s => `<p><span>${ucieczkaHtml(duzaLitera(nazwaSali(s.nr)))}</span><span>${s.min} min</span></p>`).join('')}${d.ileSal > d.sale.length ? `<p><span>Inne sale</span><span>${d.minuty - d.sale.reduce((a, s) => a + s.min, 0)} min</span></p>` : ''}<hr><p class="suma"><b>Razem</b><b>${liczbaPL(d.minuty)} min</b></p><p><span>Do zapłaty</span><span>0,00 zł</span></p><hr><p class="srodek">Dziękujemy za ćwiczenie. Zapraszamy ponownie!</p><div class="kreski" aria-hidden="true">${ciag(34, i => `<i style="flex:${1 + (i * 7) % 4}"></i>`)}</div></div></div>` });
+    ekrany.push({ id: 'paragon', pismo: 'VT323', tlo: 'var(--m4)', tusz: '#fff', czas: 11500, html: `<div class="drukarka"><div class="papier"><p><b>Samorząd Solnej</b><span>${MIESIACE[m]} ${rok}</span></p><hr>${d.sale.map(s => `<p><span>${ucieczkaHtml(duzaLitera(nazwaSali(s.nr)))}</span><span>${s.min} min</span></p>`).join('')}${d.ileSal > d.sale.length ? `<p><span>Inne sale</span><span>${d.minuty - d.sale.reduce((a, s) => a + s.min, 0)} min</span></p>` : ''}<hr><p class="suma"><b>Razem</b><b>${liczbaPL(d.minuty)} min</b></p><p><span>Do zapłaty</span><span>0,00 zł</span></p><hr><p class="srodek">Dziękujemy za ćwiczenie. Zapraszamy ponownie!</p><div class="kreski" aria-hidden="true">${ciag(34, i => `<i style="flex:${1 + (i * 7) % 4}"></i>`)}</div></div></div>`, start: el => { czekaj(el, 800).then(() => { if (!wr.szybko) efekt('druk'); }); } });
+    dodaj('zdrapka');
 
-    ekrany.push({ id: 'final', tlo: '#0b0b0b', tusz: '#fff', pismo: 'Shrikhand', czas: 0, html: `<div class="podglad"><img alt="Baner z podsumowaniem: ${liczbaPL(d.minuty)} minut, ${ileDni} dni, ${ucieczkaHtml(nazwaSali(top.nr))}, ${typ[0]}"></div>
+    ekrany.push({ id: 'final', muzyka: 'wlasna', tlo: 'var(--noc)', tusz: '#fff', pismo: 'Shrikhand', czas: 0, html: `<div class="podglad"><img alt="Baner z podsumowaniem: ${liczbaPL(d.minuty)} minut, ${ileDni} dni, ${ucieczkaHtml(nazwaSali(top.nr))}, ${typ[0]}"></div>
         <div class="wybory"><div class="wybor-banera" role="group" aria-label="Wygląd banera">${Object.entries(STYLE_BANERA).map(([k, s]) => `<button type="button" data-styl="${k}">${s}</button>`).join('')}</div><div class="wybor-banera" role="group" aria-label="Format banera">${Object.entries(FORMATY_BANERA).map(([k, f]) => `<button type="button" data-format="${k}"><i style="aspect-ratio:${f[1]}/${f[2]}"></i>${f[0]}</button>`).join('')}</div></div>
         <div class="final-akcje"><button type="button" class="wr-btn" data-akcja="udostepnij">Udostępnij</button><button type="button" class="wr-btn cicha" data-akcja="zapisz">Zapisz</button><button type="button" class="wr-btn cicha" data-akcja="kopiuj">Kopiuj</button></div>
         <div class="final-dol"><button type="button" data-akcja="imie" aria-pressed="true">Ukryj imię</button><button type="button" data-akcja="od-nowa">Od początku</button></div>`,
@@ -690,7 +1182,7 @@ function ekranyPodsumowania(d) {
                 obraz.onload = () => {
                     const pierwszy = !el.classList.contains('gotowe');
                     el.classList.add('gotowe');
-                    if (pierwszy) konfetti(el);
+                    if (pierwszy) konfetti(el); else efekt('pstryk');
                     if (!bezRuchu.matches) obraz.animate(pierwszy ? [{ transform: 'translateY(60%) rotate(-14deg) scale(.5)', opacity: 0 }, { transform: 'none', opacity: 1 }] : [{ transform: 'rotateY(80deg) scale(.9)' }, { transform: 'none' }], { duration: pierwszy ? 1000 : 520, easing: 'cubic-bezier(.16, 1, .3, 1)' });
                 };
                 obraz.src = teraz.adres;
@@ -702,7 +1194,7 @@ function ekranyPodsumowania(d) {
             el.querySelectorAll('[data-styl]').forEach(b => { b.onclick = () => { wybor.styl = b.dataset.styl; pokaz(); }; });
             el.querySelectorAll('[data-format]').forEach(b => { b.onclick = () => { wybor.format = b.dataset.format; pokaz(); }; });
             q('imie').onclick = () => { wybor.imie = !wybor.imie; pokaz(); };
-            q('od-nowa').onclick = () => pokazEkranPodsumowania(0);
+            q('od-nowa').onclick = () => pokazEkranPodsumowania(wr.ekrany.findIndex(e => e.id === 'powitanie'));
             q('zapisz').onclick = () => { zapisz(); potwierdz(q('zapisz'), 'Zapisano'); };
             if (!(navigator.clipboard && navigator.clipboard.write && window.ClipboardItem)) q('kopiuj').style.display = 'none';
             else q('kopiuj').onclick = async () => { try { await navigator.clipboard.write([new ClipboardItem({ 'image/png': teraz.plik })]); potwierdz(q('kopiuj'), 'Skopiowano'); } catch (e) { potwierdz(q('kopiuj'), 'Nie udało się'); } };
@@ -712,7 +1204,9 @@ function ekranyPodsumowania(d) {
                 zapisz(); potwierdz(q('udostepnij'), 'Zapisano plik');
             };
             pokaz();
+            efekt('oklaski'); grajUtwor(instrument, .8);
         } });
+    ekrany.forEach(e => { if (!['paragon', 'typ', 'powitanie', 'strzal'].includes(e.id)) e.pismo = pismoMiesiaca(e.pismo, m); });
     return ekrany;
 }
 const wrOkno = () => document.getElementById('podsumowanie');
@@ -816,7 +1310,7 @@ async function banerDoUdostepnienia(d, imie, typ, idTypu, styl, format) {
     } else {
         // Płyta: każdy krąg to jeden dzień miesiąca, a długość łuku to czas ćwiczenia.
         x.fillStyle = TLO; x.fillRect(0, 0, W, H);
-        const R = poziom ? 500 : H > 1500 ? 500 : 440, cx = poziom ? W - 545 : W / 2, cy = poziom ? H / 2 : R + (H > 1500 ? 90 : 40), kolor = idTypu === 'nokturn' ? TUSZ : TLO, ile = new Date(+rok, m + 1, 0).getDate(), naj = Math.max(...Object.values(d.dni));
+        const R = poziom ? 500 : H > 1500 ? 500 : 440, cx = poziom ? W - 545 : W / 2, cy = poziom ? H / 2 : R + (H > 1500 ? 90 : 40), kolor = jasnosc(TLO) < .19 ? TUSZ : TLO, ile = new Date(+rok, m + 1, 0).getDate(), naj = Math.max(...Object.values(d.dni));
         x.fillStyle = '#0b0b0b'; x.beginPath(); x.arc(cx, cy, R, 0, 7); x.fill();
         const wew = R * .36, krok = (R * .95 - wew) / ile; x.lineCap = 'round';
         for (let i = 0; i < ile; i++) {
@@ -825,7 +1319,7 @@ async function banerDoUdostepnienia(d, imie, typ, idTypu, styl, format) {
             if (min) { x.lineWidth = krok * .62; x.strokeStyle = kolor; x.beginPath(); x.arc(cx, cy, r, i * .42 - 1.57, i * .42 - 1.57 + .5 + 5.1 * min / naj); x.stroke(); }
         }
         x.fillStyle = kolor; x.beginPath(); x.arc(cx, cy, R * .31, 0, 7); x.fill();
-        await znak(idTypu === 'nokturn' ? TLO : TUSZ, cx, cy, R * .23);
+        await znak(jasnosc(TLO) < .19 ? TLO : TUSZ, cx, cy, R * .23);
         if (poziom) {
             pisz(podpis, 80, 150, 50, { kolor: TUSZ, maks: 700 });
             pisz(typ[0], 72, 400, 240, { pismo: typ[5], kolor: TUSZ, maks: 730, zejscie: 130 });
@@ -845,7 +1339,7 @@ async function banerDoUdostepnienia(d, imie, typ, idTypu, styl, format) {
 
 function konfetti(el) {
     if (bezRuchu.matches) return;
-    const kolory = ['#2fdc6c', '#ff4b2b', '#ffd21f', '#ff9ecb', '#8fd3ff', '#fff'], pole = document.createElement('div');
+    const kolory = ['var(--m1)', 'var(--m2)', 'var(--m3)', 'var(--m5)', 'var(--m6)', '#fff'], pole = document.createElement('div');
     pole.className = 'konfetti'; el.appendChild(pole);
     for (let i = 0; i < 60; i++) {
         const p = document.createElement('i'), kat = Math.random() * 6.28, r = 35 + Math.random() * 60;
@@ -874,7 +1368,10 @@ function klatki(el, ms, f, po = 0) {
 let wr = null; // stan otwartego podsumowania
 window.otworzPodsumowanie = function(dane) {
     const d = dane || podsumowanie || losoweStatystyki(), okno = document.getElementById('podsumowanie');
-    wr = { ekrany: ekranyPodsumowania(d), nr: -1, okno, scena: okno.querySelector('.wr-scena'), punkt: [50, 60], pasek: null, fokus: document.activeElement };
+    obudzDzwiek(); pokazGuzikDzwieku();
+    const m = +d.miesiac.slice(5) - 1, instrument = rozpoznajInstrument(probnyInstrument || String(zalogowanyUczen.instrument || ''));
+    Object.entries(zmienneMiesiaca(m)).forEach(([k, v]) => okno.style.setProperty(k, v));
+    wr = { ekrany: ekranyPodsumowania(d), m, instrument, glos: GLOS_INSTRUMENTU[instrument] || 'fortepian', nr: -1, okno, scena: okno.querySelector('.wr-scena'), punkt: [50, 60], pasek: null, fokus: document.activeElement };
     okno.querySelector('.wr-paski').innerHTML = wr.ekrany.map(() => '<i><b></b></i>').join('');
     okno.classList.remove('hidden');
     document.getElementById('ekran-glowny').inert = true;
@@ -890,6 +1387,7 @@ window.zamknijPodsumowanie = function() {
     if (!wr) return;
     const { okno, scena, fokus, pasek } = wr;
     if (pasek) pasek.cancel();
+    if (dzwiek.ctx) { uciszMuzyke(.25); setTimeout(() => { if (!wr) dzwiek.ctx.suspend(); }, 700); }
     wr = null;
     const schowaj = () => { if (wr) return; okno.classList.add('hidden'); scena.innerHTML = ''; };
     if (bezRuchu.matches) schowaj(); else { const a = okno.animate([{ transform: okno.style.transform || 'none', opacity: 1 }, { transform: 'translateY(40%) scale(.9)', opacity: 0 }], { duration: 260, easing: 'ease-in' }); a.onfinish = schowaj; setTimeout(schowaj, 320); }
@@ -912,13 +1410,12 @@ function pokazEkranPodsumowania(nr) {
     wr.scena.appendChild(el);
     wr.okno.style.setProperty('--tusz', e.tusz);
     wr.okno.querySelectorAll('.wr-paski b').forEach((b, i) => { b.style.transform = `scaleX(${i < nr ? 1 : 0})`; });
-    // Trzy przejścia na zmianę: koło z miejsca dotknięcia, opadające klawisze i skos.
-    const [px, py] = wstecz ? [8, 50] : wr.punkt;
+    // Trzy przejścia na zmianę, inne w każdym miesiącu. Koło rośnie z miejsca dotknięcia.
+    const [px, py] = wstecz ? [8, 50] : wr.punkt, przejscie = wstecz ? 'kolo' : TEMATY[wr.m].przejscia[nr % 3];
+    muzykaEkranu(e);
     if (stary && !bezRuchu.matches && !wr.szybko) {
-        const kroki = 14, seria = f => Array.from({ length: kroki + 1 }, (_, k) => ({ clipPath: `polygon(${f(k / kroki)})` }));
-        const klawiszami = p => { const w = []; for (let i = 0; i < 7; i++) { const h = 100 * Math.min(1, Math.max(0, p * 1.9 - i * .15)); w.push(`${(i * 14.29).toFixed(2)}% ${h}%`, `${((i + 1) * 14.29 + .1).toFixed(2)}% ${h}%`); } return ['0% 0%', ...w, '101% 0%'].join(','); };
-        const skosem = p => { const b = 160 * p; return `0% 0%,${b}% 0%,${b - 60}% 100%,0% 100%`; };
-        const ruch = wstecz || nr % 3 === 1 ? [{ clipPath: `circle(0% at ${px}% ${py}%)` }, { clipPath: `circle(150% at ${px}% ${py}%)` }] : seria(nr % 3 === 2 ? klawiszami : skosem);
+        if (e.id !== 'powitanie') efekt('ruch', przejscie);
+        const ruch = przejscie === 'kolo' ? [{ clipPath: `circle(0% at ${px}% ${py}%)` }, { clipPath: `circle(150% at ${px}% ${py}%)` }] : Array.from({ length: 19 }, (_, k) => ({ clipPath: PRZEJSCIA[przejscie](k / 18) }));
         el.animate(ruch, { duration: 820, easing: 'cubic-bezier(.6, 0, .2, 1)' }).onfinish = () => { while (el.previousElementSibling) el.previousElementSibling.remove(); };
     } else while (el.previousElementSibling) el.previousElementSibling.remove();
 
@@ -933,7 +1430,8 @@ function pokazEkranPodsumowania(nr) {
     el.querySelectorAll('[data-licz]').forEach(l => {
         const cel = +l.dataset.licz;
         l.innerText = '0';
-        klatki(el, 3000, p => { l.innerText = liczbaPL(cel * (1 - Math.pow(1 - p, 4))); }, 1300);
+        let tyk = -1;
+        klatki(el, 3000, p => { l.innerText = liczbaPL(cel * (1 - Math.pow(1 - p, 4))); const k = Math.floor((1 - Math.pow(1 - p, 3)) * 16); if (k !== tyk && p < 1) { tyk = k; efekt('licz', k / 16); } }, +l.dataset.po || 1300);
     });
     const odliczaj = ms => {
         if (wr !== stan || stan.nr !== nr) return;
@@ -942,6 +1440,7 @@ function pokazEkranPodsumowania(nr) {
         wr.pasek = b.animate([{ transform: 'scaleX(0)' }, { transform: 'scaleX(1)' }], { duration: ms, fill: 'forwards' });
         wr.pasek.onfinish = () => { if (wr === stan && stan.nr === nr) { stan.punkt = [50, 100]; pokazEkranPodsumowania(nr + 1); } };
     };
+    if (e.pada) plotno(el, (x, t, W, H) => rysujDrobiny(x, t, W, H, wr ? wr.m : 0, .6 * Math.min(1, t)), 'pod-spodem');
     if (e.start) e.start(el, odliczaj);
     if (e.czas) odliczaj(e.czas); else if (nr === wr.ekrany.length - 1) wr.okno.querySelectorAll('.wr-paski b')[nr].style.transform = 'scaleX(1)';
 }
@@ -949,7 +1448,7 @@ function pokazEkranPodsumowania(nr) {
 window.addEventListener('DOMContentLoaded', () => {
     const okno = document.getElementById('podsumowanie'), ramka = okno.querySelector('.wr-ramka');
     let start = null, trzyma = 0;
-    const pauza = tak => { okno.classList.toggle('pauza', tak); if (wr && wr.pasek && wr.pasek.playState !== 'finished') tak ? wr.pasek.pause() : wr.pasek.play(); };
+    const pauza = tak => { okno.classList.toggle('pauza', tak); if (dzwiek.ctx && dzwiek.wl) tak ? dzwiek.ctx.suspend() : dzwiek.ctx.resume().catch(() => {}); if (wr && wr.pasek && wr.pasek.playState !== 'finished') tak ? wr.pasek.pause() : wr.pasek.play(); };
     ramka.addEventListener('pointerdown', e => {
         if (e.target.closest('button, input')) return;
         start = { x: e.clientX, y: e.clientY, czas: performance.now(), dy: 0 };
@@ -959,14 +1458,19 @@ window.addEventListener('DOMContentLoaded', () => {
     ramka.addEventListener('pointermove', e => {
         if (!start) return;
         start.dy = Math.max(0, e.clientY - start.y);
-        if (start.dy > 12) okno.style.transform = `translateY(${start.dy * .6}px) scale(${1 - Math.min(.12, start.dy / 3000)})`;
+        if (start.dy > 12 && start.dy > Math.abs(e.clientX - start.x)) okno.style.transform = `translateY(${start.dy * .6}px) scale(${1 - Math.min(.12, start.dy / 3000)})`;
     });
     const pusc = e => {
         if (!start) return;
         const s = start, trwalo = performance.now() - s.czas;
         start = null; clearTimeout(trzyma); pauza(false);
-        if (s.dy > 130) { zamknijPodsumowanie(); return; }
+        if (s.dy > 130 && s.dy > Math.abs(e.clientX - s.x)) { zamknijPodsumowanie(); return; }
         okno.style.transform = '';
+        // Przesunięcie w bok też zmienia ekran, jak w galerii zdjęć.
+        const wBok = e.clientX - s.x;
+        if (wr && e.type === 'pointerup' && Math.abs(wBok) > 45 && Math.abs(wBok) > Math.abs(e.clientY - s.y) * 1.3) { wr.punkt = [wBok < 0 ? 100 : 0, 50]; pokazEkranPodsumowania(wr.nr + (wBok < 0 ? 1 : -1)); return; }
+        // W trakcie otwierania paczki stuknięcie obok karty nie może przeskoczyć dalej.
+        if (okno.querySelector('.wr-paczki.zajete')) return;
         if (e.type === 'pointercancel' || trwalo > 350 || Math.hypot(e.clientX - s.x, e.clientY - s.y) > 24 || !wr) return;
         const r = ramka.getBoundingClientRect(), px = (e.clientX - r.left) / r.width * 100;
         wr.punkt = [px, (e.clientY - r.top) / r.height * 100];
@@ -997,12 +1501,14 @@ async function sprawdzDewelopera() {
     document.getElementById('sekcja-dev').classList.remove('ukryta');
     const opcje = pary => pary.map(([v, t]) => `<option value="${v}">${t}</option>`).join('');
     document.getElementById('dev-wariant').innerHTML = opcje([['losowe', 'Losowe'], ['malo', 'Jedno ćwiczenie w miesiącu'], ['rekord', 'Rekordowy miesiąc'], ...Object.entries(TYPY).map(([id, t]) => [id, 'Typ: ' + t[0]])]);
-    document.getElementById('dev-ekran').innerHTML = opcje([['', 'Od początku'], ['strzal', 'Strzał'], ['zgadnij', 'Zgadywanka z salą'], ['wyscig', 'Wyścig sal'], ['prawda', 'Prawda czy fałsz'], ['plyta', 'Płyta z hitami'], ['paczki', 'Paczki z kartami'], ['typ', 'Utwór miesiąca'], ['paragon', 'Paragon'], ['final', 'Baner do udostępnienia']]);
+    document.getElementById('dev-ekran').innerHTML = opcje([['', 'Od początku'], ['zamek', 'Zamek'], ['powitanie', 'Powitanie miesiąca'], ['obsada', 'Obsada'], ['utwor', 'Solo instrumentu'], ['strzal', 'Strzał'], ['zamiast', 'To tyle samo, co'], ['poziom', 'Poziom'], ['gory', 'Szczyt miesiąca'], ['puls', 'Puls miesiąca'], ['zgadnij', 'Zgadywanka z salą'], ['wyscig', 'Wyścig sal'], ['winda', 'Winda'], ['prawda', 'Prawda czy fałsz'], ['slonce', 'Najwcześniej i najpóźniej'], ['pojedynek', 'Pojedynek'], ['plyta', 'Płyta z hitami'], ['paczki', 'Paczki z kartami'], ['gazeta', 'Gazeta'], ['typ', 'Utwór miesiąca'], ['paragon', 'Paragon'], ['zdrapka', 'Zdrapka z celem'], ['final', 'Baner do udostępnienia']]);
+    document.getElementById('dev-miesiac').innerHTML = opcje([['', 'Poprzedni miesiąc'], ...MIESIACE.map((x, i) => [String(i + 1).padStart(2, '0'), duzaLitera(x)])]);
     document.getElementById('dev-instrument').innerHTML = opcje([['', 'Mój prawdziwy'], ...['Skrzypce', 'Altówka', 'Wiolonczela', 'Kontrabas', 'Gitara', 'Gitara basowa', 'Harfa', 'Fortepian', 'Klawesyn', 'Organy', 'Akordeon', 'Flet', 'Klarnet', 'Obój', 'Fagot', 'Saksofon', 'Trąbka', 'Puzon', 'Waltornia', 'Perkusja', 'Śpiew', 'Lutnictwo', 'Dyrygentura', 'Rytmika', 'Realizator dźwięku'].map(x => [x, x])]);
 }
 window.devPodsumowanie = async function() {
+    obudzDzwiek();
     const od = document.getElementById('dev-ekran').value;
-    ukryjEkran('modal-dev'); await wczytajCzcionki(); otworzPodsumowanie(losoweStatystyki(document.getElementById('dev-wariant').value));
+    ukryjEkran('modal-dev'); await wczytajCzcionki(); otworzPodsumowanie(losoweStatystyki(document.getElementById('dev-wariant').value, document.getElementById('dev-miesiac').value));
     const nr = wr.ekrany.findIndex(e => e.id === od); if (nr > 0) pokazEkranPodsumowania(nr);
 };
 window.devPrawdziwe = async function() {
