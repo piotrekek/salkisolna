@@ -1875,7 +1875,7 @@ window.zapiszEdycjeUcznia = function() {
 
 window.usunKonto = function(uid, imie) {
     if(confirm(`Usuwanie konta\nCzy na pewno chcesz trwale usunąć konto: ${imie}? Tej operacji nie można cofnąć.`)) {
-        const zmiany = { ['uczniowie/' + uid]: null, ['hasla_startowe/' + uid]: null, ['gablota/' + uid]: null };
+        const zmiany = { ['uczniowie/' + uid]: null, ['hasla_startowe/' + uid]: null, ['gablota/' + uid]: null, ['wybory_podsumowania/' + uid]: null };
         dodajZadanieKonta(zmiany, { typ: 'usun', uid: uid });
         db.ref().update(zmiany).then(() => {
             alert(`Sukces: Konto ${imie} zostało pomyślnie usunięte z bazy.`);

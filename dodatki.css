@@ -734,3 +734,21 @@
 .wr-pytanie p { margin: 8px 0 22px; font-size: 17px; line-height: 1.35; color: #4a4a4f; }
 .wr-pytanie > div > div { display: flex; gap: 10px; }
 .wr-pytanie .wr-btn.cicha { background: #ececee; color: #0b0b0b; }
+
+/* Film z całego miesiąca i podziękowanie */
+.film { position: absolute !important; inset: 0; overflow: hidden; display: grid; place-items: center; background: #000; }
+.film > p { padding: 0 9cqw; font-family: var(--pismo, inherit); font-weight: var(--waga, 700); font-size: min(9cqw, 6cqh); line-height: 1.15; text-align: center; text-wrap: balance; animation: w-gore .7s var(--ruch) both; }
+.film.leci > p { visibility: hidden; }
+.film::before, .film::after { content: ''; position: absolute; z-index: 3; left: 0; right: 0; height: 11cqh; background: #000; }
+.film::before { top: 0; }
+.film::after { bottom: 0; }
+.podsumowanie .wr-ramka.ujecie { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; border-radius: 0; opacity: 0; }
+.podsumowanie .wr-ramka.ujecie.widac { opacity: 1; }
+.ujecie .podpowiedz, .ujecie .odkryj, .ujecie .wr-dalej { display: none; }
+.znak-konca { flex: 1; min-height: 0; width: 100%; margin-bottom: 4cqh; animation: obrot 1.4s var(--ruch) both; }
+.wr-ekran.wr-film .pozniej { min-height: 0; text-wrap: balance; }
+.wr-ekran.wr-film > .wr-btn { flex: none; width: 100%; margin-top: 4cqh; animation: w-gore .8s var(--ruch) 1.3s both; }
+.final-dol { gap: 0; justify-content: space-between; }
+.final-dol button { padding: 0 min(13px, 3cqw); white-space: nowrap; }
+.final-dol .dalej { padding: 0 20px; border-radius: 22px; background: #2a2a2a; opacity: 1; }
+.bylo .odkryj, .bylo .strzal .wr-btn { visibility: hidden; }

@@ -758,6 +758,7 @@ function uruchomWidokTablicy() {
         renderujZgodyUcznia();
         sprawdzPodsumowanie();
         wczytajGablote();
+        nasluchujWyborow();
         sprawdzDewelopera();
 
         // Pełną listę kont może pobrać tylko samorząd; pozostali widzą wyłącznie własny profil.

@@ -373,7 +373,7 @@ const PRZEJSCIA = {
 
 // Płótno na całym ekranie podsumowania. rysuj dostaje kontekst, sekundy od wejścia i rozmiar.
 function plotno(el, rysuj, klasa = '') {
-    const r = ramkaWr(), W = r.clientWidth, H = r.clientHeight, s = pracownia ? 1080 / SLAJD_W : Math.min(2, window.devicePixelRatio || 1), c = document.createElement('canvas');
+    const r = ramkaWr(), W = r.clientWidth, H = r.clientHeight, s = pracownia && pracownia.classList.contains('pracownia') ? 1080 / SLAJD_W : Math.min(2, window.devicePixelRatio || 1), c = document.createElement('canvas');
     c.className = 'plotno ' + klasa; c.width = W * s; c.height = H * s; c.setAttribute('aria-hidden', 'true'); el.appendChild(c);
     const x = c.getContext('2d');
     klatki(el, 90000, p => { x.setTransform(s, 0, 0, s, 0, 0); x.clearRect(0, 0, W, H); rysuj(x, p * 90, W, H); });
@@ -814,7 +814,7 @@ function ustawDzwiek(tak) {
 window.przelaczDzwiek = () => ustawDzwiek(!dzwiek.wl);
 
 const czekaj = (el, ms) => new Promise(r => klatki(el, ms, p => { if (p === 1) r(); }));
-const zadrzyj = wzor => { try { if (navigator.vibrate && !bezRuchu.matches && !pracownia) navigator.vibrate(wzor); } catch (e) { /* Telefon bez wibracji. */ } };
+const zadrzyj = wzor => { try { if (navigator.vibrate && !bezRuchu.matches && !pracownia && !odtwarzanie) navigator.vibrate(wzor); } catch (e) { /* Telefon bez wibracji. */ } };
 
 // ===== Karty: każda to prawdziwy wynik z miesiąca, a rzadkość zależy od tego, jak dobry =====
 const STOPNIE = [['Zwykła', '#ffffff', '#0b0b0b'], ['Rzadka', 'var(--m6)', 'var(--t6)'], ['Epicka', 'var(--m5)', 'var(--t5)'], ['Legendarna', 'var(--m3)', 'var(--t3)']];
@@ -1044,6 +1044,69 @@ async function losujLiczbe(el, stol, cel, slowo, ms, kolor) {
     await czekaj(el, 1000);
     o.classList.add('znika'); await czekaj(el, 280); o.remove();
 }
+// ===== Wybory w podsumowaniu zostają: strzału, odpowiedzi, zdrapki ani paczek nie da się powtórzyć =====
+// Zapisują się na koncie: wybory_podsumowania/{uid}/{RRRR-MM}/{co}, a reguły bazy przyjmują każdy wybór tylko raz.
+// Na telefonie jest kopia na czas bez internetu. Próbne podsumowania pamiętają wybory tylko do zamknięcia.
+let wyboryKonta = null;
+const kluczWyborow = miesiac => `posm_wybory_${zalogowanyUid}_${miesiac}`;
+const wyboryZTelefonu = miesiac => { try { return JSON.parse(localStorage.getItem(kluczWyborow(miesiac))) || {}; } catch (e) { return {}; } };
+const wyboryZKonta = miesiac => { const w = { ...((wyboryKonta || {})[miesiac] || {}) }; if (w.paczki) w.paczki = Object.keys(w.paczki).map(k => +k.slice(1)); return w; };
+// To, co jest na koncie, ma pierwszeństwo. Paczki otwarte tu i tam się sumują.
+function wczytajWybory(miesiac) {
+    const a = wyboryZTelefonu(miesiac), b = wyboryZKonta(miesiac), w = { ...a, ...b };
+    if (a.paczki || b.paczki) w.paczki = [...new Set([...(a.paczki || []), ...(b.paczki || [])])];
+    return w;
+}
+function wyborNaKonto(miesiac, co, wartosc) {
+    const zKonta = (wyboryKonta || {})[miesiac] || {}, zapisz = (sciezka, w) => db.ref(`wybory_podsumowania/${zalogowanyUid}/${miesiac}/${sciezka}`).set(w).catch(() => { /* Wybór już jest na koncie albo reguły są stare. */ });
+    if (co === 'paczki') wartosc.forEach(i => { if (!(zKonta.paczki || {})['p' + i]) zapisz('paczki/p' + i, true); });
+    else if (zKonta[co] === undefined) zapisz(co, wartosc);
+}
+function nasluchujWyborow() {
+    if (czyKontoToPracownik(zalogowanyUczen)) return;
+    const uid = zalogowanyUid; let pierwszy = true;
+    db.ref('wybory_podsumowania/' + uid).on('value', snap => {
+        wyboryKonta = snap.val() || {};
+        // Drugie urządzenie z otwartym podsumowaniem dowiaduje się od razu.
+        if (wr && wr.prawdziwe) Object.assign(wr.wybory, wczytajWybory(wr.miesiac));
+        if (!pierwszy) return;
+        pierwszy = false;
+        // Wybory zrobione bez internetu dosyłają się same.
+        const poczatek = kluczWyborow('');
+        Object.keys(localStorage).filter(k => k.startsWith(poczatek)).forEach(k => { const m = k.slice(poczatek.length); Object.entries(wyboryZTelefonu(m)).forEach(([co, w]) => wyborNaKonto(m, co, w)); });
+    }, () => { /* Stare reguły: zostaje kopia z telefonu. */ });
+}
+function zapamietaj(co, wartosc) {
+    if (!wr || pracownia || odtwarzanie) return;
+    wr.wybory[co] = wartosc;
+    if (!wr.prawdziwe) return;
+    try {
+        const ten = kluczWyborow(wr.miesiac);
+        Object.keys(localStorage).filter(k => k.startsWith(kluczWyborow('')) && k !== ten).forEach(k => localStorage.removeItem(k));
+        localStorage.setItem(ten, JSON.stringify(wr.wybory));
+    } catch (e) { /* Pełna pamięć telefonu: zostaje zapis na koncie. */ }
+    wyborNaKonto(wr.miesiac, co, wartosc);
+}
+// Ustawia ekran od razu w stanie po wyborze: bez werbla, konfetti i dźwięków.
+let odtwarzanie = false;
+function odtworz(co, f) {
+    const v = wr.wybory[co]; if (v === undefined) return;
+    if (pracownia) { f(v); return; }
+    const stan = wr, el = stan.scena.lastElementChild, bylo = stan.szybko; stan.szybko = odtwarzanie = true;
+    try { f(v); } finally {
+        (async () => {
+            for (let i = 0; i < 40; i++) await null;
+            stan.szybko = bylo; odtwarzanie = false; el.classList.add('bylo');
+            // Wynik jest już znany, więc wszystko pojawia się razem, bez wjeżdżania po kolei.
+            for (let i = 0; i < 2; i++) el.getAnimations({ subtree: true }).forEach(a => { if (a.effect.getComputedTiming().endTime !== Infinity) a.finish(); });
+            if (!bezRuchu.matches) [...el.children].forEach(x => x.animate([{ opacity: 0 }, { opacity: getComputedStyle(x).opacity }], { duration: 320, easing: 'ease-out' }));
+        })();
+    }
+}
+// Paczka jest otwarta, gdy rozerwano ją tutaj albo gdy jej karty leżą już w gablocie, na przykład z innego telefonu.
+function czyOtwarta(paczki, i) { const m = wr.prawdziwe && gablota.karty[wr.miesiac]; return (wr.wybory.paczki || []).includes(i) || !!m && paczki[i].karty.every(k => m[k.id]); }
+const otwarteKarty = paczki => paczki.flatMap((p, i) => czyOtwarta(paczki, i) ? p.karty : []);
+
 // Wszystkie karty obok siebie, od najrzadszej.
 function ulozZestaw(stol, karty) {
     karty.sort((a, b) => b.s - a.s);
@@ -1052,20 +1115,34 @@ function ulozZestaw(stol, karty) {
     [...stol.children].forEach((b, k) => { b.classList.add('odkryta'); b.style.setProperty('--i', k); });
 }
 async function otwieraniePaczek(el, dalej, paczki, nazwaMies) {
-    const stol = el.querySelector('.stol'), opis = el.querySelector('.pozniej'), naglowek = el.querySelector('h2'), n = paczki.length, zebrane = [], stan = wr;
+    const stol = el.querySelector('.stol'), opis = el.querySelector('.pozniej'), naglowek = el.querySelector('h2'), n = paczki.length, zebrane = otwarteKarty(paczki), stan = wr;
     const mow = t => { opis.innerText = t; };
     stol.innerHTML = paczki.map((p, i) => `<button type="button" class="paczka" style="--i:${i};--k:${p.kolor};--t:${p.tusz}" aria-label="Paczka ${p.nazwa}, rozerwij"><span class="dol"><svg viewBox="-130 -130 260 260" aria-hidden="true">${EMBLEMATY[p.znak]('currentColor')}</svg><b>${p.nazwa}</b></span><i class="swiatlo"></i><span class="gora">${Array.from({ length: KAWALKI }, (_, k) => `<i style="--k0:${k}"></i>`).join('')}</span><u class="palec"></u></button>`).join('');
     const guziki = [...stol.querySelectorAll('.paczka')];
     const napisz = t => { naglowek.innerText = t; if (!bezRuchu.matches) naglowek.animate([{ opacity: 0, transform: 'translateY(18px)' }, { opacity: 1, transform: 'none' }], { duration: 450, easing: 'cubic-bezier(.16, 1, .3, 1)' }); };
-    el.classList.add('losuje');
-    await czekaj(el, 500);
-    await losujLiczbe(el, stol, n, odmiana(n, 'paczka', 'paczki', 'paczek'), 2600);
-    if (!el.isConnected) return;
-    napisz(ILE_PACZEK[n] + ' dla Ciebie');
+    const pokazZestaw = () => {
+        napisz(zebrane.length > 1 ? 'Twoje karty' : 'Twoja karta');
+        ulozZestaw(stol, zebrane);
+        stol.querySelectorAll('button').forEach((b, k) => { b.setAttribute('aria-label', opisKarty(zebrane[k]) + '. Objaśnij'); b.onclick = () => pokazObjasnienie(el, zebrane[k]); });
+        mow(`Stuknij kartę, żeby ją poznać. ${stan.prawdziwe ? (zebrane.length > 1 ? 'Wszystkie czekają' : 'Czeka') + ' w gablocie na Koncie.' : ''}`);
+        guzikDalej(el, 'Dalej', () => { if (wr === stan) { wr.punkt = [50, 90]; pokazEkranPodsumowania(wr.nr + 1); } });
+    };
+    // Otwarte paczki już nie wracają. Gdy otwarte są wszystkie, od razu leżą karty.
+    const byly = paczki.map((_, i) => czyOtwarta(paczki, i)), wraca = byly.includes(true);
+    if (wraca) guziki.forEach((g, i) => { if (byly[i]) g.remove(); });
+    if (!byly.includes(false)) { stol.style.setProperty('--st', stol.clientHeight + 'px'); pokazZestaw(); return; }
+    const ILE_ZOSTALO = ['', 'Została ostatnia', 'Jeszcze dwie paczki', 'Jeszcze trzy paczki'];
+    if (!wraca) {
+        el.classList.add('losuje');
+        await czekaj(el, 500);
+        await losujLiczbe(el, stol, n, odmiana(n, 'paczka', 'paczki', 'paczek'), 2600);
+        if (!el.isConnected) return;
+    }
+    napisz(wraca ? ILE_ZOSTALO[byly.filter(x => !x).length] : ILE_PACZEK[n] + ' dla Ciebie');
     // Wielkość paczek i kart zależy od miejsca, które zostało między napisami.
     stol.style.setProperty('--st', stol.clientHeight + 'px');
     const rozstaw = lista => { stol.classList.toggle('jedna', n === 1); stol.classList.toggle('cztery', lista.length === 4); lista.forEach((g, i) => { const [x, y] = UKLADY[lista.length][i]; g.style.setProperty('--x', x); g.style.setProperty('--y', y); }); };
-    rozstaw(guziki); el.classList.remove('losuje'); mow(n > 1 ? 'Wybierz pierwszą.' : ''); efekt('ruch', 'skos');
+    rozstaw(guziki.filter(g => g.isConnected)); el.classList.remove('losuje'); mow(wraca ? 'Którą teraz?' : n > 1 ? 'Wybierz pierwszą.' : ''); efekt('ruch', 'skos');
     const otworz = async i => {
         const p = paczki[i], g = guziki[i];
         el.classList.add('zajete');
@@ -1074,6 +1151,7 @@ async function otwieraniePaczek(el, dalej, paczki, nazwaMies) {
         await czekaj(el, n === 1 ? 1300 : 650);
         await rozrywanie(el, stol, g, mow);
         mow(''); g.disabled = true; g.classList.add('rozdarta'); zadrzyj(70); efekt('rozdarcie');
+        if (wr === stan) zapamietaj('paczki', [...(stan.wybory.paczki || []), i]);
         if (stan.prawdziwe) dodajDoGabloty(stan.miesiac, p.karty);
         const blask = document.createElement('i'); blask.className = 'blask'; blask.style.setProperty('--k', p.kolor); stol.prepend(blask);
         await czekaj(el, 780);
@@ -1088,12 +1166,8 @@ async function otwieraniePaczek(el, dalej, paczki, nazwaMies) {
         await czekaj(el, 420); pole.remove(); blask.remove();
         const reszta = guziki.filter(x => x.isConnected);
         reszta.forEach(x => { x.disabled = false; x.onclick = () => otworz(guziki.indexOf(x)); x.classList.remove('odsunieta'); }); if (reszta.length) rozstaw(reszta);
-        if (reszta.length) { el.classList.remove('zajete'); napisz(['', 'Została ostatnia', 'Jeszcze dwie paczki', 'Jeszcze trzy paczki'][reszta.length]); mow('Którą teraz?'); return; }
-        napisz(zebrane.length > 1 ? 'Twoje karty' : 'Twoja karta');
-        ulozZestaw(stol, zebrane);
-        stol.querySelectorAll('button').forEach((b, k) => { b.setAttribute('aria-label', opisKarty(zebrane[k]) + '. Objaśnij'); b.onclick = () => pokazObjasnienie(el, zebrane[k]); });
-        mow(`Stuknij kartę, żeby ją poznać. ${stan.prawdziwe ? (zebrane.length > 1 ? 'Wszystkie czekają' : 'Czeka') + ' w gablocie na Koncie.' : ''}`);
-        guzikDalej(el, 'Dalej', () => { if (wr === stan) { wr.punkt = [50, 90]; pokazEkranPodsumowania(wr.nr + 1); } });
+        if (reszta.length) { el.classList.remove('zajete'); napisz(ILE_ZOSTALO[reszta.length]); mow('Którą teraz?'); return; }
+        pokazZestaw();
     };
     if (n === 1) otworz(0); else guziki.forEach((g, i) => { g.onclick = () => otworz(i); });
 }
@@ -1217,8 +1291,9 @@ function noweEkrany(d, w) {
     if (duzo && A && B) {
         const para = [A, B].sort((a, b) => a.d - b.d);
         E.pojedynek = { kadr: el => el.querySelector(`[data-min="${A.min}"]`).click(), id: 'pojedynek', tlo: 'var(--m1)', tusz: 'var(--t1)', pismo: 'Anton', czas: 0, html: `<p class="maly">Pojedynek</p><h2 class="duzy">Kiedy ćwiczenie trwało dłużej?</h2><div class="polowki pojedynek">${para.map(x => `<button type="button" data-min="${x.min}"><b>${x.d}</b><span>${MIESIACA[m]}</span><em>${ucieczkaHtml(nazwaSali(x.nr))}</em><strong>? min</strong></button>`).join('')}</div><p class="pozniej" aria-live="polite" style="--po:1.500s">Wybierz dzień.</p>`,
-            start: (el, dalej) => el.querySelectorAll('.polowki button').forEach(b => { b.onclick = async () => {
+            start: (el, dalej) => { el.querySelectorAll('.polowki button').forEach(b => { b.onclick = async () => {
                 if (el.classList.contains('wybrane')) return;
+                zapamietaj('pojedynek', +b.dataset.min);
                 const trafione = +b.dataset.min === A.min, tekst = el.querySelector('.pozniej');
                 el.classList.add('wybrane'); tekst.innerText = 'Mierzymy...'; efekt('werbel', 2.2);
                 // Oba czasy rosną razem. Krótszy staje pierwszy, a dłuższy biegnie dalej.
@@ -1226,7 +1301,7 @@ function noweEkrany(d, w) {
                 await new Promise(r => klatki(el, 2600, p => { const t = A.min * (p < 1 ? 1 - Math.pow(1 - p, 1.7) : 1); pola.forEach(([ile, s]) => { const n = czasSlownie(Math.round(Math.min(ile, t))); if (s.textContent !== n) s.textContent = n; }); if (p === 1) r(); }));
                 el.querySelector(`[data-min="${A.min}"]`).classList.add('dobra'); el.classList.add('wiadomo'); efekt(trafione ? 'brawo' : 'pudlo');
                 tekst.innerText = `${trafione ? 'Dobra pamięć!' : 'Jednak nie.'} ${A.d} ${MIESIACA[m]} wyszło o ${czasSlownie(A.min - B.min)} dłużej.`; if (trafione) konfetti(el); dalej(4600);
-            }; }) };
+            }; }); odtworz('pojedynek', v => { const b = el.querySelector(`[data-min="${+v}"]`); if (b) b.click(); }); } };
     }
 
     // --- Gazeta z nagłówkiem o Tobie
@@ -1241,7 +1316,7 @@ function noweEkrany(d, w) {
             const g = x.createLinearGradient(0, 0, W, H); ['#c9ccd2', '#f4f5f7', '#b6bac2', '#e4e6ea', '#a9adb6'].forEach((k, i) => g.addColorStop(i / 4, k)); x.fillStyle = g; x.fillRect(0, 0, W, H);
             x.fillStyle = 'rgba(0,0,0,.13)'; for (let i = 0; i < 40; i++) x.fill(new Path2D(gwiazda((i % 8 + (Math.floor(i / 8) % 2) * .5 + .3) * W / 8, (Math.floor(i / 8) + .5) * H / 5, 9)));
             x.globalCompositeOperation = 'destination-out'; x.lineCap = x.lineJoin = 'round'; x.lineWidth = Math.max(26, W * .085);
-            const tekst = el.querySelector('.pozniej'), koniec = () => { if (gotowe) return; gotowe = true; c.classList.add('zdarta'); b.disabled = true; tekst.innerText = `Do zobaczenia za miesiąc. Sprawdzimy, jak poszło!`; efekt('brawo'); zadrzyj([30, 40, 90]); konfetti(el); dalej(5000); };
+            const tekst = el.querySelector('.pozniej'), koniec = () => { if (gotowe) return; gotowe = true; zapamietaj('zdrapka', 1); c.classList.add('zdarta'); b.disabled = true; tekst.innerText = `Do zobaczenia za miesiąc. Sprawdzimy, jak poszło!`; efekt('brawo'); zadrzyj([30, 40, 90]); konfetti(el); dalej(5000); };
             const punkt = e => { const r = c.getBoundingClientRect(); return [(e.clientX - r.left) * W / r.width, (e.clientY - r.top) * H / r.height]; };
             c.onpointerdown = e => { e.stopPropagation(); if (gotowe) return; ost = punkt(e); try { c.setPointerCapture(e.pointerId); } catch (z) { /* Palec już oderwany. */ } };
             c.onpointermove = e => {
@@ -1251,10 +1326,11 @@ function noweEkrany(d, w) {
                 ost = p;
                 if (++ruchy % 5) return; efekt('drap'); if (ruchy % 10 === 0) zadrzyj(6);
                 const px = x.getImageData(0, 0, W, H).data; let puste = 0, razem = 0; for (let i = 3; i < px.length; i += 4 * 97) { razem++; if (px[i] < 90) puste++; }
-                const ile = puste / razem; if (ile > .82) koniec(); else if (ile > .25) tekst.innerText = ile > .6 ? 'Jeszcze rogi i gotowe.' : 'Dobrze idzie, zdrapuj dalej.';
+                const ile = puste / razem; if (ile > .67) koniec(); else if (ile > .22) tekst.innerText = ile > .5 ? 'Jeszcze rogi i gotowe.' : 'Dobrze idzie, zdrapuj dalej.';
             };
             c.onpointerup = c.onpointercancel = e => { e.stopPropagation(); ost = null; };
             b.onclick = koniec;
+            odtworz('zdrapka', koniec);
         } };
     return E;
 }
@@ -1433,11 +1509,12 @@ function ekranyPodsumowania(d, bezImienia = false) {
                 suwak.oninput = () => { pokaz(); efekt('licz', suwak.value / maks); }; pokaz();
                 b.onclick = () => {
                     if (b.disabled) return;
-                    b.disabled = suwak.disabled = true;
+                    b.disabled = suwak.disabled = true; zapamietaj('strzal', +suwak.value);
                     const roznica = godzin - suwak.value, blisko = Math.abs(roznica) <= Math.max(1, godzin * .1), tekst = el.querySelector('.pozniej');
                     tekst.innerText = 'Sprawdzamy w zeszycie portierni...'; efekt('werbel', 1.4);
                     klatki(el, 1500, p => { if (p < 1) return; tekst.innerText = blisko ? 'Prawie idealnie!' : roznica > 0 ? 'Więcej! Zobacz, ile.' : 'Trochę mniej. Zobacz, ile.'; efekt(blisko ? 'brawo' : 'pudlo'); if (blisko) konfetti(el); dalej(2200); });
                 };
+                odtworz('strzal', v => { suwak.value = v; pokaz(); b.click(); });
             } });
     }
 
@@ -1466,8 +1543,9 @@ function ekranyPodsumowania(d, bezImienia = false) {
     if (d.sale.length > 1) {
         const opcje = d.sale.slice(0, 3).sort((a, b) => a.nr.localeCompare(b.nr, 'pl', { numeric: true }));
         ekrany.push({ kadr: el => el.querySelector(`[data-nr="${CSS.escape(top.nr)}"]`).click(), id: 'zgadnij', pismo: 'Bungee', tlo: 'var(--m4)', tusz: '#fff', czas: 0, html: `<h2 class="duzy">Zgadnij, gdzie grasz najwięcej</h2><div class="wybor">${opcje.map((s, i) => `<button type="button" style="--i:${i}" data-nr="${ucieczkaHtml(s.nr)}" class="${s.nr.length > 4 ? 'dluga' : ''}"><b>${ucieczkaHtml(s.nr)}</b></button>`).join('')}</div><p class="pozniej" id="wynik-zgadywania" aria-live="polite" style="--po:1.500s">Naciśnij klawisz.</p>`,
-            start: (el, dalej) => el.querySelectorAll('.wybor button').forEach(b => b.onclick = () => {
+            start: (el, dalej) => { el.querySelectorAll('.wybor button').forEach(b => b.onclick = () => {
                 if (el.classList.contains('sprawdzane')) return;
+                zapamietaj('zgadnij', b.dataset.nr);
                 const trafione = b.dataset.nr === top.nr, tekst = el.querySelector('#wynik-zgadywania');
                 el.classList.add('sprawdzane'); b.classList.add('wybrany');
                 tekst.innerText = 'Hmm...'; efekt('werbel', 1.6);
@@ -1480,7 +1558,7 @@ function ekranyPodsumowania(d, bezImienia = false) {
                     efekt(trafione ? 'brawo' : 'pudlo'); if (trafione) konfetti(el);
                     dalej(3200);
                 });
-            }) });
+            }); odtworz('zgadnij', v => { const b = el.querySelector(`[data-nr="${CSS.escape(v)}"]`); if (b) b.click(); }); } });
         if (duzo && d.sale.length > 2 && lista.length >= 5) ekrany.push({ id: 'wyscig', pismo: 'Faster One', tlo: 'var(--l4)', tusz: 'var(--d4)', czas: 14000, html: `<h2 class="duzy">Wyścig sal</h2><p class="sredni licznik-dni">1 ${MIESIACA[m]}</p><div class="tor" style="--ile:${d.sale.length}">${d.sale.map(s => `<div><p><b class="${s.nr.length > 4 ? 'dluga' : ''}">${ucieczkaHtml(s.nr)}</b><span>0 min</span></p><u><i></i></u></div>`).join('')}</div><p class="pozniej" style="--po:10.600s">Wygrywa ${ucieczkaHtml(nazwaSali(top.nr))}. Razem ${d.ileSal} ${odmiana(d.ileSal, 'sala', 'sale', 'sal')}.</p>`,
             start: el => {
                 // Każde ćwiczenie dolicza się łagodnie przez kilka dni, więc paski płyną bez postojów, a na mecie sumy są dokładne.
@@ -1512,8 +1590,9 @@ function ekranyPodsumowania(d, bezImienia = false) {
     dodaj('winda');
     const suma = d.godziny.reduce((a, b) => a + b, 0) || 1, przed15 = Math.round(d.godziny.slice(0, 15).reduce((a, b) => a + b, 0) / suma * 100);
     if (duzo) ekrany.push({ kadr: el => el.querySelector(`[data-o="${przed15 > 50 ? 1 : 0}"]`).click(), id: 'prawda', tlo: 'var(--l6)', tusz: 'var(--d6)', pismo: 'Anton', czas: 0, html: `<p class="maly">Prawda czy fałsz?</p><h2 class="duzy">Ponad połowę minut masz przed 15:00</h2><div class="polowki"><button type="button" data-o="1">Prawda</button><button type="button" data-o="0">Fałsz</button></div><p class="pozniej" aria-live="polite" style="--po:1.500s">Wybierz stronę.</p>`,
-        start: (el, dalej) => el.querySelectorAll('.polowki button').forEach(b => b.onclick = async () => {
+        start: (el, dalej) => { el.querySelectorAll('.polowki button').forEach(b => b.onclick = async () => {
             if (el.classList.contains('wybrane')) return;
+            zapamietaj('prawda', b.dataset.o);
             const prawda = przed15 > 50, trafione = (b.dataset.o === '1') === prawda, tekst = el.querySelector('.pozniej');
             el.classList.add('wybrane'); b.classList.add('moje'); tekst.innerText = 'Liczymy godziny...'; efekt('werbel', 1.4);
             await czekaj(el, 1500);
@@ -1521,7 +1600,7 @@ function ekranyPodsumowania(d, bezImienia = false) {
             tekst.innerText = `${trafione ? 'Tak jest!' : 'Niespodzianka!'} Przed 15:00 masz ${przed15}% minut.`;
             efekt(trafione ? 'brawo' : 'pudlo'); if (trafione) konfetti(el);
             dalej(3600);
-        }) });
+        }); odtworz('prawda', v => el.querySelector(`[data-o="${v === '1' ? 1 : 0}"]`).click()); } });
 
 
     ekrany.push({ id: 'godziny', pismo: 'Limelight', tlo: 'var(--m5)', tusz: 'var(--t5)', czas: 9500, html: `<p class="maly">Twoja pora</p><div class="zegar"><svg viewBox="-150 -150 300 300" aria-hidden="true">${ciag(24, g => `<g transform="rotate(${g * 15})"><path style="--i:${g}" pathLength="1" d="M0 -74V${-(80 + 62 * d.godziny[g] / maxG).toFixed(1)}" stroke="currentColor" stroke-width="13" stroke-linecap="round" opacity="${d.godziny[g] ? 1 : .2}"/></g>`)}</svg><h2>${szczyt}:00</h2></div>
@@ -1544,7 +1623,7 @@ function ekranyPodsumowania(d, bezImienia = false) {
     if (d.percentyl >= 50) ekrany.push({ id: 'tlum', pismo: 'Instrument Serif', tlo: 'var(--l5)', tusz: 'var(--d5)', czas: 9500, html: `<div class="tlum" aria-hidden="true">${ciag(100, i => `<i class="${i < d.percentyl ? 'mniej' : i === d.percentyl || (d.percentyl === 100 && i === 99) ? 'ty' : ''}" style="--i:${i}"></i>`)}</div><h2 class="duzy">Więcej minut niż <span class="liczba" data-licz="${d.percentyl}">0</span>% osób</h2><p class="pozniej" style="--po:4.600s">Wśród uczniów, którzy ćwiczyli w ${MIESIACU[m]}.</p>` });
 
     const paczki = paczkiZKartami(d, d === podsumowanie ? zalogowanyUid + d.miesiac : String(Math.random()));
-    ekrany.push({ kadr: el => { const karty = paczki.flatMap(p => p.karty); ulozZestaw(el.querySelector('.stol'), karty); el.querySelector('.duzy').innerText = karty.length > 1 ? 'Moje karty' : 'Moja karta'; el.querySelector('.pozniej').innerText = `Zdobyte za ${MIESIACE[m]} ${rok}.`; }, bezStartu: true, id: 'paczki', tlo: 'var(--noc)', tusz: '#fff', pismo: 'Bungee', czas: 0, html: `<h2 class="duzy">Ile paczek dla Ciebie?</h2><div class="stol"></div><p class="pozniej" aria-live="polite" style="--po:0s"></p>`, start: (el, dalej) => { otwieraniePaczek(el, dalej, paczki, MIESIACE[m]); } });
+    ekrany.push({ kadr: el => { const karty = otwarteKarty(paczki); ulozZestaw(el.querySelector('.stol'), karty); el.querySelector('.duzy').innerText = karty.length > 1 ? 'Moje karty' : 'Moja karta'; el.querySelector('.pozniej').innerText = `Zdobyte za ${MIESIACE[m]} ${rok}.`; }, bezStartu: true, dostepny: () => otwarteKarty(paczki).length > 0, id: 'paczki', tlo: 'var(--noc)', tusz: '#fff', pismo: 'Bungee', czas: 0, html: `<h2 class="duzy">Ile paczek dla Ciebie?</h2><div class="stol"></div><p class="pozniej" aria-live="polite" style="--po:0s"></p>`, start: (el, dalej) => { otwieraniePaczek(el, dalej, paczki, MIESIACE[m]); } });
 
 
     if (duzo) {
@@ -1590,9 +1669,9 @@ function ekranyPodsumowania(d, bezImienia = false) {
         <div class="wybor-banera" data-dla="calosc" role="group" aria-label="Wygląd banera">${Object.entries(STYLE_BANERA).map(([k, s]) => `<button type="button" data-styl="${k}">${s}</button>`).join('')}</div>
         <div class="tasma" data-dla="slajd" role="group" aria-label="Wybierz slajd"></div></div>
         <div class="final-akcje"><button type="button" class="wr-btn" data-akcja="udostepnij">Udostępnij</button><button type="button" class="wr-btn cicha" data-akcja="zapisz">Zapisz</button><button type="button" class="wr-btn cicha" data-akcja="kopiuj">Kopiuj</button></div>
-        <div class="final-dol"><button type="button" data-akcja="imie" aria-pressed="true">Ukryj imię</button><button type="button" data-akcja="od-nowa">Od początku</button></div>`,
+        <div class="final-dol"><button type="button" data-akcja="imie" aria-pressed="true">Ukryj imię</button><button type="button" data-akcja="od-nowa">Od początku</button><button type="button" class="dalej" data-akcja="dalej">Dalej</button></div>`,
         start: el => {
-            const stan = wr, slajdy = stan.ekrany.filter(e => SLAJDY[e.id]), wybor = { co: 'calosc', styl: 'plakat', slajd: slajdy[0].id, imie: true }, zapas = {}, obraz = el.querySelector('img'), ramka = el.querySelector('.podglad'), tasma = el.querySelector('.tasma'), q = a => el.querySelector(`[data-akcja="${a}"]`), akcje = ['udostepnij', 'zapisz', 'kopiuj'];
+            const stan = wr, slajdy = stan.ekrany.filter(e => SLAJDY[e.id] && (!e.dostepny || e.dostepny())), wybor = { co: 'calosc', styl: 'plakat', slajd: slajdy[0].id, imie: true }, zapas = {}, obraz = el.querySelector('img'), ramka = el.querySelector('.podglad'), tasma = el.querySelector('.tasma'), q = a => el.querySelector(`[data-akcja="${a}"]`), akcje = ['udostepnij', 'zapisz', 'kopiuj'];
             let teraz = null, kolejka = 0, bezImienia = null;
             tasma.innerHTML = slajdy.map(e => `<button type="button" data-slajd="${e.id}" style="--t:${e.tlo};--k:${e.tusz}">${SLAJDY[e.id]}</button>`).join('');
             // Slajd z imieniem ma drugą wersję, bez niego. Pozostałe są w obu przypadkach te same.
@@ -1640,6 +1719,7 @@ function ekranyPodsumowania(d, bezImienia = false) {
             tasma.addEventListener('click', e => { if (ciagnie) { e.stopPropagation(); e.preventDefault(); ciagnie = false; } }, true);
             q('imie').onclick = () => { wybor.imie = !wybor.imie; pokaz(); };
             q('od-nowa').onclick = () => pokazEkranPodsumowania(wr.ekrany.findIndex(e => e.id === 'powitanie'));
+            q('dalej').onclick = () => { wr.punkt = [80, 92]; pokazEkranPodsumowania(wr.nr + 1); };
             q('zapisz').onclick = () => { zapisz(); potwierdz(q('zapisz'), 'Zapisano'); };
             if (!(navigator.clipboard && navigator.clipboard.write && window.ClipboardItem)) q('kopiuj').style.display = 'none';
             else q('kopiuj').onclick = async () => { try { await navigator.clipboard.write([new ClipboardItem({ 'image/png': teraz.plik })]); potwierdz(q('kopiuj'), 'Skopiowano'); } catch (e) { potwierdz(q('kopiuj'), 'Nie udało się'); } };
@@ -1650,6 +1730,35 @@ function ekranyPodsumowania(d, bezImienia = false) {
             };
             pokaz();
             efekt('oklaski');
+        } });
+    // --- Na koniec cały miesiąc jeszcze raz: pięć sekund krótkich ujęć, a po nich podziękowanie
+    ekrany.push({ id: 'film', tlo: 'var(--noc)', tusz: '#fff', pismo: 'Shrikhand', czas: 0, html: '<div class="film" aria-hidden="true"><p>I jeszcze raz, w&nbsp;pięć sekund</p></div>',
+        start: async el => {
+            const stan = wr, film = el.querySelector('.film'), zyje = () => wr === stan && el.isConnected && !el.nextElementSibling;
+            const ujecia = stan.ekrany.filter(e => UJECIA[e.id] && (!e.dostepny || e.dostepny()));
+            if (!bezRuchu.matches && !stan.szybko) {
+                const kadry = [], zapowiedz = czekaj(el, 1700);
+                // Ujęcia układają się po jednym na klatkę, żeby zapowiedź się nie zacięła.
+                for (const e of ujecia) {
+                    await new Promise(r => requestAnimationFrame(r)); if (!zyje()) return;
+                    try { const k = (await ustawKadr(e, d, film))[0]; k.ruch = UJECIA[e.id]; kadry.push(k); } catch (z) { console.warn('Ujęcie', e.id, z); }
+                }
+                await zapowiedz; if (!zyje()) return;
+                // Pierwsze i ostatnie ujęcie trwają dłużej. Cięć jest najwyżej trzy na sekundę, żeby obraz nie migotał.
+                const wagi = kadry.map((_, i) => i ? i === kadry.length - 1 ? 2.2 : 1 : 1.5), suma = wagi.reduce((a, b) => a + b, 0), konce = []; wagi.reduce((a, b) => (konce.push((a + b) / suma), a + b), 0);
+                let byl = -1; film.classList.add('leci');
+                if (kadry.length) await new Promise(r => klatki(el, 5000, p => {
+                    const i = Math.min(kadry.length - 1, konce.findIndex(k => p < k) < 0 ? kadry.length - 1 : konce.findIndex(k => p < k)), od = i ? konce[i - 1] : 0, u = (p - od) / (konce[i] - od), k = kadry[i], [x, y, s0, s1, dx] = k.ruch;
+                    if (i !== byl) { if (byl >= 0) kadry[byl].classList.remove('widac'); byl = i; k.classList.add('widac'); k.style.transformOrigin = `${x}% ${y}%`; efekt('puk', i); }
+                    k.style.transform = `translateX(${(dx * (u - .5)).toFixed(2)}%) scale(${(s0 + (s1 - s0) * u).toFixed(4)})`;
+                    if (p === 1) r();
+                }));
+                if (!zyje()) return;
+            }
+            film.remove(); el.classList.add('koniec');
+            el.insertAdjacentHTML('beforeend', `<svg class="znak-konca" viewBox="-130 -130 260 260" aria-hidden="true">${EMBLEMATY[idTypu]('var(--m1)')}</svg><p class="maly">To był ${MIESIACE[m]} ${rok}</p><h2 class="duzy">Dziękujemy, że&nbsp;jesteś</h2><p class="pozniej" style="--po:.9s">Bez Ciebie w tych salach byłoby za cicho.</p><button type="button" class="wr-btn">Zamknij</button>`);
+            dopasujTeksty(el); konfetti(el); efekt('oklaski');
+            const b = el.querySelector('.wr-btn'); b.onclick = () => zamknijPodsumowanie(); b.focus({ preventScroll: true });
         } });
     ekrany.forEach(e => { if (!['paragon', 'typ', 'powitanie', 'strzal'].includes(e.id)) e.pismo = pismoMiesiaca(e.pismo, m); });
     return ekrany;
@@ -1687,13 +1796,19 @@ async function wczytajPismaPliku() {
     } catch (e) { /* Bez sieci zostaje czcionka systemowa. */ }
     return css;
 }
-// Buduje slajd w skończonym stanie, poza ekranem i bez dźwięku.
-async function ustawKadr(e, d) {
+// Slajdy, z których składa się film na koniec, i ruchy kamery: punkt zbliżenia w procentach, skala od i do, przesunięcie.
+// Plany z liczbą są szerokie, żeby dało się ją przeczytać, a zbliżenia trafiają w rysunek.
+const UJECIA = {
+    pierwszy: [50, 45, 1, 1.09, 0], minuty: [50, 50, 1.08, 1, 0], dni: [50, 45, 1, 1.07, 0], gory: [50, 60, 1.22, 1.22, 9], puls: [50, 45, 1.08, 1, 0], wyscig: [50, 45, 1, 1.07, 0],
+    slonce: [50, 40, 1.3, 1.12, 0], najdluzsza: [50, 50, 1.08, 1, 0], plyta: [42, 24, 2.1, 2.35, 0], paczki: [50, 50, 1.02, 1.08, 0], gazeta: [50, 40, 1.2, 1.05, 0], typ: [50, 45, 1, 1.07, 0]
+};
+// Buduje slajd w skończonym stanie i bez dźwięku: poza ekranem jako obrazek albo w filmie jako ujęcie.
+async function ustawKadr(e, d, film) {
     const stan = wr, ramka = document.createElement('div'), el = document.createElement('section'), nic = () => {}, zagrane = stan.zagrane, bylo = stan.szybko;
-    ramka.className = 'wr-ramka pracownia'; ramka.setAttribute('aria-hidden', 'true'); ramka.inert = true;
+    ramka.className = 'wr-ramka ' + (film ? 'ujecie' : 'pracownia'); ramka.setAttribute('aria-hidden', 'true'); ramka.inert = true;
     el.className = 'wr-ekran wr-' + e.id;
     el.style.cssText = `background:${e.tlo};color:${e.tusz};--tlo-ekranu:${e.tlo};--pismo:"${e.pismo}";--waga:${WAGA_PISMA[e.pismo] || 400};--odstep:-.01em`;
-    ramka.appendChild(el); stan.okno.appendChild(ramka);
+    ramka.appendChild(el); (film || stan.okno).appendChild(ramka);
     // Zwykły ekran czeka na te same funkcje, więc „szybko” trwa tylko tyle, ile ustawienie tego jednego kadru.
     pracownia = ramka; stan.szybko = true;
     try {
@@ -1706,7 +1821,7 @@ async function ustawKadr(e, d) {
         for (let i = 0; i < 40; i++) await null;
         dopasujTeksty(el);
     } finally { pracownia = null; stan.szybko = bylo; stan.zagrane = zagrane; }
-    const podpis = document.createElement('p'); podpis.className = 'podpis-slajdu'; podpis.innerHTML = `<b>Samorząd Solnej</b><span>${MIESIACE[+d.miesiac.slice(5) - 1]} ${d.miesiac.slice(0, 4)}</span>`; el.appendChild(podpis);
+    if (!film) { const podpis = document.createElement('p'); podpis.className = 'podpis-slajdu'; podpis.innerHTML = `<b>Samorząd Solnej</b><span>${MIESIACE[+d.miesiac.slice(5) - 1]} ${d.miesiac.slice(0, 4)}</span>`; el.appendChild(podpis); }
     // Każdy ruch przeskakuje na koniec, a taki bez końca zatrzymuje się w połowie.
     for (let i = 0; i < 3; i++) {
         ramka.offsetWidth;
@@ -1757,13 +1872,21 @@ async function slajdJakoObraz(e, d) {
             plotna.forEach(([p, r, a]) => { x.globalAlpha = a; x.drawImage(p, (r.left - r0.left) * skala, (r.top - r0.top) * skala, r.width * skala, r.height * skala); }); x.globalAlpha = 1;
             x.drawImage(o, 0, 0, c.width, c.height);
         }
-        return await new Promise((ok, zle) => c.toBlob(b => b ? ok(b) : zle(new Error('Pusty obrazek')), 'image/png'));
+        return await plikPng(c);
     } finally { ramka.remove(); }
 }
 
 // ===== Banery do udostępniania: trzy wyglądy, zawsze w rozmiarze relacji =====
 const STYLE_BANERA = { plakat: 'Plakat', bilet: 'Bilet', plyta: 'Płyta' };
 const RELACJA = [1080, 1920];
+// Chrome odkłada toBlob na wolną chwilę, a przy animacjach potrafi to trwać kilka sekund. Po 0,7 s zapisujemy obrazek od razu.
+const plikPng = c => new Promise((ok, zle) => {
+    const zapas = setTimeout(() => {
+        try { const b = atob(c.toDataURL('image/png').split(',')[1]), bajty = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) bajty[i] = b.charCodeAt(i); ok(new Blob([bajty], { type: 'image/png' })); }
+        catch (e) { zle(e); }
+    }, 700);
+    c.toBlob(b => { clearTimeout(zapas); if (b) ok(b); else zle(new Error('Pusty obrazek')); }, 'image/png');
+});
 async function banerDoUdostepnienia(d, imie, typ, idTypu, styl) {
     await wczytajCzcionki();
     const [W, H] = RELACJA, c = document.createElement('canvas'), x = c.getContext('2d'), m = +d.miesiac.slice(5) - 1, rok = d.miesiac.slice(0, 4);
@@ -1848,12 +1971,12 @@ async function banerDoUdostepnienia(d, imie, typ, idTypu, styl) {
         siatka(70, y + 350, 490, 165, 84, TUSZ);
         pisz('Samorząd Solnej', 70, H - 46, 32, { kolor: TUSZ });
     }
-    return new Promise(res => c.toBlob(res, 'image/png'));
+    return plikPng(c);
 }
 
 
 function konfetti(el) {
-    if (bezRuchu.matches || pracownia) return;
+    if (bezRuchu.matches || pracownia || odtwarzanie) return;
     const kolory = ['var(--m1)', 'var(--m2)', 'var(--m3)', 'var(--m5)', 'var(--m6)', '#fff'], pole = document.createElement('div');
     pole.className = 'konfetti'; el.appendChild(pole);
     for (let i = 0; i < 60; i++) {
@@ -1980,7 +2103,7 @@ window.otworzPodsumowanie = function(dane) {
     const m = +d.miesiac.slice(5) - 1, instrument = rozpoznajInstrument(probnyInstrument || String(zalogowanyUczen.instrument || ''));
     Object.entries(zmienneMiesiaca(m)).forEach(([k, v]) => okno.style.setProperty(k, v));
     const utwor = utworMiesiaca(probnyInstrument || String(zalogowanyUczen.instrument || ''), m, +d.miesiac.slice(0, 4)), plik = probneTlo ? probneTlo === 'plik' : Math.random() < SZANSA_PLIKU;
-    wr = { ekrany: ekranyPodsumowania(d), prawdziwe: d === podsumowanie, miesiac: d.miesiac, m, instrument, utwor, plik, zagrane: false, glos: GLOS_INSTRUMENTU[instrument] || 'fortepian', nr: -1, okno, scena: okno.querySelector('.wr-scena'), punkt: [50, 60], pasek: null, fokus: document.activeElement };
+    wr = { ekrany: ekranyPodsumowania(d), prawdziwe: d === podsumowanie, wybory: d === podsumowanie ? wczytajWybory(d.miesiac) : {}, miesiac: d.miesiac, m, instrument, utwor, plik, zagrane: false, glos: GLOS_INSTRUMENTU[instrument] || 'fortepian', nr: -1, okno, scena: okno.querySelector('.wr-scena'), punkt: [50, 60], pasek: null, fokus: document.activeElement };
     // Przeglądarka pozwala włączyć plik tylko w chwili dotknięcia, dlatego już teraz rusza po cichu i od razu staje.
     if (plik && dzwiek.wl && dzwiek.ctx) { const p = przygotujPlik(); if (p.a.currentTime) p.a.currentTime = 0; puscPlik(); p.chce = false; }
     okno.querySelector('.wr-paski').innerHTML = wr.ekrany.map(() => '<i><b></b></i>').join('');
@@ -1999,9 +2122,10 @@ let pauzaPodsumowania = () => {};
 const pytanieOWyjscie = () => wrOkno().querySelector('.wr-pytanie');
 window.zapytajOWyjscie = function() {
     if (!wr || pytanieOWyjscie()) return;
+    if (wrOkno().querySelector('.wr-film.koniec')) { zamknijPodsumowanie(); return; }
     const p = document.createElement('div'), wroc = document.activeElement;
     p.className = 'wr-pytanie';
-    p.innerHTML = '<div role="alertdialog" aria-modal="true" aria-labelledby="wr-pytanie-t" aria-describedby="wr-pytanie-o"><h2 id="wr-pytanie-t">Na pewno wyjść?</h2><p id="wr-pytanie-o">Następnym razem podsumowanie zacznie się od początku.</p><div><button type="button" class="wr-btn" data-zostan>Zostaję</button><button type="button" class="wr-btn cicha" data-wyjdz>Wyjdź</button></div></div>';
+    p.innerHTML = '<div role="alertdialog" aria-modal="true" aria-labelledby="wr-pytanie-t" aria-describedby="wr-pytanie-o"><h2 id="wr-pytanie-t">Na pewno wyjść?</h2><p id="wr-pytanie-o">Następnym razem zacznie się od początku, ale Twoje wybory i karty zostaną.</p><div><button type="button" class="wr-btn" data-zostan>Zostaję</button><button type="button" class="wr-btn cicha" data-wyjdz>Wyjdź</button></div></div>';
     ['pointerdown', 'pointermove', 'pointerup', 'pointercancel'].forEach(n => p.addEventListener(n, e => e.stopPropagation()));
     p.zostan = () => { p.remove(); pauzaPodsumowania(false); if (wroc && wroc.isConnected) wroc.focus({ preventScroll: true }); };
     p.onclick = e => { if (e.target === p || e.target.closest('[data-zostan]')) p.zostan(); else if (e.target.closest('[data-wyjdz]')) { p.remove(); pauzaPodsumowania(false); zamknijPodsumowanie(); } };
@@ -2075,6 +2199,7 @@ function pokazEkranPodsumowania(nr) {
         });
         const odliczaj = ms => {
             if (wr !== stan || stan.nr !== nr) return;
+            if (odtwarzanie) ms += 3000;
             const b = wr.okno.querySelectorAll('.wr-paski b')[nr];
             if (bezRuchu.matches) { b.style.transform = 'scaleX(1)'; return; } // Bez ruchu ekran czeka na dotknięcie.
             wr.pasek = b.animate([{ transform: 'scaleX(0)' }, { transform: 'scaleX(1)' }], { duration: ms, fill: 'forwards' });
@@ -2113,6 +2238,8 @@ window.addEventListener('DOMContentLoaded', () => {
         if (wr && e.type === 'pointerup' && Math.abs(wBok) > 45 && Math.abs(wBok) > Math.abs(e.clientY - s.y) * 1.3) { wr.punkt = [wBok < 0 ? 100 : 0, 50]; pokazEkranPodsumowania(wr.nr + (wBok < 0 ? 1 : -1)); return; }
         // W trakcie otwierania paczki stuknięcie obok karty nie może przeskoczyć dalej.
         if (okno.querySelector('.wr-paczki.zajete')) return;
+        // Na ekranie udostępniania dalej idzie się przyciskiem albo przesunięciem, żeby nie uciec z niego stuknięciem obok.
+        if (wr && wr.ekrany[wr.nr].id === 'final') return;
         if (e.type === 'pointercancel' || trwalo > 350 || Math.hypot(e.clientX - s.x, e.clientY - s.y) > 24 || !wr) return;
         const r = ramka.getBoundingClientRect(), px = (e.clientX - r.left) / r.width * 100;
         wr.punkt = [px, (e.clientY - r.top) / r.height * 100];
@@ -2145,7 +2272,7 @@ async function sprawdzDewelopera() {
     document.getElementById('sekcja-dev').classList.remove('ukryta');
     const opcje = pary => pary.map(([v, t]) => `<option value="${v}">${t}</option>`).join('');
     document.getElementById('dev-wariant').innerHTML = opcje([['losowe', 'Losowe'], ['malo', 'Jedno ćwiczenie w miesiącu'], ['rekord', 'Rekordowy miesiąc'], ...Object.entries(TYPY).map(([id, t]) => [id, 'Typ: ' + t[0]])]);
-    document.getElementById('dev-ekran').innerHTML = opcje([['', 'Od początku'], ['zamek', 'Zamek'], ['powitanie', 'Powitanie miesiąca'], ['obsada', 'Obsada'], ['utwor', 'Solo instrumentu'], ['strzal', 'Strzał'], ['zamiast', 'To tyle samo, co'], ['poziom', 'Poziom'], ['gory', 'Szczyt miesiąca'], ['puls', 'Puls miesiąca'], ['zgadnij', 'Zgadywanka z salą'], ['wyscig', 'Wyścig sal'], ['winda', 'Winda'], ['prawda', 'Prawda czy fałsz'], ['slonce', 'Najwcześniej i najpóźniej'], ['pojedynek', 'Pojedynek'], ['plyta', 'Płyta z hitami'], ['paczki', 'Paczki z kartami'], ['gazeta', 'Gazeta'], ['typ', 'Utwór miesiąca'], ['paragon', 'Paragon'], ['zdrapka', 'Zdrapka z celem'], ['final', 'Baner do udostępnienia']]);
+    document.getElementById('dev-ekran').innerHTML = opcje([['', 'Od początku'], ['zamek', 'Zamek'], ['powitanie', 'Powitanie miesiąca'], ['obsada', 'Obsada'], ['utwor', 'Solo instrumentu'], ['strzal', 'Strzał'], ['zamiast', 'To tyle samo, co'], ['poziom', 'Poziom'], ['gory', 'Szczyt miesiąca'], ['puls', 'Puls miesiąca'], ['zgadnij', 'Zgadywanka z salą'], ['wyscig', 'Wyścig sal'], ['winda', 'Winda'], ['prawda', 'Prawda czy fałsz'], ['slonce', 'Najwcześniej i najpóźniej'], ['pojedynek', 'Pojedynek'], ['plyta', 'Płyta z hitami'], ['paczki', 'Paczki z kartami'], ['gazeta', 'Gazeta'], ['typ', 'Utwór miesiąca'], ['paragon', 'Paragon'], ['zdrapka', 'Zdrapka z celem'], ['final', 'Baner do udostępnienia'], ['film', 'Film i podziękowanie']]);
     document.getElementById('dev-miesiac').innerHTML = opcje([['', 'Poprzedni miesiąc'], ...MIESIACE.map((x, i) => [String(i + 1).padStart(2, '0'), duzaLitera(x)])]);
     document.getElementById('dev-tlo').innerHTML = opcje([['', 'Muzyka w tle: losowo (40% na muzyka.mp3)'], ['plik', 'Muzyka w tle: zawsze muzyka.mp3'], ['zwykle', 'Muzyka w tle: zawsze zwykła']]);
     document.getElementById('dev-instrument').innerHTML = opcje([['', 'Mój prawdziwy'], ...['Skrzypce', 'Altówka', 'Wiolonczela', 'Kontrabas', 'Gitara', 'Gitara basowa', 'Harfa', 'Fortepian', 'Klawesyn', 'Organy', 'Akordeon', 'Flet', 'Klarnet', 'Obój', 'Fagot', 'Saksofon', 'Trąbka', 'Puzon', 'Waltornia', 'Perkusja', 'Śpiew', 'Lutnictwo', 'Dyrygentura', 'Rytmika', 'Jazz', 'Fortepian jazz', 'Saksofon jazz', 'Gitara bas jazz', 'Realizator dźwięku'].map(x => [x, x])]);
