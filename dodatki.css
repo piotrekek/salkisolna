@@ -635,3 +635,72 @@
 .awatar.k3::before { background: conic-gradient(#b8860b, #fff3b0, #e2b33c, #fffbe0, #b8860b, #ffe17a, #b8860b); animation-duration: 5s; }
 @media (max-width: 359px) { .znak-karty { width: 36px; height: 36px; } .znak-karty svg { width: 23px; height: 23px; } .puste b { font-size: 12px; } }
 @media (prefers-reduced-motion: reduce) { .awatar::before { animation: none !important; } }
+
+/* ===== v16: spokojne odpowiedzi, płynny wyścig, wyniki w kafelkach, losowanie liczb ===== */
+/* Napięcie przed odpowiedzią rośnie i samo wraca do zera, więc klawisz nie skacze. Wjazd zostaje na liście, żeby nie ruszył drugi raz. */
+@keyframes napiecie { 0.0% { transform: translateY(0.0px); } 4.2% { transform: translateY(1.6px); } 8.3% { transform: translateY(-1.8px); } 12.5% { transform: translateY(1.9px); } 16.7% { transform: translateY(-2.1px); } 20.8% { transform: translateY(2.2px); } 25.0% { transform: translateY(-2.4px); } 29.2% { transform: translateY(2.5px); } 33.3% { transform: translateY(-2.7px); } 37.5% { transform: translateY(2.8px); } 41.7% { transform: translateY(-3.0px); } 45.8% { transform: translateY(3.1px); } 50.0% { transform: translateY(-3.2px); } 54.2% { transform: translateY(3.4px); } 58.3% { transform: translateY(-3.5px); } 62.5% { transform: translateY(3.7px); } 66.7% { transform: translateY(-3.8px); } 70.8% { transform: translateY(4.0px); } 75.0% { transform: translateY(-4.1px); } 79.2% { transform: translateY(4.3px); } 83.3% { transform: translateY(-4.4px); } 87.5% { transform: translateY(4.6px); } 91.7% { transform: translateY(-1.9px); } 95.8% { transform: translateY(1.9px); } 100.0% { transform: translateY(0.0px); } }
+.sprawdzane:not(.zgadniete) .wybor button { animation: z-gory 1s var(--ruch) calc(.2s + var(--i) * 120ms) both, napiecie 1.7s linear calc(var(--i) * -40ms) both; }
+.sprawdzane:not(.zgadniete) .wybor button:nth-child(2) { animation-delay: calc(.2s + var(--i) * 120ms), -40ms; }
+.wybrane:not(.wiadomo) .moje { animation: napiecie 1.5s linear both; }
+.zgadniete .wybor button { opacity: .6; }
+.zgadniete .wybor .wybrany { opacity: .85; }
+.wiadomo .polowki button:not(.dobra) { opacity: .55; }
+
+/* Wyścig: nazwa i minuty stoją nad paskiem, więc zawsze są na czystym tle. */
+.tor { height: 50cqh; }
+.tor > div { height: calc(100% / var(--ile, 5)); max-height: 13cqh; padding: 0; display: flex; flex-direction: column; justify-content: center; gap: .7cqh; will-change: transform; background: var(--tlo-ekranu); }
+.tor > div::before { content: none; }
+.tor p { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; line-height: 1.1; }
+.tor b, .tor b.dluga, .tor span, .tor > div:not(.lider) span { position: static; translate: none; display: block; color: inherit; max-width: none; }
+.tor b { font-size: min(7cqw, 4.2cqh); }
+.wr-ekran.wr-wyscig .tor b.dluga { font-size: min(5.6cqw, 3.4cqh); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tor span { font-size: min(5.4cqw, 3.3cqh); font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.tor u { display: block; height: 3cqh; border-radius: 1.5cqh; overflow: hidden; background: color-mix(in srgb, currentColor 14%, transparent); }
+.tor i { display: block; height: 100%; border-radius: 1.5cqh; background: currentColor; transform: translate3d(-100%, 0, 0); will-change: transform; }
+.tor i::after { content: ''; display: block; height: 100%; border-radius: inherit; background: var(--m2); opacity: 0; transition: opacity .5s; }
+.tor .lider i::after { opacity: 1; }
+
+/* Winda */
+.wr-ekran .pozniej.krotki { min-height: 0; }
+.wr-ekran .pozniej.suchar { margin-top: 1.4cqh; min-height: 4em; font-weight: 650; }
+
+/* Pojedynek: czas rośnie w kafelku */
+.polowki { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.polowki.pojedynek { height: 38cqh; }
+.pojedynek strong { font: 400 min(5.9cqw, 4.2cqh) / 1.1 Anton, sans-serif; margin-top: 1.6cqh; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.wiadomo .polowki.pojedynek button:not(.dobra) { opacity: .8; transform: scale(.94); }
+.wr-ekran.wr-pojedynek .pozniej { min-height: 2.7em; }
+
+/* Bęben z liczbą paczek i kart */
+.los-liczby { position: absolute; inset: 0; z-index: 5; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1cqh; pointer-events: none; transition: opacity .3s, scale .35s var(--ruch); }
+.los-liczby > div { --w: min(26cqh, 52cqw); height: var(--w); width: 90cqw; overflow: hidden; -webkit-mask: linear-gradient(transparent, #000 24% 76%, transparent); mask: linear-gradient(transparent, #000 24% 76%, transparent); }
+.los-liczby ul { list-style: none; margin: 0; padding: 0; will-change: transform; }
+.los-liczby li { height: var(--w); display: grid; place-items: center; font-family: var(--pismo, inherit); font-size: calc(var(--w) * .8); line-height: 1; color: var(--k, var(--m1)); }
+.los-liczby b { font-family: var(--pismo, inherit); font-weight: 400; font-size: min(9cqw, 5cqh); opacity: 0; transform: translateY(14px); transition: opacity .3s, transform .5s var(--ruch); }
+.los-liczby.stoi b { opacity: 1; transform: none; }
+.los-liczby.stoi > div { animation: stuk-liczby .5s var(--ruch); }
+@keyframes stuk-liczby { 30% { scale: 1.16; } }
+.los-liczby.znika { opacity: 0; scale: .7; }
+.losuje .paczka { visibility: hidden; animation: none; }
+
+/* Czytelność */
+.strzal .wr-btn { color: var(--m2); }
+.strzal input::-webkit-slider-thumb { background: var(--m2); }
+.strzal input::-moz-range-thumb { background: var(--m2); }
+.wr-gora { --pod: var(--pod-ikona, transparent); }
+.wr-zamknij, .wr-glos { background: radial-gradient(circle, var(--pod) 17px, transparent 17.6px); }
+.wr-ramka:has(.wr-ekran:last-child > .kurtyna) .wr-gora { --pod: rgba(0, 0, 0, .5); }
+.drabina li { opacity: .55; }
+.drabina .zaliczone { opacity: .8; }
+.drabina .tu { opacity: 1; }
+.napisy dt, .wr-obsada .maly { opacity: 1; }
+.podpowiedz { opacity: .95; }
+.paczka small { font-size: max(12px, calc(var(--sz) * .078)); }
+.zgadniete .wybor button { opacity: .72; }
+
+/* Telefon w poziomie i niskie okna: cały ekran w pionowym układzie, pomniejszony, zamiast ściśniętych napisów. */
+.podsumowanie { overflow: hidden; }
+.podsumowanie.lezy .wr-ramka { position: absolute; left: 50%; top: 50%; margin: -320px 0 0 -180px; width: 360px; height: 640px; border-radius: 40px; transform: scale(var(--skala, .6)); }
+@media (pointer: coarse) {
+    .podsumowanie.lezy::after { content: 'Obróć telefon, żeby zobaczyć to w pełnym rozmiarze.'; position: absolute; left: calc(20px + env(safe-area-inset-left)); bottom: 24px; width: calc(50vw - 190px * var(--skala, .6) - 40px); color: #fff; font-size: 16px; font-weight: 500; line-height: 1.35; }
+}

@@ -1018,16 +1018,46 @@ function odwracanieKart(el, stol, karty, dane, mow) {
 }
 // Miejsca na stole: jedna, dwie, trzy albo cztery rzeczy.
 const UKLADY = { 1: [[0, 0]], 2: [[-.5, 0], [.5, 0]], 3: [[-1, 0], [0, 0], [1, 0]], 4: [[-.5, -.5], [.5, -.5], [-.5, .5], [.5, .5]] }, UKLAD_KART = { ...UKLADY, 3: [[-.5, -.5], [.5, -.5], [0, .5]] };
+const SUCHARY_O_WINDZIE = [
+    'Nasza winda nigdy się nie zepsuła. Głównie dlatego, że jej nie mamy.',
+    'Windy w szkole nie ma. W górę i w dół jeżdżą tylko gamy.',
+    'Dlaczego nikt nie utknął w szkolnej windzie? Bo są tylko schody.',
+    'Nie mamy windy, więc muzykę do windy trzeba zagrać samemu.',
+    'Winda jest zmyślona. Kontrabas na schodach niestety prawdziwy.'
+];
 const ILE_PACZEK = ['', 'Paczka', 'Dwie paczki', 'Trzy paczki', 'Cztery paczki'];
+// Bęben z liczbą: kręci się, zwalnia i dopiero na końcu widać, ile wypadło.
+async function losujLiczbe(el, stol, cel, slowo, ms, kolor) {
+    const o = document.createElement('div'), ciagLiczb = []; o.className = 'los-liczby'; if (kolor) o.style.setProperty('--k', kolor);
+    for (let i = 0, x = 0; i < Math.round(ms / 130); i++) { let y; do y = 1 + Math.floor(Math.random() * 4); while (y === x); ciagLiczb.push(x = y); }
+    if (ciagLiczb[ciagLiczb.length - 1] === cel) ciagLiczb.push(cel % 4 + 1);
+    ciagLiczb.push(cel);
+    o.innerHTML = `<div aria-hidden="true"><ul>${ciagLiczb.map(x => `<li>${x}</li>`).join('')}</ul></div><b>${slowo}</b>`; stol.append(o);
+    const ul = o.querySelector('ul'), n = ciagLiczb.length - 1; let ost = 0;
+    await new Promise(r => klatki(el, ms, p => {
+        const v = n * (1 - Math.pow(1 - p, 3.2)); ul.style.transform = `translate3d(0, ${(-v / (n + 1) * 100).toFixed(3)}%, 0)`;
+        const k = Math.round(v); if (k !== ost) { ost = k; if (p < 1) efekt('licz', k / n); }
+        if (p === 1) r();
+    }));
+    o.classList.add('stoi'); efekt('puk', cel); zadrzyj([30, 40, 60]);
+    await czekaj(el, 1000);
+    o.classList.add('znika'); await czekaj(el, 280); o.remove();
+}
 async function otwieraniePaczek(el, dalej, paczki, nazwaMies) {
     const stol = el.querySelector('.stol'), opis = el.querySelector('.pozniej'), naglowek = el.querySelector('h2'), n = paczki.length, zebrane = [], stan = wr;
     const mow = t => { opis.innerText = t; };
-    stol.innerHTML = paczki.map((p, i) => `<button type="button" class="paczka" style="--i:${i};--k:${p.kolor};--t:${p.tusz}" aria-label="Paczka ${p.nazwa}, rozerwij"><span class="dol"><svg viewBox="-130 -130 260 260" aria-hidden="true">${EMBLEMATY[p.znak]('currentColor')}</svg><b>${p.nazwa}</b><small>${p.karty.length} ${odmiana(p.karty.length, 'karta', 'karty', 'kart')}</small></span><i class="swiatlo"></i><span class="gora">${Array.from({ length: KAWALKI }, (_, k) => `<i style="--k0:${k}"></i>`).join('')}</span><u class="palec"></u></button>`).join('');
+    stol.innerHTML = paczki.map((p, i) => `<button type="button" class="paczka" style="--i:${i};--k:${p.kolor};--t:${p.tusz}" aria-label="Paczka ${p.nazwa}, rozerwij"><span class="dol"><svg viewBox="-130 -130 260 260" aria-hidden="true">${EMBLEMATY[p.znak]('currentColor')}</svg><b>${p.nazwa}</b><small>Ile kart?</small></span><i class="swiatlo"></i><span class="gora">${Array.from({ length: KAWALKI }, (_, k) => `<i style="--k0:${k}"></i>`).join('')}</span><u class="palec"></u></button>`).join('');
     const guziki = [...stol.querySelectorAll('.paczka')];
+    const napisz = t => { naglowek.innerText = t; if (!bezRuchu.matches) naglowek.animate([{ opacity: 0, transform: 'translateY(18px)' }, { opacity: 1, transform: 'none' }], { duration: 450, easing: 'cubic-bezier(.16, 1, .3, 1)' }); };
+    el.classList.add('losuje');
+    await czekaj(el, 500);
+    await losujLiczbe(el, stol, n, odmiana(n, 'paczka', 'paczki', 'paczek'), 2600);
+    if (!el.isConnected) return;
+    napisz(ILE_PACZEK[n] + ' dla Ciebie');
     // Wielkość paczek i kart zależy od miejsca, które zostało między napisami.
     stol.style.setProperty('--st', stol.clientHeight + 'px');
     const rozstaw = lista => { stol.classList.toggle('jedna', n === 1); stol.classList.toggle('cztery', lista.length === 4); lista.forEach((g, i) => { const [x, y] = UKLADY[lista.length][i]; g.style.setProperty('--x', x); g.style.setProperty('--y', y); }); };
-    rozstaw(guziki);
+    rozstaw(guziki); el.classList.remove('losuje'); mow(n > 1 ? 'Wybierz pierwszą.' : ''); efekt('ruch', 'skos');
     const otworz = async i => {
         const p = paczki[i], g = guziki[i];
         el.classList.add('zajete');
@@ -1039,6 +1069,8 @@ async function otwieraniePaczek(el, dalej, paczki, nazwaMies) {
         if (stan.prawdziwe) dodajDoGabloty(stan.miesiac, p.karty);
         const blask = document.createElement('i'); blask.className = 'blask'; blask.style.setProperty('--k', p.kolor); stol.prepend(blask);
         await czekaj(el, 780);
+        mow('Ile kart w środku?');
+        await losujLiczbe(el, stol, p.karty.length, odmiana(p.karty.length, 'karta', 'karty', 'kart'), 1500, '#fff');
         const pole = document.createElement('div'); pole.className = 'wylosowane ile' + p.karty.length;
         pole.innerHTML = p.karty.map((k, j) => kartaLos(k, ...UKLAD_KART[p.karty.length][j])).join(''); stol.appendChild(pole);
         await odwracanieKart(el, stol, [...pole.children], p.karty, mow);
@@ -1050,8 +1082,8 @@ async function otwieraniePaczek(el, dalej, paczki, nazwaMies) {
         await czekaj(el, 420); pole.remove(); blask.remove();
         const reszta = guziki.filter(x => x.isConnected);
         reszta.forEach(x => { x.disabled = false; x.onclick = () => otworz(guziki.indexOf(x)); x.classList.remove('odsunieta'); }); if (reszta.length) rozstaw(reszta);
-        if (reszta.length) { el.classList.remove('zajete'); naglowek.innerText = ['', 'Została ostatnia', 'Jeszcze dwie paczki', 'Jeszcze trzy paczki'][reszta.length]; mow('Którą teraz?'); return; }
-        naglowek.innerText = zebrane.length > 1 ? 'Twoje karty' : 'Twoja karta';
+        if (reszta.length) { el.classList.remove('zajete'); napisz(['', 'Została ostatnia', 'Jeszcze dwie paczki', 'Jeszcze trzy paczki'][reszta.length]); mow('Którą teraz?'); return; }
+        napisz(zebrane.length > 1 ? 'Twoje karty' : 'Twoja karta');
         zebrane.sort((a, b) => b.s - a.s);
         stol.classList.remove('jedna', 'cztery'); stol.classList.add('zestaw', zebrane.length < 3 ? 'malo' : zebrane.length > 6 ? 'duzo' : 'srednio'); stol.style.setProperty('--kol', zebrane.length === 4 ? 2 : Math.min(3, zebrane.length));
         stol.innerHTML = zebrane.map(k => kartaLos(k)).join('');
@@ -1146,9 +1178,10 @@ function noweEkrany(d, w) {
     if (duzo) E.gory = { id: 'gory', tlo: 'var(--l6)', tusz: 'var(--d6)', pismo: 'Limelight', czas: 9500, pada: true, html: `<div class="gory" aria-hidden="true"><svg viewBox="0 0 360 300" preserveAspectRatio="none">${tygodnie.map((t, i) => { const h = 40 + 210 * t / maksT, x0 = 360 * (i + .5) / tygodnie.length, s = 66 + 30 * t / maksT; return `<g class="gora-tyg" style="--i:${i}" color="var(--m${[4, 1, 2, 5, 3][i]})"><path d="M${(x0 - s).toFixed(0)} 300L${x0.toFixed(0)} ${(300 - h).toFixed(0)}L${(x0 + s).toFixed(0)} 300Z" fill="currentColor"/><path d="M${x0.toFixed(0)} ${(300 - h).toFixed(0)}L${(x0 - s * .24).toFixed(1)} ${(300 - h * .76).toFixed(1)}L${(x0 - s * .06).toFixed(1)} ${(300 - h * .82).toFixed(1)}L${(x0 + s * .08).toFixed(1)} ${(300 - h * .74).toFixed(1)}L${(x0 + s * .24).toFixed(1)} ${(300 - h * .76).toFixed(1)}Z" fill="#fff"/></g>`; }).join('')}</svg><i class="flaga" style="left:${(100 * (szT + .5) / tygodnie.length).toFixed(1)}%;bottom:${((250) / 300 * 100).toFixed(1)}%"></i></div><p class="maly">Szczyt miesiąca</p><h2 class="duzy mocny" style="--od:2.600s">${literki(`${szT * 7 + 1}-${Math.min(dniMiesiaca, szT * 7 + 7)} ${MIESIACA[m]}`)}</h2><p class="pozniej" style="--po:3.800s">W tym tygodniu masz ${czasSlownie(maksT)}, najwięcej ze wszystkich.</p>`,
         start: el => { tygodnie.forEach((_, i) => klatki(el, 60, p => { if (p === 1) efekt('puk', i); }, 500 + i * 300)); klatki(el, 60, p => { if (p === 1) efekt('brawo'); }, 2300); } };
 
-    // --- Winda: na którym piętrze jest najwięcej minut
+    // --- Winda: na którym piętrze jest najwięcej minut. Na końcu suchar, co miesiąc następny.
+    const nrSuchara = d === podsumowanie ? m + Math.floor(losyZZiarna(String(zalogowanyUid))() * 5) : Math.floor(Math.random() * 5);
     const pietra = CZESCI_SZKOLY.map(([n, f]) => { const zb = f(); return [n, lista.filter(x => zb.includes(x.nr)).reduce((a, x) => a + x.min, 0)]; }), sumaP = lista.reduce((a, x) => a + x.min, 0) || 1, naP = pietra.reduce((a, p, i) => p[1] > pietra[a][1] ? i : a, 0);
-    if (duzo && lista.length >= 4 && pietra[naP][1]) E.winda = { id: 'winda', tlo: 'var(--d1)', tusz: 'var(--l1)', pismo: 'Righteous', czas: 11500, html: `<h2 class="duzy">Gdzie staje Twoja winda?</h2><div class="budynek" style="--cel:${naP}">${pietra.map(([n, v], i) => `<div class="${i === naP ? 'cel' : ''}"><b>${n}</b><span>${Math.round(v / sumaP * 100)}%</span></div>`).join('')}<i class="kabina"><u></u><u></u></i></div><p class="pozniej" style="--po:${[6.3, 4.6, 5.3][naP]}s">${pietra[naP][0]}: tu masz ${czasSlownie(pietra[naP][1])}.</p>`,
+    if (duzo && lista.length >= 4 && pietra[naP][1]) E.winda = { id: 'winda', tlo: 'var(--d1)', tusz: 'var(--l1)', pismo: 'Righteous', czas: 15000, html: `<h2 class="duzy">Gdzie staje Twoja winda?</h2><div class="budynek" style="--cel:${naP}">${pietra.map(([n, v], i) => `<div class="${i === naP ? 'cel' : ''}"><b>${n}</b><span>${Math.round(v / sumaP * 100)}%</span></div>`).join('')}<i class="kabina"><u></u><u></u></i></div><p class="pozniej krotki" style="--po:${[6.3, 4.6, 5.3][naP]}s">${pietra[naP][0]}: tu masz ${czasSlownie(pietra[naP][1])}.</p><p class="pozniej suchar" style="--po:${[8.8, 7.1, 7.8][naP]}s">${SUCHARY_O_WINDZIE[nrSuchara % 5]}</p>`,
         start: el => {
             // Jedzie piętro po piętrze i na każdym na chwilę staje. Bez zmian kierunku w biegu, więc nic nie szarpie.
             const k = el.querySelector('.kabina'), trasa = [[2, 0, 1, 0], [2, 0, 1], [2, 0, 2]][naP], odcinki = []; let czas = 0, stoi = 0;
@@ -1170,7 +1203,7 @@ function noweEkrany(d, w) {
                 const ziemia = getComputedStyle(el).backgroundColor; let ikony = '';
                 plotno(el, (x, t, W, H) => {
                     const p = odcinek(t, .2, 7.2), k = p > .66 ? '#fff' : '#10203a'; rysujNiebo(x, t, p, W, H, ziemia);
-                    if (k !== ikony) { ikony = k; wrOkno().style.setProperty('--tusz', k); }
+                    if (k !== ikony) { ikony = k; ustawTusz(k); }
                 }, 'pod-spodem');
             } };
     }
@@ -1179,13 +1212,16 @@ function noweEkrany(d, w) {
     const wgCzasu = [...lista].sort((a, b) => b.min - a.min), A = wgCzasu[1], B = wgCzasu.slice(2).find(x => A && x.d !== A.d && A.min - x.min >= 12);
     if (duzo && A && B) {
         const para = [A, B].sort((a, b) => a.d - b.d);
-        E.pojedynek = { id: 'pojedynek', tlo: 'var(--m1)', tusz: 'var(--t1)', pismo: 'Anton', czas: 0, html: `<p class="maly">Pojedynek</p><h2 class="duzy">Kiedy ćwiczenie trwało dłużej?</h2><div class="polowki pojedynek">${para.map(x => `<button type="button" data-min="${x.min}"><b>${x.d}</b><span>${MIESIACA[m]}</span><em>${ucieczkaHtml(nazwaSali(x.nr))}</em></button>`).join('')}</div><p class="pozniej" aria-live="polite" style="--po:1.500s">Wybierz dzień.</p>`,
+        E.pojedynek = { id: 'pojedynek', tlo: 'var(--m1)', tusz: 'var(--t1)', pismo: 'Anton', czas: 0, html: `<p class="maly">Pojedynek</p><h2 class="duzy">Kiedy ćwiczenie trwało dłużej?</h2><div class="polowki pojedynek">${para.map(x => `<button type="button" data-min="${x.min}"><b>${x.d}</b><span>${MIESIACA[m]}</span><em>${ucieczkaHtml(nazwaSali(x.nr))}</em><strong>? min</strong></button>`).join('')}</div><p class="pozniej" aria-live="polite" style="--po:1.500s">Wybierz dzień.</p>`,
             start: (el, dalej) => el.querySelectorAll('.polowki button').forEach(b => { b.onclick = async () => {
                 if (el.classList.contains('wybrane')) return;
                 const trafione = +b.dataset.min === A.min, tekst = el.querySelector('.pozniej');
-                el.classList.add('wybrane'); b.classList.add('moje'); tekst.innerText = 'Mierzymy...'; efekt('werbel', 1.4); await czekaj(el, 1500);
+                el.classList.add('wybrane'); tekst.innerText = 'Mierzymy...'; efekt('werbel', 2.2);
+                // Oba czasy rosną razem. Krótszy staje pierwszy, a dłuższy biegnie dalej.
+                const pola = [...el.querySelectorAll('.polowki button')].map(x => [+x.dataset.min, x.querySelector('strong')]);
+                await new Promise(r => klatki(el, 2600, p => { const t = A.min * (p < 1 ? 1 - Math.pow(1 - p, 1.7) : 1); pola.forEach(([ile, s]) => { const n = czasSlownie(Math.round(Math.min(ile, t))); if (s.textContent !== n) s.textContent = n; }); if (p === 1) r(); }));
                 el.querySelector(`[data-min="${A.min}"]`).classList.add('dobra'); el.classList.add('wiadomo'); efekt(trafione ? 'brawo' : 'pudlo');
-                tekst.innerText = `${trafione ? 'Dobra pamięć!' : 'Jednak nie.'} ${A.d} ${MIESIACA[m]}: ${czasSlownie(A.min)}, ${B.d} ${MIESIACA[m]}: ${czasSlownie(B.min)}.`; if (trafione) konfetti(el); dalej(4200);
+                tekst.innerText = `${trafione ? 'Dobra pamięć!' : 'Jednak nie.'} ${A.d} ${MIESIACA[m]} wyszło o ${czasSlownie(A.min - B.min)} dłużej.`; if (trafione) konfetti(el); dalej(4600);
             }; }) };
     }
 
@@ -1360,7 +1396,7 @@ function ekranyPodsumowania(d) {
                 byl = takt;
                 cyfra.innerText = takt + 1; tekst.innerText = napisy[takt];
                 el.style.background = kolory[takt]; el.style.color = tusze[takt]; efekt('tyk', takt ? 0 : 1);
-                wrOkno().style.setProperty('--tusz', el.style.color);
+                ustawTusz(el.style.color);
                 if (!bezRuchu.matches) cyfra.animate([{ transform: 'scale(1.7)', opacity: 0 }, { transform: 'scale(1)', opacity: 1 }], { duration: 420, easing: 'cubic-bezier(.16, 1, .3, 1)' });
             });
         } });
@@ -1381,7 +1417,7 @@ function ekranyPodsumowania(d) {
 
 
     dodaj('utwor');
-    if (duzo && lista.length) ekrany.push({ id: 'pierwszy', pismo: 'Shrikhand', tlo: 'var(--m6)', tusz: 'var(--t6)', czas: 8500, html: `<div class="brelok" aria-hidden="true"><svg viewBox="0 0 220 420"><path d="M110 -20V74" stroke="currentColor" stroke-width="5"/><circle cx="110" cy="96" r="24" fill="none" stroke="currentColor" stroke-width="7"/><g transform="rotate(16 110 112)"><circle cx="110" cy="148" r="30" fill="none" stroke="currentColor" stroke-width="15"/><path d="M110 178V292M110 286H140M110 258H132" stroke="currentColor" stroke-width="15"/></g><g transform="rotate(-20 110 112)"><rect x="58" y="126" width="104" height="150" rx="22" fill="#fff"/><circle cx="110" cy="144" r="7" fill="var(--m6)"/><text x="110" y="${lista[0].nr.length > 4 ? 216 : 226}" text-anchor="middle" font-size="${lista[0].nr.length > 4 ? Math.min(20, 150 / lista[0].nr.length).toFixed(1) : 48}" font-weight="700" fill="var(--t6)">${ucieczkaHtml(lista[0].nr)}</text></g></svg></div>
+    if (duzo && lista.length) ekrany.push({ id: 'pierwszy', pismo: 'Shrikhand', tlo: 'var(--m6)', tusz: 'var(--t6)', czas: 8500, html: `<div class="brelok" aria-hidden="true"><svg viewBox="0 0 220 420"><path d="M110 -20V74" stroke="currentColor" stroke-width="5"/><circle cx="110" cy="96" r="24" fill="none" stroke="currentColor" stroke-width="7"/><g transform="rotate(16 110 112)"><circle cx="110" cy="148" r="30" fill="none" stroke="currentColor" stroke-width="15"/><path d="M110 178V292M110 286H140M110 258H132" stroke="currentColor" stroke-width="15"/></g><g transform="rotate(-20 110 112)"><rect x="58" y="126" width="104" height="150" rx="22" fill="#fff"/><circle cx="110" cy="144" r="7" fill="var(--m6)"/><text x="110" y="${lista[0].nr.length > 4 ? 216 : 226}" text-anchor="middle" font-size="${lista[0].nr.length > 4 ? Math.min(20, 150 / lista[0].nr.length).toFixed(1) : 48}" font-weight="700" fill="#141414">${ucieczkaHtml(lista[0].nr)}</text></g></svg></div>
         <p class="maly">Zaczęło się od tego klucza</p><h2 class="duzy mocny" style="--od:1.6s">${literki(`${lista[0].d} ${MIESIACA[m]}`)}</h2><p class="pozniej">Godzina ${godzinaZMinut(lista[0].g)}, ${ucieczkaHtml(nazwaSali(lista[0].nr))}. ${lista[0].min === 1 ? 'Pierwsza minuta' : `Pierwsze ${lista[0].min} ${odmiana(lista[0].min, 'minuta', 'minuty', 'minut')}`}.</p>` });
 
     if (duzo) {
@@ -1441,20 +1477,28 @@ function ekranyPodsumowania(d) {
                     dalej(3200);
                 });
             }) });
-        if (duzo && d.sale.length > 2 && lista.length >= 5) ekrany.push({ id: 'wyscig', pismo: 'Faster One', tlo: 'var(--l4)', tusz: 'var(--d4)', czas: 12500, html: `<h2 class="duzy">Wyścig sal</h2><p class="sredni licznik-dni">1 ${MIESIACA[m]}</p><div class="tor">${d.sale.map(s => `<div><b class="${s.nr.length > 4 ? 'dluga' : ''}">${ucieczkaHtml(s.nr)}</b><span></span></div>`).join('')}</div><p class="pozniej" style="--po:9.500s">Wygrywa ${ucieczkaHtml(nazwaSali(top.nr))}. Razem ${d.ileSal} ${odmiana(d.ileSal, 'sala', 'sale', 'sal')}.</p>`,
+        if (duzo && d.sale.length > 2 && lista.length >= 5) ekrany.push({ id: 'wyscig', pismo: 'Faster One', tlo: 'var(--l4)', tusz: 'var(--d4)', czas: 14000, html: `<h2 class="duzy">Wyścig sal</h2><p class="sredni licznik-dni">1 ${MIESIACA[m]}</p><div class="tor" style="--ile:${d.sale.length}">${d.sale.map(s => `<div><p><b class="${s.nr.length > 4 ? 'dluga' : ''}">${ucieczkaHtml(s.nr)}</b><span>0 min</span></p><u><i></i></u></div>`).join('')}</div><p class="pozniej" style="--po:10.600s">Wygrywa ${ucieczkaHtml(nazwaSali(top.nr))}. Razem ${d.ileSal} ${odmiana(d.ileSal, 'sala', 'sale', 'sal')}.</p>`,
             start: el => {
-                const tory = [...el.querySelectorAll('.tor > div')], dzien = el.querySelector('.licznik-dni'), miejsca = tory.map((_, i) => i);
-                klatki(el, 8000, p => {
-                    const t = 1 + p * dniMiesiaca, sumy = d.sale.map(s => lista.filter(x => x.nr === s.nr).reduce((a, x) => a + x.min * Math.min(1, Math.max(0, t - x.d)), 0)), maks = Math.max(30, ...sumy);
-                    dzien.innerText = `${Math.min(dniMiesiaca, Math.floor(t))} ${MIESIACA[m]}`;
-                    const kolej = sumy.map((s, i) => [s, i]).sort((a, b) => b[0] - a[0] || a[1] - b[1]).map(x => x[1]);
+                // Każde ćwiczenie dolicza się łagodnie przez kilka dni, więc paski płyną bez postojów, a na mecie sumy są dokładne.
+                const tory = [...el.querySelectorAll('.tor > div')].map(x => ({ x, pas: x.querySelector('i'), min: x.querySelector('span'), y: 0, v: 0, ile: -1 })), dzien = el.querySelector('.licznik-dni');
+                const cwiczenia = d.sale.map(s => lista.filter(x => x.nr === s.nr)), ROZ = 2.6, meta = Math.max(...d.sale.map(s => s.min)), kolej = tory.map((_, i) => i); let ostT = 0, napis = '';
+                tory.forEach((t, i) => { t.y = i; t.x.style.transform = `translate3d(0, ${i * 100}%, 0)`; });
+                klatki(el, 9000, p => {
+                    const t = 1 - ROZ + p * (dniMiesiaca + 2 * ROZ), sumy = cwiczenia.map(l => l.reduce((a, x) => a + x.min * lagodnie(odcinek(t, x.d - ROZ, x.d + ROZ)), 0)), os = Math.hypot(Math.max(...sumy), meta * .3 * (1 - p)) || 1;
+                    const teraz = p * 9, dt = Math.min(.05, Math.max(0, teraz - ostT)); ostT = teraz;
+                    const data = `${Math.min(dniMiesiaca, Math.max(1, Math.floor(t)))} ${MIESIACA[m]}`; if (data !== napis) dzien.textContent = napis = data;
+                    // Zamiana miejsc dopiero przy wyraźnej przewadze, żeby remis nie migał.
+                    for (let i = 1; i < kolej.length; i++) if (sumy[kolej[i]] > sumy[kolej[i - 1]] + (p < 1 ? 2 : 0)) [kolej[i - 1], kolej[i]] = [kolej[i], kolej[i - 1]];
+                    if (p === 1) kolej.sort((a, b) => sumy[b] - sumy[a] || a - b);
                     tory.forEach((tor, i) => {
                         const cel = kolej.indexOf(i);
-                        miejsca[i] = p === 1 ? cel : miejsca[i] + (cel - miejsca[i]) * .14;
-                        tor.style.transform = `translateY(${(miejsca[i] * 100).toFixed(1)}%)`;
-                        tor.style.setProperty('--s', (.34 + .66 * sumy[i] / maks).toFixed(3));
-                        tor.classList.toggle('lider', cel === 0);
-                        tor.querySelector('span').innerText = czasSlownie(Math.round(sumy[i]));
+                        // Sprężyna bez odbicia, niezależna od liczby klatek na sekundę.
+                        for (let k = 0; k < 4; k++) { tor.v += (90 * (cel - tor.y) - 19 * tor.v) * dt / 4; tor.y += tor.v * dt / 4; }
+                        if (p === 1) tor.y = cel;
+                        tor.x.style.transform = `translate3d(0, ${(tor.y * 100).toFixed(2)}%, 0)`;
+                        tor.pas.style.transform = `translate3d(${(100 * Math.min(1, sumy[i] / os) - 100).toFixed(3)}%, 0, 0)`;
+                        tor.x.classList.toggle('lider', cel === 0); tor.x.style.zIndex = 9 - cel;
+                        const ile = Math.round(sumy[i]); if (ile !== tor.ile) { tor.ile = ile; tor.min.textContent = `${liczbaPL(ile)} min`; }
                     });
                 }, 900);
             } });
@@ -1496,7 +1540,7 @@ function ekranyPodsumowania(d) {
     if (d.percentyl >= 50) ekrany.push({ id: 'tlum', pismo: 'Instrument Serif', tlo: 'var(--l5)', tusz: 'var(--d5)', czas: 9500, html: `<div class="tlum" aria-hidden="true">${ciag(100, i => `<i class="${i < d.percentyl ? 'mniej' : i === d.percentyl || (d.percentyl === 100 && i === 99) ? 'ty' : ''}" style="--i:${i}"></i>`)}</div><h2 class="duzy">Więcej minut niż <span class="liczba" data-licz="${d.percentyl}">0</span>% osób</h2><p class="pozniej" style="--po:4.600s">Wśród uczniów, którzy ćwiczyli w ${MIESIACU[m]}.</p>` });
 
     const paczki = paczkiZKartami(d, d === podsumowanie ? zalogowanyUid + d.miesiac : String(Math.random()));
-    ekrany.push({ id: 'paczki', tlo: 'var(--noc)', tusz: '#fff', pismo: 'Bungee', czas: 0, html: `<h2 class="duzy">${ILE_PACZEK[paczki.length]} dla Ciebie</h2><div class="stol"></div><p class="pozniej" aria-live="polite" style="--po:1.200s">${paczki.length > 1 ? 'Wybierz pierwszą.' : 'Przeciągnij palcem po pasku, żeby rozerwać.'}</p>`, start: (el, dalej) => { otwieraniePaczek(el, dalej, paczki, MIESIACE[m]); } });
+    ekrany.push({ id: 'paczki', tlo: 'var(--noc)', tusz: '#fff', pismo: 'Bungee', czas: 0, html: `<h2 class="duzy">Ile paczek dla Ciebie?</h2><div class="stol"></div><p class="pozniej" aria-live="polite" style="--po:0s"></p>`, start: (el, dalej) => { otwieraniePaczek(el, dalej, paczki, MIESIACE[m]); } });
 
 
     if (duzo) {
@@ -1511,7 +1555,7 @@ function ekranyPodsumowania(d) {
                 klatki(el, 7000, p => {
                     const i = Math.min(4, Math.floor(p * 5.6)); if (i === byl) return; byl = i;
                     const [a, b, tlo, tusz] = blyski[i]; efekt('ruch', ['kolo', 'skos', 'romb', 'fala', 'drzwi'][i]);
-                    duze.innerText = a; male.innerText = b; el.style.background = tlo; el.style.color = tusz; wrOkno().style.setProperty('--tusz', tusz);
+                    duze.innerText = a; male.innerText = b; el.style.background = tlo; el.style.color = tusz; ustawTusz(tusz);
                     const kr = ['Unbounded', 'DynaPuff', 'Bungee', 'Limelight', 'Style Script'][i]; duze.style.fontFamily = `"${kr}"`; duze.style.fontWeight = WAGA_PISMA[kr] || 400; duze.style.fontSize = ''; dopasujSlowo(duze, .3);
                     if (!bezRuchu.matches) duze.animate([{ transform: `translateX(${i % 2 ? -70 : 70}%) skewX(${i % 2 ? 16 : -16}deg)` }, { transform: 'none' }], { duration: 480, easing: 'cubic-bezier(.16, 1, .3, 1)' });
                 });
@@ -1529,7 +1573,7 @@ function ekranyPodsumowania(d) {
                 const teraz = u > .5 ? i + 1 : i;
                 if (teraz !== byl && p < 1) { byl = teraz; const T = typMiesiaca(kolej[teraz], m); efekt('licz', teraz / kolej.length); nazwa.innerText = T[0]; nazwa.style.fontFamily = `"${T[5]}"`; nazwa.style.fontWeight = WAGA_PISMA[T[5]] || 400; nazwa.style.fontSize = ''; dopasujSlowo(nazwa, .24); el.querySelector('.losowanie').style.color = jasnosc(T[2]) < .19 ? zmieszaj(T[2], '#ffffff', .6) : T[2]; }
                 if (p < 1) return;
-                el.classList.add('odkryte'); el.style.color = typ[3]; wrOkno().style.setProperty('--tusz', typ[3]);
+                el.classList.add('odkryte'); el.style.color = typ[3]; ustawTusz(typ[3]);
                 konfetti(el); efekt('odslona'); czekaj(el, 900).then(() => grajPodklad(m));
             }, 1200);
         } });
@@ -1725,6 +1769,12 @@ function konfetti(el) {
 }
 
 // Animacja krok po kroku, która staje razem z przytrzymaniem palca. f dostaje postęp od 0 do 1.
+// Kolor ikon u góry i półprzezroczyste kółko pod nimi, żeby nie ginęły na obrazkach.
+function ustawTusz(k) {
+    const o = wrOkno(); o.style.setProperty('--tusz', k);
+    const [r, g, b] = (getComputedStyle(o.querySelector('.wr-gora')).color.match(/[\d.]+/g) || [255, 255, 255]).map(Number);
+    o.style.setProperty('--pod-ikona', r * .3 + g * .59 + b * .11 > 128 ? 'rgba(0, 0, 0, .6)' : 'rgba(255, 255, 255, .62)');
+}
 function klatki(el, ms, f, po = 0) {
     if (bezRuchu.matches || (wr && wr.szybko)) { f(1); return; }
     let minelo = -po, przed = performance.now();
@@ -1836,7 +1886,7 @@ window.otworzPodsumowanie = function(dane) {
     // Przeglądarka pozwala włączyć plik tylko w chwili dotknięcia, dlatego już teraz rusza po cichu i od razu staje.
     if (plik && dzwiek.wl && dzwiek.ctx) { const p = przygotujPlik(); if (p.a.currentTime) p.a.currentTime = 0; puscPlik(); p.chce = false; }
     okno.querySelector('.wr-paski').innerHTML = wr.ekrany.map(() => '<i><b></b></i>').join('');
-    okno.classList.remove('hidden');
+    okno.classList.remove('hidden'); dopasujRamke();
     document.getElementById('ekran-glowny').inert = true;
     document.documentElement.classList.add('wr-otwarte');
     document.querySelector('meta[name="theme-color"]').setAttribute('content', '#0b0b0b');
@@ -1861,6 +1911,24 @@ window.zamknijPodsumowanie = function() {
     if (fokus && fokus.isConnected) fokus.focus({ preventScroll: true });
 };
 
+// Największe słowo wypełnia szerokość ekranu, ale nigdy z niej nie wychodzi. Szerokie nagłówki zmniejszają się, aż zmieszczą się w linii.
+function dopasujTeksty(el) {
+    const r = wrOkno().querySelector('.wr-ramka');
+    el.querySelectorAll('.olbrzym:not(.szukanie)').forEach(o => {
+        const bylo = o.dataset.licz ? o.innerText : null; o.style.fontSize = '';
+        if (o.dataset.licz) o.innerText = liczbaPL(+o.dataset.licz);
+        o.style.fontSize = Math.floor(Math.min(r.clientWidth * .46, r.clientHeight * .24, parseFloat(getComputedStyle(o).fontSize) * r.clientWidth * .86 / Math.max(1, o.offsetWidth))) + 'px';
+        if (bylo !== null) o.innerText = bylo;
+    });
+    el.querySelectorAll('.duzy').forEach(o => { o.style.fontSize = ''; for (let i = 0; i < 14 && o.scrollWidth > o.clientWidth + 2; i++) o.style.fontSize = parseFloat(getComputedStyle(o).fontSize) * .94 + 'px'; });
+    const stol = el.querySelector('.stol'); if (stol) stol.style.setProperty('--st', stol.clientHeight + 'px');
+}
+function dopasujRamke() {
+    const o = wrOkno(), lezy = window.innerWidth > window.innerHeight && window.innerHeight < 600;
+    o.classList.toggle('lezy', lezy); o.style.setProperty('--skala', (window.innerHeight * .96 / 640).toFixed(4));
+}
+window.addEventListener('resize', () => { if (!wr) return; dopasujRamke(); const el = wr.scena.lastElementChild; if (el) dopasujTeksty(el); });
+
 function pokazEkranPodsumowania(nr) {
     if (!wr || nr < 0 || nr >= wr.ekrany.length) return;
     const e = wr.ekrany[nr], stary = wr.scena.lastElementChild, wstecz = nr < wr.nr, stan = wr;
@@ -1875,7 +1943,7 @@ function pokazEkranPodsumowania(nr) {
     // Trzy przejścia na zmianę, inne w każdym miesiącu. Koło rośnie z miejsca dotknięcia.
     const [px, py] = wstecz ? [8, 50] : wr.punkt, przejscie = wstecz ? 'kolo' : TEMATY[wr.m].przejscia[nr % 3];
     muzykaEkranu(e);
-    const kolorIkon = () => { if (aktualny()) wr.okno.style.setProperty('--tusz', e.tusz); };
+    const kolorIkon = () => { if (aktualny()) ustawTusz(e.tusz); };
     if (!plynnie) { while (el.previousElementSibling) el.previousElementSibling.remove(); kolorIkon(); wypelnij(); return; }
     // Najpierw znika stara treść, potem wjeżdża czyste tło, a dopiero na nim pojawia się nowa. Nic się nie nakłada.
     if (e.id !== 'powitanie') efekt('ruch', przejscie);
@@ -1886,14 +1954,7 @@ function pokazEkranPodsumowania(nr) {
     el.animate(ruch, { duration: 520, delay: 130, fill: 'backwards', easing: 'cubic-bezier(.5, 0, .2, 1)' }).onfinish = () => { while (el.previousElementSibling) el.previousElementSibling.remove(); if (!e.odrazu && aktualny()) wypelnij(); };
     function wypelnij() {
         el.innerHTML = e.html.replace(/godz\.\./g, 'godz.');
-        // Największe słowo zawsze wypełnia szerokość ekranu, ale nigdy z niej nie wychodzi.
-        el.querySelectorAll('.olbrzym').forEach(o => {
-            if (o.dataset.licz) o.innerText = liczbaPL(+o.dataset.licz);
-            const r = wr.okno.querySelector('.wr-ramka'), szer = r.clientWidth * .86, teraz = parseFloat(getComputedStyle(o).fontSize);
-            o.style.fontSize = Math.floor(Math.min(r.clientWidth * .46, r.clientHeight * .24, teraz * szer / o.offsetWidth)) + 'px';
-        });
-        // Szerokie czcionki: nagłówek zmniejsza się, aż najdłuższe słowo zmieści się w linii.
-        el.querySelectorAll('.duzy').forEach(o => { for (let i = 0; i < 14 && o.scrollWidth > o.clientWidth + 2; i++) o.style.fontSize = parseFloat(getComputedStyle(o).fontSize) * .94 + 'px'; });
+        dopasujTeksty(el);
         el.querySelectorAll('[data-licz]').forEach(l => {
             const cel = +l.dataset.licz;
             l.innerText = '0';
@@ -1907,7 +1968,7 @@ function pokazEkranPodsumowania(nr) {
             wr.pasek = b.animate([{ transform: 'scaleX(0)' }, { transform: 'scaleX(1)' }], { duration: ms, fill: 'forwards' });
             wr.pasek.onfinish = () => { if (wr === stan && stan.nr === nr) { stan.punkt = [50, 100]; pokazEkranPodsumowania(nr + 1); } };
         };
-        if (e.pada) plotno(el, (x, t, W, H) => rysujDrobiny(x, t, W, H, wr ? wr.m : 0, .6 * Math.min(1, t)), 'pod-spodem');
+        if (e.pada) plotno(el, (x, t, W, H) => rysujDrobiny(x, t, W, H, wr ? wr.m : 0, .4 * Math.min(1, t)), 'pod-spodem');
         if (e.start) e.start(el, odliczaj);
         if (e.czas) odliczaj(e.czas); else if (nr === wr.ekrany.length - 1) wr.okno.querySelectorAll('.wr-paski b')[nr].style.transform = 'scaleX(1)';
     }
