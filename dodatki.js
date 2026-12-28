@@ -133,16 +133,20 @@ const RYSUNKI = {
         ${[[150, 136], [62, 95], [254, 93], [152, 18]].map(([x, y], i) => gra('beben', i, `<circle cx="${x}" cy="${y}" r="16" fill="currentColor"/><text x="${x}" y="${y + 6}" text-anchor="middle" font-size="17" font-weight="700" fill="${JASNY}">${i + 1}</text>`)).join('')}
         ${gra('smyczek', 0, `<path d="M330 156L262 26L336 150Z" fill="${BLADY}" stroke="currentColor" stroke-width="3" stroke-linejoin="round"/><ellipse cx="337" cy="162" rx="11" ry="17" transform="rotate(-28 337 162)" fill="currentColor"/>`)}`,
     realizator: () => ciag(9, i => { const y = [70, 44, 96, 60, 30, 84, 52, 108, 66][i], x = 22 + i * 39.500; return `<path d="M${x} 14V158" stroke="currentColor" stroke-width="7" stroke-linecap="round" opacity=".28"/><path d="M${x} ${y}V158" stroke="currentColor" stroke-width="7" stroke-linecap="round"/>${gra('fader', i, `<rect x="${x - 14}" y="${y - 11}" width="28" height="22" rx="7" fill="currentColor"/><path d="M${x - 8} ${y}h16" stroke="${JASNY}" stroke-width="3"/>`)}`; }),
+    rytmika: () => `<path d="M14 156L66 92" stroke="currentColor" stroke-width="10" stroke-linecap="round"/><path class="kreslone petla" pathLength="1" d="M66 92C62 40 116 14 132 50S92 110 128 128S196 96 176 56S196 6 224 26" fill="none" stroke="currentColor" stroke-width="13" stroke-linecap="round"/><path d="M66 92C62 40 116 14 132 50S92 110 128 128S196 96 176 56S196 6 224 26" fill="none" stroke="currentColor" stroke-width="13" stroke-linecap="round" opacity=".2"/>
+        <circle class="fala-bebna" cx="276" cy="98" r="66" fill="none" stroke="currentColor" stroke-width="4" opacity="0"/>${gra('beben', 0, `<circle cx="276" cy="98" r="66" fill="currentColor"/><circle cx="276" cy="98" r="50" fill="${BLADY}"/><circle cx="276" cy="98" r="20" fill="currentColor" opacity=".12"/>`)}${ciag(8, i => { const a = i * .785 + .39; return klapka((276 + 58 * Math.cos(a)).toFixed(1), (98 + 58 * Math.sin(a)).toFixed(1), 8, i + 1); })}`,
+    jazz: () => `<g transform="rotate(-24 130 88)"><rect x="196" y="74" width="150" height="26" rx="13" fill="currentColor"/><rect x="180" y="62" width="30" height="50" rx="9" fill="currentColor"/><path d="M186 70V104M204 70V104" stroke="${JASNY}" stroke-width="2"/><rect x="34" y="34" width="152" height="106" rx="53" fill="currentColor"/><rect x="42" y="42" width="136" height="90" rx="45" fill="none" stroke="${JASNY}" stroke-width="3"/>
+        ${ciag(7, i => gra('fala', i, `<rect x="${64 + i * 14.500}" y="${[62, 54, 51, 50, 51, 54, 62][i]}" width="7" height="${[50, 66, 72, 74, 72, 66, 50][i]}" rx="3.500" fill="${JASNY}"/>`))}<path d="M40 87H180" stroke="currentColor" stroke-width="9"/><path d="M40 87H180" stroke="${JASNY}" stroke-width="2.500"/></g>${nuta(262, 128, 7, true)}${nuta(24, 60, 9)}`,
     nuty: () => ciag(5, i => `<path d="M0 ${48 + i * 20}H360" stroke="currentColor" stroke-width="2.500" opacity=".5"/>`) + nuta(48, 108, 0) + nuta(112, 88, 1, true) + nuta(212, 118, 2) + nuta(270, 78, 3, true)
 };
 
 // Nazwy w bazie bywają skrócone albo z literówką, dlatego szukamy po początkach słów. Wygrywa ta, która jest pierwsza.
 const ROZPOZNAWANIE = [['skrzypce', 'skrzyp'], ['altowka', 'altow'], ['wiolonczela', 'wiol[oa]n'], ['kontrabas', 'kontrab'], ['bas', 'git\\w*\\.? (bas|bass)|bas(owa|s|$)'], ['gitara', 'git'], ['harfa', 'harf'], ['klawesyn', 'klawes'],
     ['organy', 'organ'], ['akordeon', 'akord'], ['fortepian', 'fort|pian'], ['flet', 'flet'], ['klarnet', 'klarn'], ['oboj', 'oboj'], ['fagot', 'fagot'], ['saksofon', 'sak[sc]?'], ['trabka', 'trab'], ['puzon', 'puzon'], ['waltornia', 'walt|rog|tub|eufon'],
-    ['perkusja', 'perk|marimb|wibraf'], ['spiew', 'spiew|wokal|chor'], ['lutnictwo', 'lutni'], ['dyrygentura', 'dyryg'], ['realizator', 'realiz|dzwiek'], ['nuty', 'rytm|kompoz|teori']];
+    ['perkusja', 'perk|marimb|wibraf'], ['spiew', 'spiew|wokal|chor'], ['lutnictwo', 'lutni'], ['dyrygentura', 'dyryg'], ['realizator', 'realiz|dzwiek'], ['rytmika', 'rytm'], ['nuty', 'kompoz|teori']];
 function rozpoznajInstrument(nazwa) {
     const t = usunPolskieZnaki(nazwa);
-    return ROZPOZNAWANIE.map(([id, wzor]) => [id, t.search(new RegExp('(^|[^a-z])(' + wzor + ')'))]).filter(x => x[1] >= 0).sort((a, b) => a[1] - b[1]).map(x => x[0])[0] || 'nuty';
+    return ROZPOZNAWANIE.map(([id, wzor]) => [id, t.search(new RegExp('(^|[^a-z])(' + wzor + ')'))]).filter(x => x[1] >= 0).sort((a, b) => a[1] - b[1]).map(x => x[0])[0] || (t.includes('jazz') ? 'jazz' : 'nuty');
 }
 
 function drgajStrune(g, sila = 7) {
@@ -301,10 +305,14 @@ const EMBLEMATY = {
 // Sylwetki do losowania typu: ta sama liczba punktów, więc jedna przechodzi płynnie w drugą.
 const SYLWETKI = { nokturn: a => 100 - 46 * Math.max(0, Math.cos(a + .7)) ** 2, aubada: a => 74 + 36 * Math.abs(Math.cos(a * 6)), symfonia: a => 112 - 40 * Math.max(0, Math.sin(a)), ostinato: a => 92 + 14 * Math.tanh(5 * Math.cos(a * 8)), fantazja: a => 72 + 42 * Math.cos(a * 7), leitmotiv: a => 88 + 22 * Math.sin(a * 3), presto: a => 66 / Math.cos(((a + 6.2832) % 2.0944) - 1.0472), sonata: a => 80 / Math.pow(Math.abs(Math.cos(a)) ** 6 + Math.abs(Math.sin(a)) ** 6, 1 / 6) };
 function sylwetka(z, na, p) { return 'M' + ciag(180, i => { const a = i / 180 * 6.2832, r = Math.min(122, SYLWETKI[z](a) * (1 - p) + SYLWETKI[na](a) * p); return (i ? 'L' : '') + biegun(a, r).join(' '); }) + 'Z'; }
-function porownanieUtworow(min) {
-    // Orientacyjne czasy: „Bolero” Ravela ok. 15 minut, IX symfonia Beethovena ok. 70 minut.
-    const [utwor, czas] = min >= 140 ? ['całą IX symfonię Beethovena', 70] : ['„Bolero” Ravela', 15], razy = Math.floor(min / czas);
-    return razy < 1 ? 'Każda minuta się liczy.' : `W tym czasie ${razy === 1 ? 'zmieścisz' : 'zagrasz'} ${utwor}${razy === 1 ? '' : ` ${razy} razy`}.`;
+// Orientacyjne czasy wykonań w minutach. Co miesiąc wypadają inne trzy: długi, średni i krótki.
+const CZASY_UTWOROW = [
+    [['IX symfonia Beethovena', 70], ['„Cztery pory roku” Vivaldiego', 42], ['„Planety” Holsta', 50], ['I koncert fortepianowy Chopina', 40], ['Symfonia „Z nowego świata” Dvořáka', 42], ['„Obrazki z wystawy” Musorgskiego', 35], ['V symfonia Beethovena', 33], ['Requiem Mozarta', 55]],
+    [['„Bolero” Ravela', 15], ['„Karnawał zwierząt” Saint-Saënsa', 23], ['„Błękitna rapsodia” Gershwina', 17], ['Suita „Peer Gynt” nr 1 Griega', 15], ['„Eine kleine Nachtmusik” Mozarta', 17], ['„Wełtawa” Smetany', 12]],
+    [['„Dla Elizy” Beethovena', 3], ['„Marsz turecki” Mozarta', 3.5], ['Kanon Pachelbela', 5], ['„Lot trzmiela” Rimskiego-Korsakowa', 1.5], ['Toccata i fuga d-moll Bacha', 9], ['„Gymnopedia nr 1” Satiego', 3], ['„W grocie Króla Gór” Griega', 2.5]]
+];
+function porownaniaUtworow(min, nr) {
+    return CZASY_UTWOROW.map(z => { const pasuja = z.filter(x => x[1] <= min); if (!pasuja.length) return null; const x = z[nr % z.length][1] <= min ? z[nr % z.length] : pasuja[nr % pasuja.length]; return [Math.floor(min / x[1]), x[0]]; }).filter(Boolean);
 }
 
 // Czcionki podsumowania siedzą w jednym pliku, który wczytuje się dopiero przy otwarciu.
@@ -465,41 +473,98 @@ const BARWY = {
     podbas: { h: [1, .3, .06], a: .02, zanik: 1.5, f: 420, s: .9 },
     gitara: { struna: [.5, .996] }, harfa: { struna: [.45, .9975] }, klawesyn: { struna: [1, .996] }, bas: { struna: [.3, .997] }, pizz: { struna: [.35, .985] }
 };
-const GLOS_INSTRUMENTU = { skrzypce: 'smyczek', altowka: 'smyczek', wiolonczela: 'smyczek', kontrabas: 'smyczek', bas: 'bas', gitara: 'gitara', harfa: 'harfa', klawesyn: 'klawesyn', organy: 'organy', akordeon: 'akordeon', fortepian: 'fortepian', flet: 'flet', klarnet: 'klarnet', oboj: 'oboj', fagot: 'fagot', saksofon: 'saksofon', trabka: 'trabka', puzon: 'puzon', waltornia: 'waltornia', perkusja: 'marimba', spiew: 'spiew', lutnictwo: 'smyczek', dyrygentura: 'smyczek', realizator: 'synt', nuty: 'fortepian' };
+const GLOS_INSTRUMENTU = { skrzypce: 'smyczek', altowka: 'smyczek', wiolonczela: 'smyczek', kontrabas: 'smyczek', bas: 'bas', gitara: 'gitara', harfa: 'harfa', klawesyn: 'klawesyn', organy: 'organy', akordeon: 'akordeon', fortepian: 'fortepian', flet: 'flet', klarnet: 'klarnet', oboj: 'oboj', fagot: 'fagot', saksofon: 'saksofon', trabka: 'trabka', puzon: 'puzon', waltornia: 'waltornia', perkusja: 'marimba', spiew: 'spiew', lutnictwo: 'smyczek', dyrygentura: 'smyczek', realizator: 'synt', rytmika: 'fortepian', jazz: 'rodos', nuty: 'fortepian' };
 // Utwory z domeny publicznej. Zapis: nuta:długość w szesnastkach (bez liczby to jedna szesnastka), R to pauza. g to melodia, d to akompaniament.
 const WALC = (b, a) => `${b}:4 ${a}:4 ${a}:4`;
-const UTWORY = {
-    skrzypce: { t: 'Wiosna', k: 'Antonio Vivaldi', bpm: 100, g: 'E5:2 G#5:2 G#5:2 G#5:2 F#5 E5 B5:6 B5 A5 G#5:2 G#5:2 G#5:2 F#5 E5 B5:6 B5 A5 G#5:2 A5 B5 A5:2 G#5:2 F#5:6', d: 'R:2 E3+B3+G#4:8 E3+B3+G#4:8 E3+B3+G#4:8 E3+B3+G#4:8 E3+B3+G#4:8 B2+F#3+D#4:6' },
-    altowka: { t: 'Eine kleine Nachtmusik', k: 'Wolfgang Amadeus Mozart', bpm: 132, g: 'G4:4 R:2 D4:2 G4:4 R:2 D4:2 G4:2 D4:2 G4:2 B4:2 D5:4 R:4 C5:4 R:2 A4:2 C5:4 R:2 A4:2 C5:2 A4:2 F#4:2 A4:2 D4:4', d: 'G3:4 R:2 D3:2 G3:4 R:2 D3:2 G3:2 D3:2 G3:2 B3:2 D4:4 R:4 C4:4 R:2 A3:2 C4:4 R:2 A3:2 C4:2 A3:2 F#3:2 A3:2 D3:4' },
-    wiolonczela: { t: 'Preludium z I suity', k: 'Johann Sebastian Bach', bpm: 72, g: ['G2 D3 B3 A3 B3 D3 B3 D3', 'G2 E3 C4 B3 C4 E3 C4 E3', 'G2 F#3 C4 B3 C4 F#3 C4 F#3'].map(x => x + ' ' + x).join(' ') + ' G2 G3 B3 A3 B3 G3 B3 G3 G2 G3 B3 A3 B3 G3 B3 F#3 G2+D3+B3+G4:10' },
-    kontrabas: { t: 'I symfonia, część trzecia', k: 'Gustav Mahler', bpm: 88, g: 'D3:4 E3:4 F3:4 D3:4 D3:4 E3:4 F3:4 D3:4 F3:4 G3:4 A3:8 F3:4 G3:4 A3:8 A3:3 A#3 A3:2 G3:2 F3:4 D3:4 A3:3 A#3 A3:2 G3:2 F3:4 D3:4 D3:4 A2:4 D3:8', d: Array(14).fill('D2+D3:4 A2:4').join(' ') },
-    bas: { t: 'Kanon D-dur', k: 'Johann Pachelbel', bpm: 84, g: 'D3:2 F#3:2 A2:2 C#3:2 B2:2 D3:2 F#2:2 A2:2 G2:2 B2:2 D3:2 F#2:2 G2:2 B2:2 A2:2 C#3:2 D3:2 F#3:2 A2:2 C#3:2 B2:2 D3:2 F#2:2 A2:2 G2:2 B2:2 D3:2 F#2:2 G2:2 B2:2 A2:2 C#3:2 D3:8', d: 'F#4:4 E4:4 D4:4 C#4:4 B3:4 A3:4 B3:4 C#4:4 D4:4 C#4:4 B3:4 A3:4 G3:4 F#3:4 G3:4 E3:4 F#3+A3+D4:8' },
-    gitara: { t: 'Greensleeves', k: 'melodia dawna', bpm: 100, g: 'A4:2 C5:4 D5:2 E5:3 F5 E5:2 D5:4 B4:2 G4:3 A4 B4:2 C5:4 A4:2 A4:3 G#4 A4:2 B4:4 G#4:2 E4:4 A4:2 C5:4 D5:2 E5:3 F5 E5:2 D5:4 B4:2 G4:3 A4 B4:2 C5:3 B4 A4:2 G#4:3 F#4 G#4:2 A4:12', d: 'R:2 A2:2 E3:2 A3:2 C4:2 A3:2 E3:2 G2:2 D3:2 G3:2 B3:2 G3:2 D3:2 A2:2 E3:2 A3:2 C4:2 A3:2 E3:2 E3:2 G#3:2 B3:2 E3:2 G#3:2 B3:2 A2:2 E3:2 A3:2 C4:2 A3:2 E3:2 G2:2 D3:2 G3:2 B3:2 G3:2 D3:2 A2:2 E3:2 A3:2 E3:2 G#3:2 B3:2 A2+E3+A3+C4:12' },
-    harfa: { t: 'Wełtawa', k: 'Bedřich Smetana', bpm: 104, g: 'B4:2 E5:4 F#5:2 G5:4 A5:2 B5:6 B5:4 B5:2 C6:6 C6:4 C6:2 B5:12 A5:6 A5:4 A5:2 G5:6 G5:4 G5:2 F#5:6 F#5:4 F#5:2 E5:12', d: 'R:2 ' + ['E3 B3 E4 G4 E4 B3', 'E3 B3 E4 G4 E4 B3', 'C3 G3 C4 E4 C4 G3', 'E3 B3 E4 G4 E4 B3', 'A2 E3 A3 C4 A3 E3', 'E3 B3 E4 G4 E4 B3', 'B2 F#3 B3 D#4 B3 F#3', 'E3 B3 E4 G4 E4 B3'].map(x => x.split(' ').map(n => n + ':2').join(' ')).join(' ') },
-    klawesyn: { t: 'Menuet G-dur', k: 'Christian Petzold', bpm: 120, g: 'D5:4 G4:2 A4:2 B4:2 C5:2 D5:4 G4:4 G4:4 E5:4 C5:2 D5:2 E5:2 F#5:2 G5:4 G4:4 G4:4 C5:4 D5:2 C5:2 B4:2 A4:2 B4:4 C5:2 B4:2 A4:2 G4:2 A4:4 B4:2 A4:2 G4:2 F#4:2 G4:12', d: 'G3+B3+D4:8 A3:4 B3:12 C4:12 B3:12 A3:12 G3:12 C3:4 D3:8 G3:12' },
-    organy: { t: 'Toccata i fuga d-moll', k: 'Johann Sebastian Bach', bpm: 60, g: 'A5 G5 A5:9 R:2 G5 F5 E5 D5 C#5:3 D5:7 R:3 A4 G4 A4:7 R:2 E4:2 F4:2 C#4:2 D4:7 R:2 D4+F#4+A4+D5:12', d: 'A4 G4 A4:9 R:2 G4 F4 E4 D4 C#4:3 D4:7 R:3 A3 G3 A3:7 R:2 E3:2 F3:2 C#3:2 D3:7 R:2 D2+D3+A3:12' },
-    akordeon: { t: 'Nad pięknym modrym Dunajem', k: 'Johann Strauss (syn)', bpm: 172, g: 'D4:4 D4:4 F#4:4 A4:4 A4:8 A5:4 A5:8 F#5:4 F#5:8 D4:4 D4:4 F#4:4 A4:4 A4:8 A5:4 A5:8 G5:4 G5:8 C#4:4 C#4:4 E4:4 B4:4 B4:8 B5:4 B5:8 G5:4 G5:8 C#4:4 C#4:4 E4:4 B4:4 B4:8 B5:4 B5:8 F#5:4 F#5:8', d: 'R:4 ' + [...Array(6).fill(WALC('D3', 'F#3+A3')), ...Array(8).fill(WALC('A2', 'G3+C#4')), WALC('D3', 'F#3+A3'), 'D3+F#3+A3:8'].join(' ') },
-    fortepian: { t: 'Dla Elizy', k: 'Ludwig van Beethoven', bpm: 72, g: 'E5 D#5 E5 D#5 E5 B4 D5 C5 A4:2 R C4 E4 A4 B4:2 R E4 G#4 B4 C5:2 R E4 E5 D#5 E5 D#5 E5 B4 D5 C5 A4:2 R C4 E4 A4 B4:2 R E4 C5 B4 A4:6', d: 'R:8 A2 E3 A3 R:3 E2 E3 G#3 R:3 A2 E3 A3 R:9 A2 E3 A3 R:3 E2 E3 G#3 R:3 A2 E3 A3:4' },
-    flet: { t: 'Poranek', k: 'Edvard Grieg', bpm: 92, g: 'B5:2 G#5:2 F#5:2 E5:2 F#5:2 G#5:2 B5:2 G#5:2 F#5:2 E5:2 F#5 G#5 F#5 G#5 B5:2 G#5:2 B5:2 C#6:2 G#5:2 C#6:2 B5:2 G#5:2 F#5:2 E5:8', d: 'E3+B3+G#4:24 C#3+G#3+E4:12 E3+B3+G#4:14' },
-    klarnet: { t: 'Kołysanka', k: 'Johannes Brahms', bpm: 80, g: 'E4:2 E4:2 G4:6 E4:2 E4:4 G4:8 E4:2 G4:2 C5:4 B4:6 A4:2 A4:4 G4:4 D4:2 E4:2 F4:4 D4:4 D4:2 E4:2 F4:8 D4:2 F4:2 B4:2 A4:2 G4:4 B4:4 C5:12', d: 'R:4 C3+G3+E4:12 C3+G3+E4:12 C3+G3+E4:12 C3+G3+E4:12 G2+D3+B3:12 G2+D3+B3:12 G2+F3+B3:12 C3+G3+E4:12' },
-    oboj: { t: 'Jezioro łabędzie', k: 'Piotr Czajkowski', bpm: 86, g: 'F#5:8 B4:2 C#5:2 D5:2 E5:2 F#5:6 D5:2 F#5:6 D5:2 F#5:6 B4:2 D5:2 B4:2 G4:2 D5:2 B4:14', d: 'B2+F#3+D4:16 B2+F#3+D4:16 B2+F#3+D4:8 G2+D3+B3:8 B2+F#3+D4:14' },
-    fagot: { t: 'W grocie Króla Gór', k: 'Edvard Grieg', bpm: 132, krotko: .55, g: 'B2:2 C#3:2 D3:2 E3:2 F#3:2 D3:2 F#3:4 F3:2 C#3:2 F3:4 E3:2 C3:2 E3:4 B2:2 C#3:2 D3:2 E3:2 F#3:2 D3:2 F#3:2 B3:2 A3:2 F#3:2 D3:2 F#3:2 A3:8 B3:2 C#4:2 D4:2 E4:2 F#4:2 D4:2 F#4:4 F4:2 C#4:2 F4:4 E4:2 C4:2 E4:4 B3:2 C#4:2 D4:2 E4:2 F#4:2 D4:2 F#4:2 B4:2 A4:2 F#4:2 D4:2 F#4:2 B4:8', d: Array(16).fill('B2:2 R:2 F#3:2 R:2').join(' '), db: 'pizz' },
-    saksofon: { t: 'Bolero', k: 'Maurice Ravel', bpm: 76, g: 'C5:5 B4 C5 D5 C5 B4 A4 C5 C5 A4 C5:5 B4 C5 A4 G4 E4 F4 G4:11', d: 'C3+G3:2 R:2 G3:2 R:2 G3:2 R:2 C3+G3:2 R:2 G3:2 R:2 G3:2 R:2 C3+G3:2 R:2 G3:2 R:2 C3+G3:4', db: 'pizz', bebny: 'bolero' },
-    trabka: { t: 'When the Saints Go Marching In', k: 'melodia tradycyjna', bpm: 184, g: 'C4:4 E4:4 F4:4 G4:16 R:4 C4:4 E4:4 F4:4 G4:16 R:4 C4:4 E4:4 F4:4 G4:8 E4:8 C4:8 E4:8 D4:16 R:4 E4:4 E4:4 D4:4 C4:12 C4:4 E4:8 G4:8 G4:4 F4:12 R:8 E4:4 F4:4 G4:8 E4:8 C4:8 D4:8 C4:16', d: 'R:12 ' + [...'CCCCCCGGCCFFCGC'].map(a => ({ C: 'C3:4 E3+G3:4 G2:4 E3+G3:4', G: 'G2:4 F3+B3:4 D3:4 F3+B3:4', F: 'F2:4 F3+A3:4 C3:4 F3+A3:4' })[a]).join(' '), db: 'fortepian' },
-    puzon: { t: 'Cwał Walkirii', k: 'Richard Wagner', bpm: 132, g: 'F#3:2 B3:3 F#3 B3:2 D4:6 B3:6 D4:3 B3 D4:2 F#4:6 D4:6 F#4:3 D4 F#4:2 A4:6 A3:6 D4:3 A3 D4:2 F#4:16', d: 'R:2 B2+F#3:18 B2+F#3+B3:18 D3+F#3+A3:18 D3+A3+D4:22', db: 'smyczek' },
-    waltornia: { t: 'Largo z IX symfonii', k: 'Antonín Dvořák', bpm: 60, g: 'E4:3 G4 G4:4 E4:3 D4 C4:4 D4:3 E4 G4:3 E4 D4:8 E4:3 G4 G4:4 E4:3 D4 C4:4 D4:3 E4 D4:3 C4 C4:8', d: 'C3+G3:16 G2+D3+B3:16 C3+G3:16 G2+D3+B3:8 C3+G3+E4:8', db: 'smyczek' },
-    perkusja: { t: 'rytm z „Bolera”', k: 'Maurice Ravel', bpm: 80, g: 'C5:5 B4 C5 D5 C5 B4 A4 C5 C5 A4 C5:5 B4 C5 A4 G4 E4 F4 G4:11', bebny: 'bolero' },
-    spiew: { t: 'Oda do radości', k: 'Ludwig van Beethoven', bpm: 138, g: 'F#4:4 F#4:4 G4:4 A4:4 A4:4 G4:4 F#4:4 E4:4 D4:4 D4:4 E4:4 F#4:4 F#4:6 E4:2 E4:8 F#4:4 F#4:4 G4:4 A4:4 A4:4 G4:4 F#4:4 E4:4 D4:4 D4:4 E4:4 F#4:4 E4:6 D4:2 D4:10', d: 'D3+A3+D4:16 A2+E3+C#4:16 D3+A3+D4:16 A2+E3+C#4:16 D3+A3+D4:16 A2+E3+C#4:16 D3+A3+D4:16 A2+G3+C#4:6 D3+A3+D4:12' },
-    lutnictwo: { t: 'Kaprys nr 24', k: 'Niccolò Paganini', bpm: 100, g: 'A4:3 A4 A4 C5 B4 A4 E5:3 E4 E4 G#4 F#4 E4 A4:3 A4 A4 C5 B4 A4 E5:3 E4 E4 G#4 F#4 E4 A4:8', d: 'A2+E3+C4:8 E3+G#3+B3:8 A2+E3+C4:8 E3+G#3+B3:8 A2+E3+C4:8' },
-    dyrygentura: { t: 'V symfonia', k: 'Ludwig van Beethoven', bpm: 196, g: 'R:2 G4:2 G4:2 G4:2 D#4:14 R:2 F4:2 F4:2 F4:2 D4:18 R:2 G4:2 G4:2 G4:2 D#4:2 G#4:2 G#4:2 G#4:2 G4:2 D#5:2 D#5:2 D#5:2 C5:14', d: 'R:2 G3:2 G3:2 G3:2 D#3:14 R:2 F3:2 F3:2 F3:2 D3:18 R:8 C3+G3:8 C3+G3:8 C3+G3+D#4:14' },
-    realizator: { t: 'Preludium C-dur', k: 'Johann Sebastian Bach', bpm: 76, g: ['C4 E4 G4 C5 E5 G4 C5 E5', 'C4 D4 A4 D5 F5 A4 D5 F5', 'B3 D4 G4 D5 F5 G4 D5 F5', 'C4 E4 G4 C5 E5 G4 C5 E5'].map(x => x + ' ' + x).join(' ') + ' C4+E4+G4+C5:8' },
-    nuty: { t: 'Kanon D-dur', k: 'Johann Pachelbel', bpm: 84, g: 'F#5:4 E5:4 D5:4 C#5:4 B4:4 A4:4 B4:4 C#5:4 D5:4 C#5:4 B4:4 A4:4 G4:4 F#4:4 G4:4 E4:4 D4+F#4+A4:10', d: ['D3 F#3 A3 F#3', 'A2 C#3 E3 A3'].join(' ').split(' ').map(n => n + ':2').join(' ') + ' B2:2 D3:2 F#3:2 D3:2 F#2:2 A2:2 C#3:2 F#3:2 G2:2 B2:2 D3:2 G3:2 D3:2 F#3:2 A3:2 F#3:2 G2:2 B2:2 D3:2 G3:2 A2:2 C#3:2 E3:2 A3:2 D3+A3:10' }
+const razy = (n, z) => Array(n).fill(z).join(' ');
+const przesun = (z, o) => z.replace(/([A-G])(#?)(\d)/g, (_, n, k, okt) => { const m = 12 * okt + { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 }[n] + (k ? 1 : 0) + o; return ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'][m % 12] + Math.floor(m / 12); });
+const wolniej = (z, s) => z.split(' ').map(x => { const [n, d = 1] = x.split(':'); return `${n}:${+(d * s).toFixed(3)}`; }).join(' ');
+const TRZMIEL = 'E5 D#5 D5 C#5 C5 F5 E5 D#5 E5 D#5 D5 C#5 C5 C#5 D5 D#5 E5 D#5 D5 C#5 D5 C#5 C5 B4 C5 C#5 D5 D#5 E5 F5 E5 D#5';
+const KANKAN = 'D5:8 E5:2 G5:2 F#5:2 E5:2 A5:4 A5:4 A5:2 B5:2 F#5:2 G5:2 E5:4 E5:4 E5:2 G5:2 F#5:2 E5:2';
+const WILHELM = 'D4 D4 D4:2 D4 D4 D4:2 D4 D4 G4:2 A4:2 B4:2 D4 D4 D4:2 D4 D4 G4:2 B4 B4 A4:2 F#4:2 D4:2 D4 D4 D4:2 D4 D4 D4:2 D4 D4 G4:2 A4:2 B4:2 G4 B4 D5:5 C5 B4 A4 G4:2 B4:2 G4:2';
+const PROMENADA = 'G4:4 F4:4 A#4:4 C5:2 F5:2 D5:4 C5:2 F5:2 D5:4 A#4:4 C5:4 G4:4 F4:4';
+const EROICA = 'D#4:8 G4:4 D#4:8 A#3:4 D#4:4 G4:4 A#4:4';
+const GRANVALS = 'E5:2 D5:2 F#4:4 G#4:4 C#5:2 B4:2 D4:4 E4:4 B4:2 A4:2 C#4:4 E4:4 A4:12';
+const ENTERTAINER = 'D4 D#4 E4 C5:2 E4 C5:2 E4 C5:6 C5 D5 D#5 E5 C5 D5 E5:2 B4 D5:2 ';
+const WIESZCZKA = 'R:2 G5 E5 G5:2 F#5:2 D#5:2 E5:2 D5 D5 D5:2 C#5 C#5 C#5:2 C5 C5 C5:2 B4 E5 C5 E5';
+const JAKUB = razy(2, 'C4:4 D4:4 E4:4 C4:4') + ' ' + razy(2, 'E4:4 F4:4 G4:8') + ' ' + razy(2, 'G4:2 A4:2 G4:2 F4:2 E4:4 C4:4') + ' ' + razy(2, 'C4:4 G3:4 C4:8');
+const MELODIE = {
+    wiosna: { t: 'Wiosna', k: 'Antonio Vivaldi', bpm: 100, g: 'E5:2 G#5:2 G#5:2 G#5:2 F#5 E5 B5:6 B5 A5 G#5:2 G#5:2 G#5:2 F#5 E5 B5:6 B5 A5 G#5:2 A5 B5 A5:2 G#5:2 F#5:6', d: 'R:2 E3+B3+G#4:8 E3+B3+G#4:8 E3+B3+G#4:8 E3+B3+G#4:8 E3+B3+G#4:8 B2+F#3+D#4:6' },
+    nocna: { t: 'Eine kleine Nachtmusik', k: 'Wolfgang Amadeus Mozart', bpm: 132, g: 'G4:4 R:2 D4:2 G4:4 R:2 D4:2 G4:2 D4:2 G4:2 B4:2 D5:4 R:4 C5:4 R:2 A4:2 C5:4 R:2 A4:2 C5:2 A4:2 F#4:2 A4:2 D4:4', d: 'G3:4 R:2 D3:2 G3:4 R:2 D3:2 G3:2 D3:2 G3:2 B3:2 D4:4 R:4 C4:4 R:2 A3:2 C4:4 R:2 A3:2 C4:2 A3:2 F#3:2 A3:2 D3:4' },
+    suita: { t: 'Preludium z I suity', k: 'Johann Sebastian Bach', bpm: 72, g: ['G2 D3 B3 A3 B3 D3 B3 D3', 'G2 E3 C4 B3 C4 E3 C4 E3', 'G2 F#3 C4 B3 C4 F#3 C4 F#3'].map(x => x + ' ' + x).join(' ') + ' G2 G3 B3 A3 B3 G3 B3 G3 G2 G3 B3 A3 B3 G3 B3 F#3 G2+D3+B3+G4:10' },
+    mahler: { t: 'I symfonia, część trzecia', k: 'Gustav Mahler', bpm: 88, g: 'D3:4 E3:4 F3:4 D3:4 D3:4 E3:4 F3:4 D3:4 F3:4 G3:4 A3:8 F3:4 G3:4 A3:8 A3:3 A#3 A3:2 G3:2 F3:4 D3:4 A3:3 A#3 A3:2 G3:2 F3:4 D3:4 D3:4 A2:4 D3:8', d: Array(14).fill('D2+D3:4 A2:4').join(' ') },
+    kanonBas: { t: 'Kanon D-dur', k: 'Johann Pachelbel', bpm: 84, g: 'D3:2 F#3:2 A2:2 C#3:2 B2:2 D3:2 F#2:2 A2:2 G2:2 B2:2 D3:2 F#2:2 G2:2 B2:2 A2:2 C#3:2 D3:2 F#3:2 A2:2 C#3:2 B2:2 D3:2 F#2:2 A2:2 G2:2 B2:2 D3:2 F#2:2 G2:2 B2:2 A2:2 C#3:2 D3:8', d: 'F#4:4 E4:4 D4:4 C#4:4 B3:4 A3:4 B3:4 C#4:4 D4:4 C#4:4 B3:4 A3:4 G3:4 F#3:4 G3:4 E3:4 F#3+A3+D4:8' },
+    greensleeves: { t: 'Greensleeves', k: 'melodia dawna', bpm: 100, g: 'A4:2 C5:4 D5:2 E5:3 F5 E5:2 D5:4 B4:2 G4:3 A4 B4:2 C5:4 A4:2 A4:3 G#4 A4:2 B4:4 G#4:2 E4:4 A4:2 C5:4 D5:2 E5:3 F5 E5:2 D5:4 B4:2 G4:3 A4 B4:2 C5:3 B4 A4:2 G#4:3 F#4 G#4:2 A4:12', d: 'R:2 A2:2 E3:2 A3:2 C4:2 A3:2 E3:2 G2:2 D3:2 G3:2 B3:2 G3:2 D3:2 A2:2 E3:2 A3:2 C4:2 A3:2 E3:2 E3:2 G#3:2 B3:2 E3:2 G#3:2 B3:2 A2:2 E3:2 A3:2 C4:2 A3:2 E3:2 G2:2 D3:2 G3:2 B3:2 G3:2 D3:2 A2:2 E3:2 A3:2 E3:2 G#3:2 B3:2 A2+E3+A3+C4:12' },
+    weltawa: { t: 'Wełtawa', k: 'Bedřich Smetana', bpm: 104, g: 'B4:2 E5:4 F#5:2 G5:4 A5:2 B5:6 B5:4 B5:2 C6:6 C6:4 C6:2 B5:12 A5:6 A5:4 A5:2 G5:6 G5:4 G5:2 F#5:6 F#5:4 F#5:2 E5:12', d: 'R:2 ' + ['E3 B3 E4 G4 E4 B3', 'E3 B3 E4 G4 E4 B3', 'C3 G3 C4 E4 C4 G3', 'E3 B3 E4 G4 E4 B3', 'A2 E3 A3 C4 A3 E3', 'E3 B3 E4 G4 E4 B3', 'B2 F#3 B3 D#4 B3 F#3', 'E3 B3 E4 G4 E4 B3'].map(x => x.split(' ').map(n => n + ':2').join(' ')).join(' ') },
+    menuet: { t: 'Menuet G-dur', k: 'Christian Petzold', bpm: 120, g: 'D5:4 G4:2 A4:2 B4:2 C5:2 D5:4 G4:4 G4:4 E5:4 C5:2 D5:2 E5:2 F#5:2 G5:4 G4:4 G4:4 C5:4 D5:2 C5:2 B4:2 A4:2 B4:4 C5:2 B4:2 A4:2 G4:2 A4:4 B4:2 A4:2 G4:2 F#4:2 G4:12', d: 'G3+B3+D4:8 A3:4 B3:12 C4:12 B3:12 A3:12 G3:12 C3:4 D3:8 G3:12' },
+    toccata: { t: 'Toccata i fuga d-moll', k: 'Johann Sebastian Bach', bpm: 60, g: 'A5 G5 A5:9 R:2 G5 F5 E5 D5 C#5:3 D5:7 R:3 A4 G4 A4:7 R:2 E4:2 F4:2 C#4:2 D4:7 R:2 D4+F#4+A4+D5:12', d: 'A4 G4 A4:9 R:2 G4 F4 E4 D4 C#4:3 D4:7 R:3 A3 G3 A3:7 R:2 E3:2 F3:2 C#3:2 D3:7 R:2 D2+D3+A3:12' },
+    dunaj: { t: 'Nad pięknym modrym Dunajem', k: 'Johann Strauss (syn)', bpm: 172, g: 'D4:4 D4:4 F#4:4 A4:4 A4:8 A5:4 A5:8 F#5:4 F#5:8 D4:4 D4:4 F#4:4 A4:4 A4:8 A5:4 A5:8 G5:4 G5:8 C#4:4 C#4:4 E4:4 B4:4 B4:8 B5:4 B5:8 G5:4 G5:8 C#4:4 C#4:4 E4:4 B4:4 B4:8 B5:4 B5:8 F#5:4 F#5:8', d: 'R:4 ' + [...Array(6).fill(WALC('D3', 'F#3+A3')), ...Array(8).fill(WALC('A2', 'G3+C#4')), WALC('D3', 'F#3+A3'), 'D3+F#3+A3:8'].join(' ') },
+    elizy: { t: 'Dla Elizy', k: 'Ludwig van Beethoven', bpm: 72, g: 'E5 D#5 E5 D#5 E5 B4 D5 C5 A4:2 R C4 E4 A4 B4:2 R E4 G#4 B4 C5:2 R E4 E5 D#5 E5 D#5 E5 B4 D5 C5 A4:2 R C4 E4 A4 B4:2 R E4 C5 B4 A4:6', d: 'R:8 A2 E3 A3 R:3 E2 E3 G#3 R:3 A2 E3 A3 R:9 A2 E3 A3 R:3 E2 E3 G#3 R:3 A2 E3 A3:4' },
+    poranek: { t: 'Poranek', k: 'Edvard Grieg', bpm: 92, g: 'B5:2 G#5:2 F#5:2 E5:2 F#5:2 G#5:2 B5:2 G#5:2 F#5:2 E5:2 F#5 G#5 F#5 G#5 B5:2 G#5:2 B5:2 C#6:2 G#5:2 C#6:2 B5:2 G#5:2 F#5:2 E5:8', d: 'E3+B3+G#4:24 C#3+G#3+E4:12 E3+B3+G#4:14' },
+    kolysanka: { t: 'Kołysanka', k: 'Johannes Brahms', bpm: 80, g: 'E4:2 E4:2 G4:6 E4:2 E4:4 G4:8 E4:2 G4:2 C5:4 B4:6 A4:2 A4:4 G4:4 D4:2 E4:2 F4:4 D4:4 D4:2 E4:2 F4:8 D4:2 F4:2 B4:2 A4:2 G4:4 B4:4 C5:12', d: 'R:4 C3+G3+E4:12 C3+G3+E4:12 C3+G3+E4:12 C3+G3+E4:12 G2+D3+B3:12 G2+D3+B3:12 G2+F3+B3:12 C3+G3+E4:12' },
+    jezioro: { t: 'Jezioro łabędzie', k: 'Piotr Czajkowski', bpm: 86, g: 'F#5:8 B4:2 C#5:2 D5:2 E5:2 F#5:6 D5:2 F#5:6 D5:2 F#5:6 B4:2 D5:2 B4:2 G4:2 D5:2 B4:14', d: 'B2+F#3+D4:16 B2+F#3+D4:16 B2+F#3+D4:8 G2+D3+B3:8 B2+F#3+D4:14' },
+    grota: { t: 'W grocie Króla Gór', k: 'Edvard Grieg', bpm: 132, krotko: .55, g: 'B2:2 C#3:2 D3:2 E3:2 F#3:2 D3:2 F#3:4 F3:2 C#3:2 F3:4 E3:2 C3:2 E3:4 B2:2 C#3:2 D3:2 E3:2 F#3:2 D3:2 F#3:2 B3:2 A3:2 F#3:2 D3:2 F#3:2 A3:8 B3:2 C#4:2 D4:2 E4:2 F#4:2 D4:2 F#4:4 F4:2 C#4:2 F4:4 E4:2 C4:2 E4:4 B3:2 C#4:2 D4:2 E4:2 F#4:2 D4:2 F#4:2 B4:2 A4:2 F#4:2 D4:2 F#4:2 B4:8', d: Array(16).fill('B2:2 R:2 F#3:2 R:2').join(' '), db: 'pizz' },
+    bolero: { t: 'Bolero', k: 'Maurice Ravel', bpm: 76, g: 'C5:5 B4 C5 D5 C5 B4 A4 C5 C5 A4 C5:5 B4 C5 A4 G4 E4 F4 G4:11', d: 'C3+G3:2 R:2 G3:2 R:2 G3:2 R:2 C3+G3:2 R:2 G3:2 R:2 G3:2 R:2 C3+G3:2 R:2 G3:2 R:2 C3+G3:4', db: 'pizz', bebny: 'bolero' },
+    saints: { t: 'When the Saints Go Marching In', k: 'melodia tradycyjna', bpm: 184, g: 'C4:4 E4:4 F4:4 G4:16 R:4 C4:4 E4:4 F4:4 G4:16 R:4 C4:4 E4:4 F4:4 G4:8 E4:8 C4:8 E4:8 D4:16 R:4 E4:4 E4:4 D4:4 C4:12 C4:4 E4:8 G4:8 G4:4 F4:12 R:8 E4:4 F4:4 G4:8 E4:8 C4:8 D4:8 C4:16', d: 'R:12 ' + [...'CCCCCCGGCCFFCGC'].map(a => ({ C: 'C3:4 E3+G3:4 G2:4 E3+G3:4', G: 'G2:4 F3+B3:4 D3:4 F3+B3:4', F: 'F2:4 F3+A3:4 C3:4 F3+A3:4' })[a]).join(' '), db: 'fortepian', bebny: 'swing' },
+    walkirie: { t: 'Cwał Walkirii', k: 'Richard Wagner', bpm: 132, g: 'F#3:2 B3:3 F#3 B3:2 D4:6 B3:6 D4:3 B3 D4:2 F#4:6 D4:6 F#4:3 D4 F#4:2 A4:6 A3:6 D4:3 A3 D4:2 F#4:16', d: 'R:2 B2+F#3:18 B2+F#3+B3:18 D3+F#3+A3:18 D3+A3+D4:22', db: 'smyczek' },
+    largo: { t: 'Largo z IX symfonii', k: 'Antonín Dvořák', bpm: 60, g: 'E4:3 G4 G4:4 E4:3 D4 C4:4 D4:3 E4 G4:3 E4 D4:8 E4:3 G4 G4:4 E4:3 D4 C4:4 D4:3 E4 D4:3 C4 C4:8', d: 'C3+G3:16 G2+D3+B3:16 C3+G3:16 G2+D3+B3:8 C3+G3+E4:8', db: 'smyczek' },
+    rytmBolera: { t: 'rytm z „Bolera”', k: 'Maurice Ravel', bpm: 80, g: 'C5:5 B4 C5 D5 C5 B4 A4 C5 C5 A4 C5:5 B4 C5 A4 G4 E4 F4 G4:11', bebny: 'bolero' },
+    oda: { t: 'Oda do radości', k: 'Ludwig van Beethoven', bpm: 138, g: 'F#4:4 F#4:4 G4:4 A4:4 A4:4 G4:4 F#4:4 E4:4 D4:4 D4:4 E4:4 F#4:4 F#4:6 E4:2 E4:8 F#4:4 F#4:4 G4:4 A4:4 A4:4 G4:4 F#4:4 E4:4 D4:4 D4:4 E4:4 F#4:4 E4:6 D4:2 D4:10', d: 'D3+A3+D4:16 A2+E3+C#4:16 D3+A3+D4:16 A2+E3+C#4:16 D3+A3+D4:16 A2+E3+C#4:16 D3+A3+D4:16 A2+G3+C#4:6 D3+A3+D4:12' },
+    kaprys: { t: 'Kaprys nr 24', k: 'Niccolò Paganini', bpm: 100, g: 'A4:3 A4 A4 C5 B4 A4 E5:3 E4 E4 G#4 F#4 E4 A4:3 A4 A4 C5 B4 A4 E5:3 E4 E4 G#4 F#4 E4 A4:8', d: 'A2+E3+C4:8 E3+G#3+B3:8 A2+E3+C4:8 E3+G#3+B3:8 A2+E3+C4:8' },
+    piata: { t: 'V symfonia', k: 'Ludwig van Beethoven', bpm: 196, g: 'R:2 G4:2 G4:2 G4:2 D#4:14 R:2 F4:2 F4:2 F4:2 D4:18 R:2 G4:2 G4:2 G4:2 D#4:2 G#4:2 G#4:2 G#4:2 G4:2 D#5:2 D#5:2 D#5:2 C5:14', d: 'R:2 G3:2 G3:2 G3:2 D#3:14 R:2 F3:2 F3:2 F3:2 D3:18 R:8 C3+G3:8 C3+G3:8 C3+G3+D#4:14' },
+    preludium: { t: 'Preludium C-dur', k: 'Johann Sebastian Bach', bpm: 76, g: ['C4 E4 G4 C5 E5 G4 C5 E5', 'C4 D4 A4 D5 F5 A4 D5 F5', 'B3 D4 G4 D5 F5 G4 D5 F5', 'C4 E4 G4 C5 E5 G4 C5 E5'].map(x => x + ' ' + x).join(' ') + ' C4+E4+G4+C5:8' },
+    kanon: { t: 'Kanon D-dur', k: 'Johann Pachelbel', bpm: 84, g: 'F#5:4 E5:4 D5:4 C#5:4 B4:4 A4:4 B4:4 C#5:4 D5:4 C#5:4 B4:4 A4:4 G4:4 F#4:4 G4:4 E4:4 D4+F#4+A4:10', d: ['D3 F#3 A3 F#3', 'A2 C#3 E3 A3'].join(' ').split(' ').map(n => n + ':2').join(' ') + ' B2:2 D3:2 F#3:2 D3:2 F#2:2 A2:2 C#3:2 F#3:2 G2:2 B2:2 D3:2 G3:2 D3:2 F#3:2 A3:2 F#3:2 G2:2 B2:2 D3:2 G3:2 A2:2 C#3:2 E3:2 A3:2 D3+A3:10' },
+    turecki: { t: 'Marsz turecki', k: 'Wolfgang Amadeus Mozart', bpm: 122, g: razy(2, 'B4 A4 G#4 A4 C5:2 R:2 D5 C5 B4 C5 E5:2 R:2 F5 E5 D#5 E5 B5 A5 G#5 A5 B5 A5 G#5 A5 C6:4 A5:2 C6:2 B5:2 A5:2 G5:2 A5:2 B5:2 A5:2 G5:2 A5:2 B5:2 A5:2 G5:2 F#5:2 E5:4'), d: razy(2, 'R:4 ' + razy(2, 'A3:2 C4+E4:2 C4+E4:2 C4+E4:2') + ' A3:2 C4+E4:2 A3:2 C4+E4:2 A3:2 C4+E4:2 C4+E4:2 C4+E4:2 ' + razy(2, 'E3:2 B3+E4:2 B3+E4:2 B3+E4:2') + ' E3:2 B3+E4:2 B2:2 B3+D#4:2 E3:4') },
+    ksiezyc: { t: 'Sonata księżycowa', k: 'Ludwig van Beethoven', bpm: 56, g: razy(8, 'G#3 C#4 E4') + ' ' + razy(2, 'A3 C#4 E4') + ' ' + razy(2, 'A3 D4 F#4') + ' G#3 C4 F#4 G#3 C#4 E4 G#3 C#4 D#4 F#3 C4 D#4 E3 G#3 C#4 G#3 C#4 E4 G#3 C#4 E4 G#3+C#4+G#4:5', d: 'C#2+C#3:12 B1+B2:12 A1+A2:6 F#1+F#2:6 G#1+G#2:12 C#2+C#3:14' },
+    nokturn: { t: 'Nokturn Es-dur', k: 'Fryderyk Chopin', bpm: 43, g: 'A#4 G5:4 F5 G5 F5:3 D#5:2 A#4 G5:2 C5 C6:2 G5 A#5:3 G#5:2 G5 F5:3 G5:2 D5 D#5:3 C5:3 A#4 D6 C6 A#5:.5 G#5:.5 G5:.5 G#5:.5 C5:.5 D5:.5 D#5:6', d: 'R ' + ['D#2 G3+A#3+D#4', 'D#2 G3+A#3+D#4', 'D2 F3+G#3+A#3', 'D#2 G3+A#3+D#4', 'C2 G3+A#3+E4', 'C2 G3+A#3+E4', 'F2 G#3+C4+F4', 'F2 G#3+C4+F4', 'A#1 G#3+D4+F4', 'B1 G3+D4+F4', 'C2 G3+C4+D#4', 'F2 A3+C4+D#4', 'A#1 G#3+A#3+D4', 'A#1 G#3+A#3+D4', 'D#2 G3+A#3+D#4'].map(x => x + ' ' + x.split(' ')[1]).join(' ') + ' D#2+G3+A#3+D#4:3' },
+    humoreska: { t: 'Humoreska', k: 'Antonín Dvořák', bpm: 78, g: 'G4:3 A4 G4:3 A4 B4:3 D5 E5:3 D5 G5:3 F#5 A5:3 G5 F#5:3 A5 G5:3 E5 D5:3 D5 E5:3 D5 G5:3 E5 D5:3 B4 A4:12 G4+B4+D5:8', d: 'G2:4 D3+B3:4 G2:4 D3+B3:4 C3:4 G3+E4:4 C3:4 G3+E4:4 G2:4 D3+B3:4 G2:4 D3+B3:4 D3:4 F#3+C4:4 D3:4 G2+D3+B3:8' },
+    trzmiel: { t: 'Lot trzmiela', k: 'Nikołaj Rimski-Korsakow', bpm: 148, g: ['E6 D#6 D6 C#6 D6 C#6 C6 B5 C6 B5 A#5 A5 G#5 G5 F#5 F5 E5 D#5 D5 C#5 D5 C#5 C5 B4 C5 B4 A#4 A4 G#4 A4 A#4 B4', TRZMIEL, przesun(TRZMIEL, 5), TRZMIEL, 'E5 F5 F#5 G5 G#5 A5 A#5 B5 C6 B5 A#5 B5 A5:6'].join(' '), d: 'E3+G#3+B3:2 R:30 ' + razy(8, 'E3:2 G#3+B3:2') + ' ' + razy(8, 'A3:2 C4+E4:2') + ' ' + razy(8, 'E3:2 G#3+B3:2') + ' E3:4 E3+G#3+B3:4 E3:4 A2+E3+C4:6', db: 'pizz' },
+    badinerie: { t: 'Badinerie', k: 'Johann Sebastian Bach', bpm: 108, g: 'B5:2 D6 B5 F#5:2 B5 F#5 D5:2 F#5 D5 B4:4 F#4 B4 D5 B4 C#5 B4 C#5 B4 A#4 C#5 E5 C#5 D5:2 B4:2 B5:2 D6 B5 F#5:2 B5 F#5 D5:2 F#5 D5 B4:4 F#4 B4 D5 B4 C#5 B4 C#5 B4 A#4 C#5 E5 C#5 B4:10', d: razy(2, razy(5, 'B2:2 F#3+B3+D4:2') + ' F#2:2 E3+A#3+C#4:2 F#2:2 E3+A#3+C#4:2 B2:2 F#3+B3+D4:2') + ' B2+F#3+D4:6' },
+    choral: { t: 'Jesus bleibet meine Freude', k: 'Johann Sebastian Bach', bpm: 66, g: 'R G4 A4 B4 D5 C5 C5 E5 D5 D5 G5 F#5 G5 D5 B4 G4 A4 B4 C5 D5 E5 D5 C5 B4 A4 B4 G4 F#4 G4 A4 D4 F#4 A4 C5 B4 A4 B4 G4 A4 B4 D5 C5 C5 E5 D5 D5 G5 F#5 G5 D5 B4 G4 A4 B4 E4 D5 C5 B4 A4 G4 D4 G4 F#4 G4:6', d: 'G2+B3 G3+B3 C3+G3 B2+G3 G2+B3 E3+B3 A2+E3 B2+G3 C3+E3 D3+A3 D3+F#3 D2+C4 G2+B3 G3+B3 C3+G3 B2+G3 G2+B3 E3+B3 C3+G3 D3+B3 D2+C4 G2+D3+B3'.split(' ').map((x, i) => x + (i < 21 ? ':3' : ':6')).join(' ') },
+    wesele: { t: 'Marsz weselny', k: 'Richard Wagner', bpm: 84, g: 'G4:4 C5:3 C5 C5:8 G4:4 D5:3 B4 C5:8 G4:4 C5:3 E5 G5:4 E5:3 C5 A4:4 D5:3 E5 C5:12', d: 'C3+G3+E4:16 C3+G3+E4:4 G2+G3+F4:4 C3+G3+E4:8 C3+G3+E4:16 F2+F3+C4:4 G2+F3+B3:4 C2+G3+E4:12' },
+    torreador: { t: 'Pieśń Torreadora', k: 'Georges Bizet', bpm: 118, g: 'C5:4 D5:3 C5 A4:4 A4:4 A4:3 G4 A4:3 A#4 A4:8 A#4:4 G4:3 C5 A4:8 F4:4 D4:3 G4 C4:8 C5:4 D5:3 C5 A4:4 A4:4 A4:3 G4 A4:3 A#4 A4:8 A#4:4 G4:3 C5 F4:12', d: razy(4, 'F2:4 A3+C4:4') + ' C3:4 G3+A#3:4 F2:4 A3+C4:4 G2:4 G3+B3:4 C3:4 G3+A#3:4 ' + razy(4, 'F2:4 A3+C4:4') + ' C3:4 G3+A#3:4 F2+A3+C4:12' },
+    kankan: { t: 'Kankan', k: 'Jacques Offenbach', bpm: 150, g: KANKAN + ' D5:2 D6:2 C#6:2 B5:2 A5:2 G5:2 F#5:2 E5:2 ' + KANKAN + ' D5:4 A5:4 D5:8', d: [...'DADDAADADADDAAD'].map(a => ({ D: 'D3:4 F#3+A3:4', A: 'A2:4 G3+C#4:4' })[a]).join(' ') + ' D3+F#3+A3:8' },
+    kalinka: { t: 'Kalinka', k: 'Iwan Łarionow', bpm: 84, g: [1, .85, .72, .6, .5].map(s => wolniej('E5:4 D5:2 B4 C5 D5:2 B4 C5 D5:2 C5 B4 A4:4', s)).join(' ') + ' A4+C5+E5:5', d: [1, .85, .72, .6, .5].map(s => wolniej('E3:2 G#3+B3:2 E3:2 G#3+B3:2 E3:2 G#3+B3:2 E3:2 G#3+B3:2 A2:2 A3+C4:2', s)).join(' ') + ' A2+A3+C4:5' },
+    wilhelm: { t: 'Uwertura „Wilhelm Tell”', k: 'Gioacchino Rossini', bpm: 146, g: razy(2, WILHELM) + ' R:2 G4+B4+D5:4', d: 'R:2 ' + [...'GGGDGGHGGGGDGGHG'].map(a => ({ G: razy(2, 'G3:2 B3+D4:2'), D: razy(2, 'D3:2 A3+C4:2'), H: 'G3:2 B3+D4:2 D3:2 A3+C4:2' })[a]).join(' ') + ' G3+B3+D4:4', bebny: 'galop' },
+    promenada: { t: 'Promenada', k: 'Modest Musorgski', bpm: 104, g: razy(2, PROMENADA) + ' A#4:8', d: 'R:44 G3+A#3+D4:4 F3+A3+C4:4 A#2+F3+D4:4 F3+A3+C4:4 A#2+F3+D4:4 F3+A3+C4:4 A#2+F3+D4:4 G2+D3+A#3:4 F3+A3+C4:4 C3+G3+D#4:4 F2+F3+A3+C4:4 A#2+F3+D4:8', db: 'puzon' },
+    zaratustra: { t: 'Tako rzecze Zaratustra', k: 'Richard Strauss', bpm: 82, g: 'C4:8 G4:8 C5:9 E5 D#5:14 C4:8 G4:8 C5:9 D#5 E5:16', d: 'C2+C3:25 C3+G3+E4 C3+G3+D#4:14 C2+C3:25 C3+G3+D#4 C3+G3+E4:16', db: 'organy', bum: [30, 31.5, 33, 34.5, 36, 37.5, 70, 71.5, 73, 74.5, 76, 77.5] },
+    labedz: { t: 'Łabędź', k: 'Camille Saint-Saëns', bpm: 88, g: razy(2, 'G4:4 F#4:4 B3:4 E4:4 D4:4 G3:4 A3:6 B3:2 C4:16').replace(/B3:2 C4:16$/, 'F#3:2 G3:12'), d: razy(2, 'G2:2 D3:2 B3:2 D4:2 B3:2 D3:2') + ' ' + razy(2, 'A2:2 E3:2 C4:2 E4:2 C4:2 E3:2') + ' ' + razy(2, 'G2:2 D3:2 B3:2 D4:2 B3:2 D3:2') + ' D3:2 A3:2 C4:2 F#4:2 G2:2 D3:2 B3:2 D4:6', db: 'harfa' },
+    marzenie: { t: 'Marzenie', k: 'Robert Schumann', bpm: 70, g: 'C4:4 F4:8 E4:2 F4:2 A4:2 C5:2 F5:8 E5:2 D5:2 C5:2 F5:2 G4:2 A4:2 A#4:2 D5:2 F4:2 G4:2 A4:2 C5:2 G4:10 E4:2 F4:10', d: 'R:4 F2+C3+A3:16 A2+F3+C4:16 G2+D3+A#3:8 C3+F3+A3:8 C3+E3+A#3:12 F2+C3+A3:10' },
+    jowisz: { t: 'Jowisz', k: 'Gustav Holst', bpm: 96, g: 'E4:2 G4:2 A4:6 C5:2 B4:3 G4 C5:2 D5:2 C5:4 B4:4 A4:2 B4:2 A4:4 G4:4 E4:8 E4:2 G4:2 A4:6 C5:2 B4:3 G4 C5:2 D5:2 E5:4 E5:4 E5:2 D5:2 C5:4 D5:4 C5:10', d: 'R:4 A2+E3+C4:8 E3+G3+B3:4 C3+G3+E4:8 G2+D3+B3:4 F3+A3+C4:8 C3+G3+E4:4 A2+E3+C4:12 A2+E3+C4:8 E3+G3+B3:4 C3+G3+E4:12 F2+C3+A3:8 G2+D3+B3:4 C3+G3+E4:10', db: 'smyczek' },
+    eroica: { t: 'III symfonia „Eroica”', k: 'Ludwig van Beethoven', bpm: 148, g: 'D#4+G4+A#4+D#5:3 R:9 D#4+G4+A#4+D#5:3 R:9 ' + EROICA + ' D#4:8 D4:4 C#4:16 D4:4 D#4:4 ' + EROICA + ' D#4:16', d: 'D#3+A#3:3 R:9 D#3+A#3:3 R:9 ' + razy(54, 'G3+A#3:2') + ' D#3+G3+A#3:16', db: 'smyczek' },
+    niespodzianka: { t: 'Symfonia „Niespodzianka”', k: 'Joseph Haydn', bpm: 88, krotko: .6, g: 'C4:2 C4:2 E4:2 E4:2 G4:2 G4:2 E4:4 F4:2 F4:2 D4:2 D4:2 B3:2 B3:2 G3:4 C4:2 C4:2 E4:2 E4:2 G4:2 G4:2 E4:4 C5:2 C5:2 F#4:2 F#4:2 G4:4 G3+B3+D4+G4:6', d: 'C3:4 C3:4 C3:4 C3:4 F3:4 F3:4 G2:4 G2:4 C3:4 C3:4 C3:4 C3:4 A2:4 D3:4 G2:4 G2+D3+G3+B3+D4+G4:6', bum: [60] },
+    granvals: { t: 'Gran Vals', k: 'Francisco Tárrega', bpm: 172, g: [GRANVALS, przesun(GRANVALS, 12), GRANVALS].join(' '), d: razy(3, 'B2:4 F#3+D4:4 F#3+D4:4 E3:4 G#3+D4:4 G#3+D4:4 A2:4 E3+C#4:4 E3+C#4:4 A2:4 E3+C#4:4 A2:4') },
+    scarborough: { t: 'Scarborough Fair', k: 'melodia dawna', bpm: 134, g: 'D4:8 D4:4 A4:8 A4:4 E4:6 F4:2 E4:4 D4:12 R:4 A4:4 C5:4 D5:8 C5:4 A4:4 B4:4 G4:4 A4:12 D4:8 A4:4 G4:8 F4:4 E4:4 D4:4 C4:4 D4:12', d: 'D3 A3 D4,D3 A3 F4,C3 G3 E4,D3 A3 D4,F3 A3 C4,D3 A3 D4,G3 B3 D4,A2 E3 A3,D3 A3 D4,C3 G3 E4,C3 G3 C4,D3 A3 D4'.split(/[, ]/).map(n => n + ':4').join(' ') },
+    amazing: { t: 'Amazing Grace', k: 'melodia tradycyjna', bpm: 88, g: 'G4:4 C5:8 E5:2 C5:2 E5:8 D5:4 C5:8 A4:4 G4:8 G4:4 C5:8 E5:2 C5:2 E5:8 D5:4 C5:12', d: 'R:4 C3+G3+E4:12 C3+G3+E4:12 F2+C3+A3:12 C3+G3+E4:12 C3+G3+E4:12 G2+D3+B3:12 C3+G3+E4:12' },
+    entertainer: { t: 'The Entertainer', k: 'Scott Joplin', bpm: 98, g: ENTERTAINER + 'C5:6 D4 D#4 E4 C5:2 E4 C5:2 E4 C5:7 A4 G4 F#4 A4 C5 E5:2 D5 C5 A4 D5:6 ' + ENTERTAINER + 'C5:8', d: 'R:2 ' + ['CCGC', 'CDDG', 'CCGC'].join('').split('').map(a => ({ C: 'C3:2 E3+G3:2 G2:2 E3+G3:2', G: 'G2:2 F3+B3:2 D3:2 F3+B3:2', D: 'D3:2 F#3+C4:2 A2:2 F#3+C4:2' })[a]).join(' '), db: 'fortepian' },
+    czterdziesta: { t: 'Symfonia g-moll', k: 'Wolfgang Amadeus Mozart', bpm: 180, g: razy(3, 'D#5:2 D5:2 D5:4') + ' A#5:4 R:4 A#5:2 A5:2 G5:4 G5:2 F5:2 D#5:4 D#5:2 D5:2 C5:4 C5:4 R:4 ' + razy(3, 'D5:2 C5:2 C5:4') + ' A5:4 R:4 A5:2 G5:2 F#5:4 F#5:2 D#5:2 D5:4 D5:2 C5:2 A#4:4 A#4:10', d: razy(18, 'G3+A#3+D4:2') + ' ' + razy(14, 'G3+C4+D#4:2') + ' ' + razy(22, 'F#3+C4+D4:2') + ' G3+A#3+D4:2 G3+A#3+D4:2 G3+A#3+D4:2 G3+A#3+D4:2 G2+D3+A#3:12', db: 'smyczek' },
+    gymnopedia: { t: 'Gymnopedia nr 1', k: 'Erik Satie', bpm: 106, g: 'R:28 F#5:4 A5:4 G5:4 F#5:4 C#5:4 B4:4 C#5:4 D5:4 A4:12 F#4:24', d: razy(4, 'G2:4 B3+D4+F#4:8 D2:4 A3+C#4+F#4:8') },
+    wieszczka: { t: 'Taniec Cukrowej Wieszczki', k: 'Piotr Czajkowski', bpm: 96, g: WIESZCZKA + ' B4:4 R:2 G4 E4 G4:2 F#4:2 C5:2 B4:2 G5 G5 G5:2 F#5 F#5 F#5:2 E5 E5 E5:2 D#5 F#5 E5 F#5 D#5:4 ' + WIESZCZKA + ' E5+G5:6', d: razy(4, 'E3:2 G3+B3:2 E3:2 G3+B3:2') + ' E3:2 G3+B3:2 E3:2 G3+B3:2 E3:2 G3+B3:2 E3:2 G3+B3:2 F#3:2 A#3+E4:2 F#3:2 A#3+E4:2 B2:2 F#3+D#4:2 B2:2 F#3+D#4:2 ' + razy(3, 'E3:2 G3+B3:2 E3:2 G3+B3:2') + ' E3:2 G3+B3:2 E3+G3+B3:6', db: 'pizz' },
+    kotek: { t: 'Wlazł kotek na płotek', k: 'melodia dawna', bpm: 112, g: 'G4:4 E4:4 E4:4 F4:4 D4:4 D4:4 C4:2 E4:2 G4:8 G4:4 E4:4 E4:4 F4:4 D4:4 D4:4 C4:2 E4:2 C4:10', d: [WALC('C3', 'E3+G3'), WALC('G2', 'F3+B3'), WALC('C3', 'E3+G3'), WALC('C3', 'E3+G3'), WALC('G2', 'F3+B3'), 'C3+E3+G3:14'].join(' ') },
+    jakub: { t: 'Panie Janie', k: 'melodia dawna', bpm: 144, g: JAKUB, d: 'R:32 ' + przesun(JAKUB, -12) },
+    wariacje: { t: 'Wariacje „Ah, vous dirai-je, maman”', k: 'Wolfgang Amadeus Mozart', bpm: 118, g: 'C5:4 C5:4 G5:4 G5:4 A5:4 A5:4 G5:8 F5:4 F5:4 E5:4 E5:4 D5:4 D5:4 C5:8 D5 C5 B4 C5 B4 C5 B4 C5 A5 G5 F#5 G5 F#5 G5 F#5 G5 G#5 A5 C6 B5 D6 C6 B5 A5 A5 G5 E6 D6 C6 B5 A5 G5 G5 F5 D6 C6 B5 A5 G5 F5 F5 E5 C6 B5 A5 G5 F5 E5 E5 D5 A5 G5 F5 E5 D5 B4 C5:8', d: razy(2, 'C3:4 C4:4 E4:4 C4:4 F4:4 C4:4 E4:4 C4:4 D4:4 B3:4 C4:4 A3:4 F3:4 G3:4 C3:8') },
+    swinglow: { t: 'Swing Low, Sweet Chariot', k: 'melodia tradycyjna', bpm: 112, g: 'A4:6 F4:10 A4:2 F4:4 F4:2 D4:2 C4:6 F4:2 F4:2 F4:3 F4 A4:2 C5:6 C5:12 R:4 A4:6 F4:10 A4:2 F4:4 F4:2 D4:2 C4:6 F4:2 F4:2 F4:3 F4 A4:4 G4:4 F4:12', d: ['F2 A3+C4 C3 A3+C4', 'A#2 A#3+D4 F2 A3+C4', 'F2 A3+C4 C3 A3+C4', 'C3 G3+A#3 G2 G3+A#3', 'F2 A3+C4 C3 A3+C4', 'A#2 A#3+D4 F2 A3+C4', 'C3 A3+C4 C3 G3+A#3'].join(' ').split(' ').map(n => n + ':4').join(' ') + ' F2+A3+C4:12', db: 'fortepian', bebny: 'swing' }
 };
+// Każdy instrument ma trzy utwory, w danym miesiącu dla wszystkich ten sam numer. Liczba po nazwie przesuwa melodię o tyle półtonów.
+const UTWORY = {
+    skrzypce: ['wiosna', 'humoreska', 'trzmiel'], altowka: ['nocna', 'czterdziesta', 'largo'], wiolonczela: ['suita', 'labedz', ['marzenie', -12]], kontrabas: ['mahler', ['grota', -12], ['eroica', -12]],
+    bas: ['kanonBas', ['grota', -12], ['niespodzianka', -12]], gitara: ['greensleeves', 'granvals', 'scarborough'], harfa: ['weltawa', 'choral', ['scarborough', 12]], klawesyn: ['menuet', 'turecki', 'preludium'],
+    organy: ['toccata', 'choral', 'wesele'], akordeon: ['dunaj', 'kankan', 'kalinka'], fortepian: ['elizy', 'nokturn', 'ksiezyc'], flet: ['poranek', 'badinerie', ['scarborough', 12]], klarnet: ['kolysanka', ['trzmiel', -12], 'entertainer'],
+    oboj: ['jezioro', 'gymnopedia', 'greensleeves'], fagot: ['grota', ['niespodzianka', -12], ['kankan', -24]], saksofon: ['bolero', 'amazing', 'entertainer'], trabka: [['wilhelm', 5], 'promenada', 'zaratustra'], puzon: ['walkirie', ['torreador', -12], ['jowisz', -12]],
+    waltornia: ['largo', 'eroica', 'jowisz'], perkusja: ['rytmBolera', 'wieszczka', ['wilhelm', 12]], spiew: ['oda', 'torreador', 'amazing'], lutnictwo: ['kaprys', 'greensleeves', 'wiosna'], dyrygentura: ['piata', 'czterdziesta', 'niespodzianka'],
+    realizator: ['preludium', 'gymnopedia', 'wieszczka'], rytmika: ['jakub', 'kotek', 'wariacje'], jazz: ['saints', 'entertainer', 'swinglow'], nuty: ['kanon', 'elizy', 'wariacje']
+};
+// Klasy jazzowe grają standardy sprzed wieku, niskie instrumenty o oktawę lub dwie niżej.
+const NIZEJ_W_JAZZIE = { bas: -24, kontrabas: -24, fagot: -24, wiolonczela: -12, puzon: -12, waltornia: -12, flet: 12 };
+function utworMiesiaca(nazwa, m, rok) {
+    const id = rozpoznajInstrument(nazwa), jazz = usunPolskieZnaki(nazwa).includes('jazz'), wpis = [].concat((jazz ? UTWORY.jazz : UTWORY[id] || UTWORY.nuty)[(m + rok) % 3]);
+    return { ...MELODIE[wpis[0]], o: (wpis[1] || 0) + (jazz ? NIZEJ_W_JAZZIE[id] || 0 : 0) };
+}
 // Barwy różnią się głośnością, więc każdy utwór dostaje własną poprawkę.
-const GLOSNOSC = { akordeon: 1.5, fagot: 1.7, flet: .62, fortepian: .65, gitara: 1.5, harfa: 1.8, klawesyn: 1.9, organy: 1.4, puzon: 1.5, saksofon: 1.6, trabka: 1.9, perkusja: 1.5, dyrygentura: .75, realizator: .85, nuty: .75 };
+const GLOSNOSC = { akordeon: 1.5, fagot: 1.7, flet: .62, fortepian: .65, gitara: 1.5, harfa: 1.8, klawesyn: 1.9, organy: 1.4, puzon: 1.5, saksofon: 1.6, trabka: 1.9, perkusja: 1.5, dyrygentura: .75, realizator: .85, rytmika: .55, jazz: .55, nuty: .6 };
 const POLTONY = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
 const naMidi = n => 12 * (+n.slice(-1) + 1) + POLTONY[n[0]] + (n[1] === '#' ? 1 : 0);
-const czytajNuty = zapis => { let t = 0; return zapis.trim().split(/\s+/).map(x => { const [n, d = '1'] = x.split(':'), w = { t, d: +d, m: n === 'R' ? [] : n.split('+').map(naMidi) }; t += +d; return w; }); };
+const czytajNuty = (zapis, o = 0) => { let t = 0; return zapis.trim().split(/\s+/).map(x => { const [n, d = '1'] = x.split(':'), w = { t, d: +d, m: n === 'R' ? [] : n.split('+').map(y => naMidi(y) + o) }; t += +d; return w; }); };
 
 function obudzDzwiek() {
     if (!dzwiek.wl) return false;
@@ -586,14 +651,59 @@ function uciszMuzyke(czas = .9) {
     if (!g) return;
     clearInterval(g.zegar); const t = dzwiek.ctx.currentTime;
     g.szyna.gain.cancelScheduledValues(t); g.szyna.gain.setTargetAtTime(0, t, czas / 4);
+    if (g.rodzaj === 'plik') { clearTimeout(dzwiek.plik.pauza); dzwiek.plik.pauza = setTimeout(zatrzymajPlik, czas * 1500); return; }
     g.zrodla.forEach(z => { try { z.stop(t + czas * 1.5); } catch (e) { /* Już wybrzmiało. */ } }); setTimeout(() => g.szyna.disconnect(), czas * 2500);
 }
 function nowaMuzyka(rodzaj, sila) {
     uciszMuzyke(); const szyna = dzwiek.ctx.createGain(); szyna.gain.value = sila; szyna.connect(dzwiek.muzyka);
     return dzwiek.grane = { rodzaj, szyna, zrodla: [] };
 }
+// Niespodzianka: w czterech na dziesięć otwarć w tle leci muzyka.mp3 zamiast syntezatora. Plik pobiera się dopiero po wylosowaniu.
+const SZANSA_PLIKU = .4, GLOSNOSC_PLIKU = .85;
+let probneTlo = '';
+function przygotujPlik() {
+    if (dzwiek.plik) return dzwiek.plik;
+    const c = dzwiek.ctx, a = new Audio(), komp = c.createDynamicsCompressor(), szyna = c.createGain(), ustep = c.createGain();
+    a.preload = 'auto'; a.loop = true; a.src = 'muzyka.mp3';
+    // Nagranie ma bardzo ciche i głośne miejsca, więc najpierw się je wyrównuje.
+    komp.threshold.value = -42; komp.knee.value = 12; komp.ratio.value = 5; komp.attack.value = .03; komp.release.value = .6;
+    szyna.gain.value = 0;
+    c.createMediaElementSource(a).connect(komp); komp.connect(szyna); szyna.connect(ustep); ustep.connect(dzwiek.glowna);
+    const p = dzwiek.plik = { a, szyna, ustep, chce: false, pauza: 0 };
+    a.onerror = () => { if (dzwiek.plik === p) brakPliku(); };
+    return p;
+}
+// Bez pliku albo bez internetu wraca zwykły podkład.
+function brakPliku() {
+    const gral = dzwiek.grane && dzwiek.grane.rodzaj === 'plik'; if (gral) dzwiek.grane = null;
+    clearTimeout(dzwiek.plik.pauza); dzwiek.plik.szyna.disconnect(); dzwiek.plik = null;
+    if (wr) { wr.plik = false; if (gral) grajPodklad(wr.m); }
+}
+function puscPlik() {
+    const p = dzwiek.plik; if (!p) return;
+    p.chce = true; clearTimeout(p.pauza);
+    const obietnica = p.a.play(); if (!obietnica) return;
+    obietnica.then(() => { if (!p.chce) p.a.pause(); }).catch(e => {
+        // Telefon potrafi wymagać dotknięcia ekranu, zanim zagra plik.
+        if (e.name === 'NotAllowedError') document.addEventListener('pointerup', () => { if (p.chce && wr) puscPlik(); }, { once: true });
+    });
+}
+function zatrzymajPlik() { const p = dzwiek.plik; if (p) { p.chce = false; p.a.pause(); } }
+function grajPlik(moc) {
+    const p = przygotujPlik(), t = dzwiek.ctx.currentTime, gra = dzwiek.grane && dzwiek.grane.rodzaj === 'plik';
+    if (!gra) { uciszMuzyke(); dzwiek.grane = { rodzaj: 'plik', szyna: p.szyna, zrodla: [] }; puscPlik(); }
+    p.szyna.gain.cancelScheduledValues(t); p.szyna.gain.setTargetAtTime(GLOSNOSC_PLIKU * moc, t, gra ? .4 : .9);
+}
+// Na czas głośnego efektu muzyka schodzi w dół, a potem sama wraca.
+const USTEP = { brawo: 1, pudlo: .7, werbel: 1.7, odslona: 1.8, rozdarcie: .6, karta: 1, winda: 1, oklaski: 3.5, strojenie: 3 };
+function przyciszPlik(nazwa) {
+    if (!USTEP[nazwa] || !dzwiek.grane || dzwiek.grane.rodzaj !== 'plik') return;
+    const g = dzwiek.plik.ustep.gain, t = dzwiek.ctx.currentTime;
+    g.cancelScheduledValues(t); g.setTargetAtTime(.4, t, .05); g.setTargetAtTime(1, t + USTEP[nazwa], .5);
+}
 function grajPodklad(m, moc = 1) {
     if (!slychac()) return;
+    if (wr && wr.plik) { grajPlik(moc); return; }
     if (dzwiek.grane && dzwiek.grane.rodzaj === 'podklad') { dzwiek.grane.szyna.gain.setTargetAtTime(.34 * moc, dzwiek.ctx.currentTime, .4); return; }
     const T = TEMATY[m], g = nowaMuzyka('podklad', .34 * moc), krok16 = 15 / PODKLADY[m][1], akordy = akordyPodkladu(m), puls = PULS[m % 3], motyw = MOTYWY[Math.floor(m / 2) % 3];
     const barwa = ['pizz', 'gitara', 'marimba'].includes(T.barwa) ? 'rodos' : T.barwa === 'fortepian' ? 'dzwonki' : T.barwa;
@@ -628,13 +738,19 @@ function grajPodklad(m, moc = 1) {
     planuj(); g.zegar = setInterval(planuj, 120);
 }
 // Utwór instrumentu. Zwraca listę chwil (w sekundach), żeby rysunek mógł grać razem z melodią.
-function chwileUtworu(id) { const u = UTWORY[id] || UTWORY.nuty, j = 15 / u.bpm; return czytajNuty(u.g).filter(n => n.m.length).map(n => n.t * j); }
-function grajUtwor(id, sila = 1) {
+function chwileUtworu(u) { const j = 15 / u.bpm; return czytajNuty(u.g).filter(n => n.m.length).map(n => n.t * j); }
+function grajUtwor(u, id, sila = 1) {
     if (!slychac()) return;
-    const u = UTWORY[id] || UTWORY.nuty, j = 15 / u.bpm, start = dzwiek.ctx.currentTime + .08, g = nowaMuzyka('utwor', .55 * sila * (GLOSNOSC[id] || 1)), glos = GLOS_INSTRUMENTU[id] || 'fortepian';
-    const nuty = czytajNuty(u.g), koniec = nuty[nuty.length - 1], dlugosc = koniec.t + koniec.d;
+    if (wr) wr.zagrane = true;
+    const j = 15 / u.bpm, start = dzwiek.ctx.currentTime + .08, popr = GLOSNOSC[id] || 1, g = nowaMuzyka('utwor', .55 * sila * popr), glos = GLOS_INSTRUMENTU[id] || 'fortepian';
+    const nuty = czytajNuty(u.g, u.o), koniec = nuty[nuty.length - 1], dlugosc = koniec.t + koniec.d;
     nuty.forEach(n => n.m.forEach(m => g.zrodla.push(...ton(glos, m, start + n.t * j, n.d * j * (u.krotko || .96), .5 / Math.sqrt(n.m.length), g.szyna))));
-    if (u.d) czytajNuty(u.d).filter(n => n.t < dlugosc).forEach(n => n.m.forEach(m => g.zrodla.push(...ton(u.db || (glos === 'fortepian' || glos === 'gitara' || glos === 'harfa' || glos === 'organy' || glos === 'klawesyn' || glos === 'akordeon' ? glos : 'fortepian'), m, start + n.t * j, n.d * j, .24 / Math.sqrt(n.m.length), g.szyna))));
+    const barwaD = u.db || (['fortepian', 'gitara', 'harfa', 'organy', 'klawesyn', 'akordeon', 'rodos'].includes(glos) ? glos : 'fortepian'), silaD = barwaD === glos ? .24 : .24 / Math.max(1, popr);
+    if (u.d) czytajNuty(u.d, u.o % 12).filter(n => n.t < dlugosc).forEach(n => n.m.forEach(m => g.zrodla.push(...ton(barwaD, m, start + n.t * j, n.d * j, silaD / Math.sqrt(n.m.length), g.szyna))));
+    const bij = (rodzaj, t, sila2) => { if (t < dlugosc) g.zrodla.push(beben(rodzaj, start + t * j, sila2 / Math.max(1, popr), g.szyna)); };
+    if (u.bebny === 'swing') for (let t = 0; t < dlugosc; t += 8) { bij('k', t, .35); bij('h', t, .5); bij('h', t + 4, .7); bij('w', t + 4, .16); bij('h', t + 6.667, .5); }
+    if (u.bebny === 'galop') for (let t = 2; t < dlugosc; t += 4) { bij('k', t, .4); bij('w', t + 2, .22); bij('w', t + 3, .22); }
+    (u.bum || []).forEach(t => { bij('k', t, .65); bij('w', t, .35); });
     // Rytm werbla z „Bolera”: ósemki na przemian z triolami szesnastek.
     if (u.bebny === 'bolero') { let t = 0; const wzor = 'o3o3ooo3o333'; while (t < dlugosc) { for (const w of wzor) { if (w === 'o') g.zrodla.push(beben('w', start + t * j, .5, g.szyna)); else for (let i = 0; i < 3; i++) g.zrodla.push(beben('w', start + (t + i * 2 / 3) * j, .3, g.szyna)); t += 2; } } }
 }
@@ -669,12 +785,12 @@ const EFEKTY = {
     strojenie: () => { const t = dzwiek.ctx.currentTime; [[69, 'oboj', 0], [57, 'smyczek', .5], [69, 'smyczek', .7], [64, 'smyczek', 1.1], [76, 'smyczek', 1.3], [62, 'smyczek', 1.6], [81, 'flet', 1.5]].forEach(([n, b, po]) => ton(b, n, t + po, 3.1 - po, .13, dzwiek.efekty)); },
     oklaski: () => { const t = dzwiek.ctx.currentTime; for (let i = 0; i < 130; i++) { const p = Math.random(); szum({ od: 900 + Math.random() * 1500, dl: .05, sila: .12 * Math.sin(Math.PI * Math.min(1, p * 1.05)) + .02, q: 1.6, kiedy: t + p * 4 }); } }
 };
-function efekt(nazwa, ...a) { if (!slychac() || dzwiek.ctx.state !== 'running') return; try { EFEKTY[nazwa](...a); } catch (e) { /* Dźwięk to dodatek, nie może zatrzymać podsumowania. */ } }
+function efekt(nazwa, ...a) { if (!slychac() || dzwiek.ctx.state !== 'running') return; try { przyciszPlik(nazwa); EFEKTY[nazwa](...a); } catch (e) { /* Dźwięk to dodatek, nie może zatrzymać podsumowania. */ } }
 function pokazGuzikDzwieku() { const b = document.querySelector('.wr-glos'); b.setAttribute('aria-pressed', dzwiek.wl); b.setAttribute('aria-label', dzwiek.wl ? 'Wyłącz dźwięk' : 'Włącz dźwięk'); }
 function ustawDzwiek(tak) {
     if (!tak && dzwiek.ctx) { uciszMuzyke(.1); dzwiek.ctx.suspend(); }
     dzwiek.wl = tak; localStorage.setItem('posm_dzwiek', tak ? '1' : '0'); pokazGuzikDzwieku();
-    if (tak && obudzDzwiek() && wr && wr.nr >= 0) { const e = wr.ekrany[wr.nr]; if (e.muzyka === 'wlasna') grajUtwor(wr.instrument); else muzykaEkranu(e); }
+    if (tak && obudzDzwiek() && wr && wr.nr >= 0) { const e = wr.ekrany[wr.nr]; if (e.id === 'utwor' && !wr.zagrane) grajUtwor(wr.utwor, wr.instrument); else if (e.muzyka !== 'cisza') grajPodklad(wr.m, e.cicho ? .45 : 1); }
 }
 window.przelaczDzwiek = () => ustawDzwiek(!dzwiek.wl);
 
@@ -868,22 +984,25 @@ function wiekCwiczeniowy(d, ileDni) {
 // ===== Dodatkowe ekrany podsumowania =====
 const TEMPA = [[1, 'Largo'], [4, 'Adagio'], [7, 'Andante'], [10, 'Moderato'], [13, 'Allegro'], [16, 'Vivace'], [20, 'Presto'], [25, 'Prestissimo']];
 const KSZTALT_KLUCZA = '<circle cx="60" cy="52" r="38" fill="none" stroke="currentColor" stroke-width="18"/><path d="M60 92V232M60 226H100M60 190H88" stroke="currentColor" stroke-width="18" stroke-linecap="round" fill="none"/>';
-const CZESCI_SZKOLY = [['1 piętro', () => saleIIst], ['Parter', () => saleIst], ['Sale jazzowe', () => saleJazz]];
+const CZESCI_SZKOLY = [['1 piętro', () => saleIIst], ['Parter', () => saleIst], ['Sale jazzowe', () => saleJazz]];
 function noweEkrany(d, w) {
-    const { m, rok, imie, instrument, lista, ileDni, top, godzin, duzo, dniMiesiaca } = w, u = UTWORY[instrument] || UTWORY.nuty, E = {}, maksDnia = Math.max(...Object.values(d.dni)), rekordowy = +Object.keys(d.dni).find(k => d.dni[k] === maksDnia).slice(1);
+    const { m, rok, imie, instrument, lista, ileDni, top, godzin, duzo, dniMiesiaca } = w, u = utworMiesiaca(probnyInstrument || String(zalogowanyUczen.instrument || ''), m, rok), E = {}, maksDnia = Math.max(...Object.values(d.dni)), rekordowy = +Object.keys(d.dni).find(k => d.dni[k] === maksDnia).slice(1);
     const nazwaInstrumentu = String(probnyInstrument || zalogowanyUczen.instrument || '').trim();
 
     // --- Początek: zamek i obsada
-    E.zamek = { id: 'zamek', tlo: 'var(--m6)', tusz: 'var(--t6)', pismo: 'Unbounded', czas: 0, muzyka: 'cisza', html: `<button type="button" class="zamek" aria-label="Przekręć klucz"><svg viewBox="0 0 240 400" aria-hidden="true"><rect x="45" y="8" width="150" height="236" rx="44" fill="var(--t6)"/><circle cx="120" cy="104" r="26" fill="var(--m3)"/><path d="M107 120h26l12 66h-50z" fill="var(--m3)"/><g class="klucz-w-zamku" color="var(--m2)"><g transform="translate(180 392) rotate(180)">${KSZTALT_KLUCZA}</g></g></svg></button><h2 class="duzy">Otwórz ${MIESIACE[m]}</h2><p class="pozniej" style="--po:.900s">Stuknij klucz.</p>`,
+    // Klucz wchodzi w kłódkę od spodu: wszystko powyżej krawędzi dziurki chowa się w środku.
+    E.zamek = { id: 'zamek', tlo: 'var(--m6)', tusz: 'var(--t6)', pismo: 'Unbounded', czas: 0, muzyka: 'cisza', html: `<button type="button" class="zamek" aria-label="Przekręć klucz"><svg viewBox="0 0 240 436" aria-hidden="true"><defs><clipPath id="w-dziurce"><path d="M-60 219H83A37 11 0 0 1 157 219H300V700H-60Z"/></clipPath></defs><path class="palak" d="M74 112V70a46 46 0 0 1 92 0V180" fill="none" stroke="var(--t6)" stroke-width="22"/><rect x="36" y="98" width="168" height="140" rx="36" fill="var(--t6)"/><ellipse cx="120" cy="219" rx="37" ry="11" fill="var(--m6)"/><g clip-path="url(#w-dziurce)"><g class="klucz-w-zamku" color="var(--m2)"><path d="M120 258V354M120 268H96M120 292H102" stroke="currentColor" stroke-width="16" stroke-linecap="round" fill="none"/><circle cx="120" cy="388" r="28" fill="none" stroke="currentColor" stroke-width="16"/></g></g></svg></button><h2 class="duzy">Otwórz ${MIESIACE[m]}</h2><p class="pozniej" style="--po:.900s">Stuknij klucz.</p>`,
         start: el => {
-            const g = el.querySelector('.zamek'), klucz = el.querySelector('.klucz-w-zamku'), stan = wr; let ruszony = false;
+            const g = el.querySelector('.zamek'), klucz = el.querySelector('.klucz-w-zamku'), palak = el.querySelector('.palak'), stan = wr; let ruszony = false, krok = 0;
             const otworz = () => {
-                if (ruszony) return; ruszony = true; g.classList.add('otwierany'); el.querySelector('.pozniej').innerText = 'Klik.';
-                klatki(el, 1900, p => {
-                    const a = lagodnie(odcinek(p, 0, .4)), b = lagodnie(odcinek(p, .48, .78));
-                    klucz.style.transform = `translateY(${-108 * a}px) scale(${1 - .28 * a}) rotate(${90 * b}deg)`;
-                    if (p >= .4 && !g.dataset.w) { g.dataset.w = 1; efekt('tyk', 1); zadrzyj(20); }
-                    if (p >= .76 && !g.dataset.k) { g.dataset.k = 1; efekt('odslona'); zadrzyj([30, 40, 80]); }
+                if (ruszony) return; ruszony = true; g.classList.add('otwierany');
+                // Oba ząbki stukają po drodze, potem obrót i pałąk odskakuje.
+                const chwile = [[.14, () => efekt('tyk', 1)], [.24, () => efekt('tyk', 1)], [.38, () => { efekt('pstryk'); zadrzyj(20); }], [.7, () => { efekt('odslona'); zadrzyj([30, 40, 80]); el.querySelector('.pozniej').innerText = 'Klik.'; }]];
+                klatki(el, 2600, p => {
+                    const a = lagodnie(odcinek(p, 0, .38)), b = lagodnie(odcinek(p, .46, .68)), c = odcinek(p, .69, .84), obrot = Math.cos(b * Math.PI);
+                    klucz.style.transform = `translateY(${(-127 * a).toFixed(1)}px) scaleX(${(Math.abs(obrot) < .16 ? .16 * (obrot < 0 ? -1 : 1) : obrot).toFixed(3)})`;
+                    palak.style.transform = `translateY(${(-34 * (1 - Math.pow(1 - c, 3)) * (1 + .25 * Math.sin(c * Math.PI))).toFixed(1)}px)`;
+                    while (krok < chwile.length && p >= chwile[krok][0]) chwile[krok++][1]();
                     if (p === 1 && wr === stan) { stan.punkt = [50, 32]; pokazEkranPodsumowania(stan.nr + 1); }
                 });
             };
@@ -894,18 +1013,15 @@ function noweEkrany(d, w) {
 
     E.obsada = { id: 'obsada', tlo: 'var(--noc)', tusz: '#fff', pismo: 'Abril Fatface', czas: 9500, pada: true, html: `<p class="maly">Samorząd Solnej przedstawia</p><dl class="napisy">${[['W roli głównej', imie], nazwaInstrumentu ? ['Na scenie', nazwaInstrumentu] : null, ['Muzyka', `${u.k}, ${u.t}`], ['Czas akcji', `${MIESIACE[m]} ${rok}`], ['Zdjęcia', `${ileDni} ${odmiana(ileDni, 'dzień', 'dni', 'dni')} zdjęciowych`]].filter(Boolean).map(([a, b], i) => `<div style="--i:${i}"><dt>${a}</dt><dd>${ucieczkaHtml(b)}</dd></div>`).join('')}</dl>` };
 
-    // --- Instrument gra swój utwór, a rysunek rusza się razem z melodią
-    E.utwor = { id: 'utwor', tlo: 'var(--m5)', tusz: 'var(--t5)', pismo: 'Shrikhand', czas: Math.max(9500, Math.min(19000, (chwileUtworu(instrument).pop() + 2) * 1000)), muzyka: 'wlasna', html: `<button type="button" class="koncert" aria-label="Zagraj jeszcze raz"><svg viewBox="0 0 360 170" aria-hidden="true">${RYSUNKI[instrument]()}</svg></button><p class="maly">Teraz solo dla Ciebie</p><h2 class="duzy">${u.t}</h2><p class="pozniej" style="--po:1.400s">${duzaLitera(u.k)}. Stuknij rysunek, żeby zagrać od początku.</p>`,
+    // --- Instrument gra swój utwór, tylko tutaj i tylko raz, a rysunek rusza się razem z melodią
+    E.utwor = { id: 'utwor', tlo: 'var(--m5)', tusz: 'var(--t5)', pismo: 'Shrikhand', czas: Math.max(9500, Math.min(22000, (chwileUtworu(u).pop() + 2.4) * 1000)), muzyka: 'wlasna', html: `<div class="koncert" aria-hidden="true"><svg viewBox="0 0 360 170">${RYSUNKI[instrument]()}</svg></div><p class="maly">Teraz solo dla Ciebie</p><h2 class="duzy">${u.t}</h2><p class="pozniej" style="--po:1.400s">${duzaLitera(u.k)}</p>`,
         start: el => {
-            const g = [...el.querySelectorAll('.gra')], chwile = chwileUtworu(instrument); let proba = 0;
-            const graj = () => {
-                const moja = ++proba; let n = 0; grajUtwor(instrument);
-                klatki(el, 20000, p => {
-                    if (moja !== proba || bezRuchu.matches || wr.szybko) return;
-                    while (n < chwile.length && chwile[n] <= p * 20) { if (g.length) rusz(g[n % g.length]); if (n % 2 === 0) nutka(el, n); n++; }
-                });
-            };
-            el.querySelector('.koncert').onclick = graj; graj();
+            const g = [...el.querySelectorAll('.gra')], chwile = chwileUtworu(u); let n = 0;
+            wr.zagrane = false; grajUtwor(u, instrument);
+            klatki(el, 20000, p => {
+                if (bezRuchu.matches || wr.szybko) return;
+                while (n < chwile.length && chwile[n] <= p * 20) { if (g.length) rusz(g[n % g.length]); if (n % 2 === 0) nutka(el, n); n++; }
+            });
         } };
 
     // --- Ile to jest w innych jednostkach
@@ -914,14 +1030,17 @@ function noweEkrany(d, w) {
 
     // --- Poziom jak w grze
     const poziom = 1 + Math.floor(Math.sqrt(d.minuty / 15)), prog1 = 15 * (poziom - 1) ** 2, prog2 = 15 * poziom ** 2, tempo = TEMPA.filter(t => t[0] <= poziom).pop()[1];
-    E.poziom = { id: 'poziom', tlo: 'var(--d4)', tusz: '#fff', pismo: 'Bungee', czas: 10000, html: `<ol class="drabina" aria-hidden="true">${TEMPA.map((x, i) => `<li style="--i:${i}" class="${x[1] === tempo ? 'tu' : x[0] < poziom ? 'zaliczone' : ''}">${x[1]}</li>`).join('')}</ol><p class="maly">Zdobyty poziom</p><h2 class="olbrzym" style="--n:3"><span class="nr-poziomu">${poziom}</span></h2><div class="pasek-poziomu"><i></i></div><p class="pozniej" style="--po:4.600s">Twoje tempo to ${tempo}. Do poziomu ${poziom + 1} ${odmiana(prog2 - d.minuty, 'brakuje', 'brakują', 'brakuje')} ${czasSlownie(prog2 - d.minuty)}.</p>`,
+    E.poziom = { id: 'poziom', tlo: 'var(--d4)', tusz: '#fff', pismo: 'Bungee', czas: 11500, html: `<ol class="drabina" aria-hidden="true">${TEMPA.map((x, i) => `<li style="--i:${i}">${x[1]}</li>`).join('')}</ol><p class="maly">Zdobyty poziom</p><h2 class="olbrzym" style="--n:3"><span class="nr-poziomu">${poziom}</span></h2><div class="pasek-poziomu"><i></i></div><p class="pozniej" style="--po:6.200s">Twoje tempo to ${tempo}. Do poziomu ${poziom + 1} ${odmiana(prog2 - d.minuty, 'brakuje', 'brakują', 'brakuje')} ${czasSlownie(prog2 - d.minuty)}.</p>`,
         start: el => {
-            const nr = el.querySelector('.nr-poziomu'), pasek = el.querySelector('.pasek-poziomu i'), cel = poziom - 1 + (d.minuty - prog1) / (prog2 - prog1); let byl = 0;
-            klatki(el, 3600, p => {
-                const v = cel * (1 - Math.pow(1 - p, 2.2)), l = p === 1 ? poziom : Math.floor(v) + 1; pasek.style.transform = `scaleX(${(p === 1 ? cel % 1 : v % 1).toFixed(3)})`;
-                if (l !== byl) { byl = l; nr.innerText = l; if (p > 0) efekt('puk', l); if (!bezRuchu.matches) nr.animate([{ transform: 'scale(1.35)' }, { transform: 'none' }], { duration: 260, easing: 'ease-out' }); }
+            const nr = el.querySelector('.nr-poziomu'), pasek = el.querySelector('.pasek-poziomu i'), szczeble = [...el.querySelectorAll('.drabina li')], cel = poziom - 1 + (d.minuty - prog1) / (prog2 - prog1); let byl = 0, bylo = -1;
+            // Tempa zapalają się od dołu, razem z licznikiem: Largo, Adagio i coraz wyżej.
+            nr.innerText = 1;
+            klatki(el, 4800, p => {
+                const v = cel * (1 - Math.pow(1 - p, 1.5)), l = p === 1 ? poziom : Math.floor(v) + 1, t = TEMPA.filter(x => x[0] <= l).length - 1; pasek.style.transform = `scaleX(${(p === 1 ? cel % 1 : v % 1).toFixed(3)})`;
+                if (l !== byl) { byl = l; nr.innerText = l; if (p > 0 && t === bylo) efekt('tyk', 1); if (!bezRuchu.matches) nr.animate([{ transform: 'scale(1.3)' }, { transform: 'none' }], { duration: 260, easing: 'ease-out' }); }
+                if (t !== bylo) { bylo = t; if (p > 0) efekt('puk', t); szczeble.forEach((s, i) => { s.classList.toggle('tu', i === t); s.classList.toggle('zaliczone', i < t); }); }
                 if (p === 1) efekt('brawo');
-            }, 700);
+            }, 900);
         } };
 
     // --- Puls miesiąca: każdy dzień z ćwiczeniem to jedno uderzenie
@@ -937,17 +1056,31 @@ function noweEkrany(d, w) {
 
     // --- Winda: na którym piętrze jest najwięcej minut
     const pietra = CZESCI_SZKOLY.map(([n, f]) => { const zb = f(); return [n, lista.filter(x => zb.includes(x.nr)).reduce((a, x) => a + x.min, 0)]; }), sumaP = lista.reduce((a, x) => a + x.min, 0) || 1, naP = pietra.reduce((a, p, i) => p[1] > pietra[a][1] ? i : a, 0);
-    if (duzo && lista.length >= 4 && pietra[naP][1]) E.winda = { id: 'winda', tlo: 'var(--d1)', tusz: 'var(--l1)', pismo: 'Righteous', czas: 10000, html: `<h2 class="duzy">Gdzie staje Twoja winda?</h2><div class="budynek" style="--cel:${naP}">${pietra.map(([n, v], i) => `<div class="${i === naP ? 'cel' : ''}"><b>${n}</b><span>${Math.round(v / sumaP * 100)}%</span></div>`).join('')}<i class="kabina"><u></u><u></u></i></div><p class="pozniej" style="--po:5.200s">${pietra[naP][0]}: tu masz ${czasSlownie(pietra[naP][1])}.</p>`,
+    if (duzo && lista.length >= 4 && pietra[naP][1]) E.winda = { id: 'winda', tlo: 'var(--d1)', tusz: 'var(--l1)', pismo: 'Righteous', czas: 11500, html: `<h2 class="duzy">Gdzie staje Twoja winda?</h2><div class="budynek" style="--cel:${naP}">${pietra.map(([n, v], i) => `<div class="${i === naP ? 'cel' : ''}"><b>${n}</b><span>${Math.round(v / sumaP * 100)}%</span></div>`).join('')}<i class="kabina"><u></u><u></u></i></div><p class="pozniej" style="--po:${[6.3, 4.6, 5.3][naP]}s">${pietra[naP][0]}: tu masz ${czasSlownie(pietra[naP][1])}.</p>`,
         start: el => {
-            const k = el.querySelector('.kabina'), trasa = [2, 0, 1, 2, naP]; let byl = -1;
-            klatki(el, 4300, p => { const t = Math.min(trasa.length - 1.001, p * (trasa.length - 1)), i = Math.floor(t), v = trasa[i] + (trasa[i + 1] - trasa[i]) * lagodnie(Math.min(1, (t - i) * 1.25)), z = p === 1 ? naP : v; k.style.transform = `translateY(${z * 100}%)`; if (i !== byl) { byl = i; if (i) efekt('tyk', 1); } if (p === 1) { el.classList.add('dojechala'); efekt('winda'); } }, 600);
+            // Jedzie piętro po piętrze i na każdym na chwilę staje. Bez zmian kierunku w biegu, więc nic nie szarpie.
+            const k = el.querySelector('.kabina'), trasa = [[2, 0, 1, 0], [2, 0, 1], [2, 0, 2]][naP], odcinki = []; let czas = 0, stoi = 0;
+            for (let i = 1; i < trasa.length; i++) { const dl = 650 + 650 * Math.abs(trasa[i] - trasa[i - 1]); odcinki.push([czas, czas + dl, trasa[i - 1], trasa[i]]); czas += dl + (i < trasa.length - 1 ? 380 : 0); }
+            k.style.transform = `translate3d(0, ${trasa[0] * 100}%, 0)`;
+            klatki(el, czas, p => {
+                const t = p * czas, o = odcinki.filter(x => t >= x[0]).pop(), v = o[2] + (o[3] - o[2]) * lagodnie(odcinek(t, o[0], o[1]));
+                k.style.transform = `translate3d(0, ${(v * 100).toFixed(2)}%, 0)`;
+                const n = odcinki.filter(x => t >= x[1]).length; if (n > stoi) { stoi = n; if (p < 1) efekt('tyk', 1); }
+                if (p === 1) { el.classList.add('dojechala'); efekt('winda'); }
+            }, 700);
         } };
 
     // --- Najwcześniej i najpóźniej
     if (duzo && lista.length >= 4) {
         const rano = Math.min(...lista.map(x => x.g)), wieczor = Math.max(...lista.map(x => x.g + x.min));
-        E.slonce = { id: 'slonce', tlo: 'var(--m3)', tusz: 'var(--t3)', pismo: 'Instrument Serif', czas: 9500, html: `<div class="niebo" aria-hidden="true"><i class="tarcza"></i></div><div class="od-do"><div><p>Najwcześniej</p><h2>${godzinaZMinut(rano)}</h2></div><div><p>Najpóźniej do</p><h2>${godzinaZMinut(Math.min(1439, wieczor))}</h2></div></div><p class="pozniej" style="--po:4.600s">Między pierwszym a ostatnim dźwiękiem dnia mieści się ${czasSlownie(Math.min(1439, wieczor) - rano)}.</p>`,
-            start: el => { const s = el.querySelector('.tarcza'), n = el.querySelector('.niebo'); klatki(el, 4200, p => { const a = Math.PI * (1 - lagodnie(p)); s.style.left = 50 + 38 * Math.cos(a) + '%'; s.style.top = 88 - 66 * Math.sin(a) + '%'; const noc = Math.max(0, (p - .5) / .5); n.style.setProperty('--noc-ile', noc.toFixed(3)); wrOkno().style.setProperty('--tusz', noc > .45 ? '#fff' : 'var(--t6)'); }, 300); } };
+        E.slonce = { id: 'slonce', tlo: 'var(--m3)', tusz: 'var(--t3)', pismo: 'Instrument Serif', czas: 12000, html: `<div class="od-do"><div><p>Najwcześniej</p><h2>${godzinaZMinut(rano)}</h2></div><div><p>Najpóźniej do</p><h2>${godzinaZMinut(Math.min(1439, wieczor))}</h2></div></div><p class="pozniej" style="--po:7s">Między pierwszym a ostatnim dźwiękiem dnia mieści się ${czasSlownie(Math.min(1439, wieczor) - rano)}.</p>`,
+            start: el => {
+                const ziemia = getComputedStyle(el).backgroundColor; let ikony = '';
+                plotno(el, (x, t, W, H) => {
+                    const p = odcinek(t, .2, 7.2), k = p > .66 ? '#fff' : '#10203a'; rysujNiebo(x, t, p, W, H, ziemia);
+                    if (k !== ikony) { ikony = k; wrOkno().style.setProperty('--tusz', k); }
+                }, 'pod-spodem');
+            } };
     }
 
     // --- Pojedynek dwóch ćwiczeń
@@ -975,20 +1108,70 @@ function noweEkrany(d, w) {
             const c = el.querySelector('canvas'), x = c.getContext('2d', { willReadFrequently: true }), b = el.querySelector('.odkryj'), W = c.width = c.clientWidth, H = c.height = c.clientHeight; let ost = null, gotowe = false, ruchy = 0;
             const g = x.createLinearGradient(0, 0, W, H); ['#c9ccd2', '#f4f5f7', '#b6bac2', '#e4e6ea', '#a9adb6'].forEach((k, i) => g.addColorStop(i / 4, k)); x.fillStyle = g; x.fillRect(0, 0, W, H);
             x.fillStyle = 'rgba(0,0,0,.13)'; for (let i = 0; i < 40; i++) x.fill(new Path2D(gwiazda((i % 8 + (Math.floor(i / 8) % 2) * .5 + .3) * W / 8, (Math.floor(i / 8) + .5) * H / 5, 9)));
-            x.globalCompositeOperation = 'destination-out'; x.lineCap = x.lineJoin = 'round'; x.lineWidth = Math.max(38, W * .15);
-            const koniec = () => { if (gotowe) return; gotowe = true; c.classList.add('zdarta'); b.disabled = true; el.querySelector('.pozniej').innerText = `Do zobaczenia za miesiąc. Sprawdzimy, jak poszło!`; efekt('brawo'); zadrzyj([30, 40, 90]); konfetti(el); dalej(5000); };
+            x.globalCompositeOperation = 'destination-out'; x.lineCap = x.lineJoin = 'round'; x.lineWidth = Math.max(26, W * .085);
+            const tekst = el.querySelector('.pozniej'), koniec = () => { if (gotowe) return; gotowe = true; c.classList.add('zdarta'); b.disabled = true; tekst.innerText = `Do zobaczenia za miesiąc. Sprawdzimy, jak poszło!`; efekt('brawo'); zadrzyj([30, 40, 90]); konfetti(el); dalej(5000); };
             const punkt = e => { const r = c.getBoundingClientRect(); return [(e.clientX - r.left) * W / r.width, (e.clientY - r.top) * H / r.height]; };
             c.onpointerdown = e => { e.stopPropagation(); if (gotowe) return; ost = punkt(e); try { c.setPointerCapture(e.pointerId); } catch (z) { /* Palec już oderwany. */ } };
             c.onpointermove = e => {
-                if (!ost || gotowe) return; e.stopPropagation(); const p = punkt(e); x.beginPath(); x.moveTo(...ost); x.lineTo(p[0] + .1, p[1]); x.stroke(); ost = p;
+                if (!ost || gotowe) return; e.stopPropagation(); const p = punkt(e); x.beginPath(); x.moveTo(...ost); x.lineTo(p[0] + .1, p[1]); x.stroke();
+                // Poszarpane brzegi, jak od monety.
+                for (let i = 0; i < 3; i++) { const a = Math.random() * 6.28, s = x.lineWidth * (.45 + Math.random() * .22); kolo2(x, p[0] + Math.cos(a) * s, p[1] + Math.sin(a) * s, 1.5 + Math.random() * 3); }
+                ost = p;
                 if (++ruchy % 5) return; efekt('drap'); if (ruchy % 10 === 0) zadrzyj(6);
-                const px = x.getImageData(0, 0, W, H).data; let puste = 0, razem = 0; for (let i = 3; i < px.length; i += 4 * 97) { razem++; if (px[i] < 90) puste++; } if (puste / razem > .5) koniec();
+                const px = x.getImageData(0, 0, W, H).data; let puste = 0, razem = 0; for (let i = 3; i < px.length; i += 4 * 97) { razem++; if (px[i] < 90) puste++; }
+                const ile = puste / razem; if (ile > .82) koniec(); else if (ile > .25) tekst.innerText = ile > .6 ? 'Jeszcze rogi i gotowe.' : 'Dobrze idzie, zdrapuj dalej.';
             };
             c.onpointerup = c.onpointercancel = e => { e.stopPropagation(); ost = null; };
             b.onclick = koniec;
         } };
     return E;
 }
+// Cały dzień w kilka sekund. p rośnie od 0 (świt) do 1 (noc), t to sekundy, więc promienie i gwiazdy żyją dalej.
+const NIEBA = [[0, '#86a8e6', '#ffc79a'], [.18, '#6fbff5', '#ffeecb'], [.4, '#3b9ff0', '#c9ecfb'], [.5, '#79aee2', '#ffe7ad'], [.59, '#f0a062', '#ffd98f'], [.68, '#8b4a93', '#ff7d45'], [.8, '#2c2764', '#94477c'], [1, '#080d2b', '#2a3a74']];
+function rysujNiebo(x, t, p, W, H, ziemia) {
+    const i = Math.max(0, NIEBA.findIndex((n, j) => j && p <= n[0]) - 1), [a, g0, d0] = NIEBA[i], [b, g1, d1] = NIEBA[i + 1], s = (p - a) / (b - a), gora = zmieszaj(g0, g1, s), dol = zmieszaj(d0, d1, s);
+    const hor = H * .6, R = Math.min(W * .13, H * .085), noc = lagodnie(odcinek(p, .66, .95));
+    let g = x.createLinearGradient(0, 0, 0, hor); g.addColorStop(0, gora); g.addColorStop(1, dol); x.fillStyle = g; x.fillRect(0, 0, W, hor + 60);
+    // Gwiazdy
+    if (noc > 0) { x.fillStyle = '#fff'; for (let n = 0; n < 70; n++) { x.globalAlpha = noc * (.35 + .65 * Math.sin(t * (1 + rozrzut(n, 4)) + n) ** 2); kolo2(x, rozrzut(n, 1) * W, rozrzut(n, 2) * hor * .92, .6 + rozrzut(n, 3) * 1.5); } x.globalAlpha = 1; }
+    // Słońce: przy horyzoncie duże i czerwone, w górze mniejsze i żółte
+    const q = odcinek(p, 0, .76), luk = Math.sin(Math.PI * q);
+    if (q < 1) {
+        const nisko = 1 - luk, sx = W * (.5 - .36 * Math.cos(Math.PI * q)), sy = hor + R * 1.5 - luk * (hor + R * 1.5 - H * .2), r = R * (1 + .3 * nisko), kol = zmieszaj('#ffd52e', '#ff4b1f', Math.pow(nisko, 1.3)), jasny = zmieszaj('#fffbe0', '#ffb347', nisko);
+        g = x.createRadialGradient(sx, sy, r * .5, sx, sy, r * 4.6); g.addColorStop(0, kol + 'b0'); g.addColorStop(.35, kol + '4a'); g.addColorStop(1, kol + '00'); x.fillStyle = g; x.fillRect(0, 0, W, hor + 60);
+        x.save(); x.translate(sx, sy); x.rotate(t * .16); x.fillStyle = kol;
+        for (let n = 0; n < 16; n++) { const dl = r * ((n % 2 ? 1.62 : 1.95) + .09 * Math.sin(t * 2.4 + n * 1.9)), w = r * (n % 2 ? .1 : .15); x.globalAlpha = .9 - .45 * nisko; x.rotate(Math.PI / 8); x.beginPath(); x.moveTo(r * 1.2, -w); x.quadraticCurveTo(dl, -w * .2, dl, 0); x.quadraticCurveTo(dl, w * .2, r * 1.2, w); x.closePath(); x.fill(); }
+        x.restore();
+        g = x.createRadialGradient(sx - r * .25, sy - r * .3, 0, sx, sy, r); g.addColorStop(0, jasny); g.addColorStop(1, kol); x.fillStyle = g; kolo2(x, sx, sy, r);
+    }
+    // Księżyc z kraterami, oświetlony z jednej strony
+    const mk = lagodnie(odcinek(p, .72, 1));
+    if (mk > 0) {
+        const mx = W * (.2 + .32 * mk), my = hor + R * 1.3 - mk * (hor + R * 1.3 - H * .23), r = R * 1.12;
+        g = x.createRadialGradient(mx, my, r * .8, mx, my, r * 3.4); g.addColorStop(0, 'rgba(226, 232, 255, .42)'); g.addColorStop(1, 'rgba(226, 232, 255, 0)'); x.fillStyle = g; x.fillRect(0, 0, W, hor + 60);
+        x.save(); x.beginPath(); x.arc(mx, my, r, 0, 6.2832); x.clip(); g = x.createRadialGradient(mx + r * .3, my - r * .3, r * .2, mx, my, r * 1.1); g.addColorStop(0, '#fffdf2'); g.addColorStop(1, '#d9d6c6'); x.fillStyle = g; x.fillRect(mx - r, my - r, 2 * r, 2 * r);
+        x.fillStyle = 'rgba(120, 118, 110, .3)'; for (const [cx, cy, cr] of [[.36, -.3, .2], [.05, .3, .15], [.52, .28, .13], [.12, -.62, .1], [.7, -.08, .09], [-.2, -.1, .12]]) kolo2(x, mx + cx * r, my + cy * r, cr * r);
+        x.fillStyle = zmieszaj(gora, dol, .3) + 'e6'; kolo2(x, mx - r * .72, my - r * .1, r * 1.08); x.restore();
+        // Jedna spadająca gwiazda na zakończenie
+        const sp = odcinek(t, 8, 8.9); if (sp > 0 && sp < 1) { const px = W * (.92 - .5 * sp), py = H * (.08 + .13 * sp); g = x.createLinearGradient(px, py, px + 80, py - 21); g.addColorStop(0, 'rgba(255, 255, 255, .95)'); g.addColorStop(1, 'rgba(255, 255, 255, 0)'); x.strokeStyle = g; x.lineWidth = 2.5; x.lineCap = 'round'; x.beginPath(); x.moveTo(px, py); x.lineTo(px + 80, py - 21); x.stroke(); }
+    }
+    // Chmury łapią kolor nieba
+    const chm = zmieszaj(zmieszaj('#ffffff', dol, odcinek(p, .45, .68) * .55), gora, noc * .82);
+    x.fillStyle = chm; x.globalAlpha = .88 - .3 * noc;
+    for (const [cx, cy, sk, v] of [[.1, .3, 1, .012], [.74, .4, .8, .016], [.46, .13, .62, .009]]) { const X = ((cx + t * v) % 1.3) * W - W * .12, Y = H * cy, c = W * .085 * sk; x.beginPath(); for (const [ox, oy, or] of [[0, 0, .8], [1.1, -.42, 1.1], [2.3, -.12, .9], [3.1, .12, .62]]) { x.moveTo(X + ox * c + or * c, Y + oy * c); x.arc(X + ox * c, Y + oy * c, or * c, 0, 6.2832); } x.roundRect ? x.roundRect(X - c * .8, Y, c * 4.5, c * .8, c * .4) : x.rect(X - c * .4, Y, c * 3.7, c * .75); x.fill(); }
+    x.globalAlpha = 1;
+    // Miasto na horyzoncie. Po zmroku w oknach zapalają się światła.
+    const dom = zmieszaj(zmieszaj('#3f6f8f', '#7a3f5e', odcinek(p, .45, .68)), '#0b1030', noc);
+    x.fillStyle = zmieszaj(dom, dol, .45); x.beginPath(); x.moveTo(0, hor); for (let n = 0; n <= 20; n++) x.lineTo(n * W / 20, hor - H * (.05 + .022 * Math.sin(n * .62 + 1) + .012 * Math.sin(n * 1.7))); x.lineTo(W, hor + 60); x.lineTo(0, hor + 60); x.fill();
+    const N = 9, sz = W / N;
+    for (let n = 0; n < N; n++) {
+        const w = H * (.035 + .05 * rozrzut(n, 11)), X = n * sz, wieza = n === 6; x.fillStyle = dom; const h = wieza ? H * .1 : w; x.fillRect(X, hor - h, sz + 1, h + 40);
+        if (wieza || rozrzut(n, 12) > .45) { x.beginPath(); x.moveTo(X - 2, hor - h + 1); x.lineTo(X + sz / 2, hor - h - (wieza ? H * .055 : H * .022)); x.lineTo(X + sz + 2, hor - h + 1); x.fill(); }
+        for (let o = 0; o < 6; o++) { const oy = hor - h + H * .012 + Math.floor(o / 2) * H * .021; if (oy > hor - H * .008 || rozrzut(n * 7 + o, 13) < .3) continue; const sw = odcinek(p, .66 + .26 * rozrzut(n * 7 + o, 14), .7 + .26 * rozrzut(n * 7 + o, 14)); x.fillStyle = sw > 0 ? zmieszaj(dom, '#ffd873', sw) : zmieszaj(dom, '#ffffff', .16); x.fillRect(X + sz * (.24 + .34 * (o % 2)), oy, sz * .17, H * .011); }
+    }
+    x.fillStyle = ziemia; x.beginPath(); x.moveTo(0, hor + 4); x.quadraticCurveTo(W * .5, hor - H * .012, W, hor + 4); x.lineTo(W, H); x.lineTo(0, H); x.fill();
+}
+
 // Nutka, która wylatuje z instrumentu.
 function nutka(el, n) {
     const s = document.createElement('i'); s.className = 'lecaca-nutka'; s.innerHTML = '<svg viewBox="0 0 24 24"><ellipse cx="8" cy="18" rx="5" ry="3.8" transform="rotate(-18 8 18)" fill="currentColor"/><path d="M12.500 17V3c1 3.500 6 3.500 6.500 8" fill="none" stroke="currentColor" stroke-width="2.200" stroke-linecap="round"/></svg>';
@@ -1012,9 +1195,9 @@ function ekranyPodsumowania(d) {
         start: el => {
             uciszMuzyke(.4); efekt('strojenie');
             if (!kurtyna) plotno(el, (x, t, W, H) => { const o = odcinek(t, 2, 4.3); if (o < 1) { x.save(); WEJSCIA[temat.wejscie](x, o, t, W, H, temat.k, temat.noc); x.restore(); } }, 'na-wierzchu');
-            const g = [...el.querySelectorAll('.scena-koncertu .gra')], chwile = chwileUtworu(instrument);
+            const g = [...el.querySelectorAll('.scena-koncertu .gra')], stan = wr;
             czekaj(el, 2000).then(() => efekt('ruch', temat.wejscie === 'morze' ? 'fala' : 'skos'));
-            czekaj(el, 4300).then(() => { grajUtwor(instrument, .9); let n = 0; klatki(el, 9000, p => { if (bezRuchu.matches || wr.szybko) return; while (n < chwile.length && chwile[n] <= p * 9) { if (g.length) rusz(g[n % g.length]); n++; } }); });
+            czekaj(el, 4300).then(() => { if (wr !== stan) return; grajPodklad(stan.m); let k = 0; klatki(el, 9000, p => { if (bezRuchu.matches || wr.szybko || !g.length) return; while (k * .03 <= p) rusz(g[k++ % g.length]); }); });
         } });
     dodaj('obsada');
 
@@ -1051,7 +1234,7 @@ function ekranyPodsumowania(d) {
 
     dodaj('utwor');
     if (duzo && lista.length) ekrany.push({ id: 'pierwszy', pismo: 'Shrikhand', tlo: 'var(--m6)', tusz: 'var(--t6)', czas: 8500, html: `<div class="brelok" aria-hidden="true"><svg viewBox="0 0 220 420"><path d="M110 -20V74" stroke="currentColor" stroke-width="5"/><circle cx="110" cy="96" r="24" fill="none" stroke="currentColor" stroke-width="7"/><g transform="rotate(16 110 112)"><circle cx="110" cy="148" r="30" fill="none" stroke="currentColor" stroke-width="15"/><path d="M110 178V292M110 286H140M110 258H132" stroke="currentColor" stroke-width="15"/></g><g transform="rotate(-20 110 112)"><rect x="58" y="126" width="104" height="150" rx="22" fill="#fff"/><circle cx="110" cy="144" r="7" fill="var(--m6)"/><text x="110" y="${lista[0].nr.length > 4 ? 216 : 226}" text-anchor="middle" font-size="${lista[0].nr.length > 4 ? Math.min(20, 150 / lista[0].nr.length).toFixed(1) : 48}" font-weight="700" fill="var(--t6)">${ucieczkaHtml(lista[0].nr)}</text></g></svg></div>
-        <p class="maly">Zaczęło się od tego klucza</p><h2 class="duzy mocny" style="--od:1.6s">${literki(`${lista[0].d} ${MIESIACA[m]}`)}</h2><p class="pozniej">Godzina ${godzinaZMinut(lista[0].g)}, ${ucieczkaHtml(nazwaSali(lista[0].nr))}. Pierwsze ${lista[0].min} min z ${liczbaPL(d.minuty)}.</p>` });
+        <p class="maly">Zaczęło się od tego klucza</p><h2 class="duzy mocny" style="--od:1.6s">${literki(`${lista[0].d} ${MIESIACA[m]}`)}</h2><p class="pozniej">Godzina ${godzinaZMinut(lista[0].g)}, ${ucieczkaHtml(nazwaSali(lista[0].nr))}. ${lista[0].min === 1 ? 'Pierwsza minuta' : `Pierwsze ${lista[0].min} ${odmiana(lista[0].min, 'minuta', 'minuty', 'minut')}`}.</p>` });
 
     if (duzo) {
         const maks = [10, 20, 40, 60, 100, 200, 400].find(x => x >= godzin * 1.35) || 800;
@@ -1070,9 +1253,14 @@ function ekranyPodsumowania(d) {
             } });
     }
 
-    ekrany.push({ id: 'minuty', pismo: 'Unbounded', tlo: 'var(--m2)', tusz: 'var(--t2)', czas: 11000, html: `<div class="kregi" aria-hidden="true">${ciag(Math.min(26, Math.max(3, godzin)), i => `<i style="--i:${i}"></i>`)}</div>
+    ekrany.push({ id: 'minuty', pismo: 'Unbounded', tlo: 'var(--m2)', tusz: 'var(--t2)', czas: 12500, html: `<div class="tarcza-zegara" aria-hidden="true"><svg viewBox="-110 -110 220 220"><circle r="106" fill="var(--t2)"/>${ciag(12, i => `<path d="M0 -94V${i % 3 ? -84 : -74}" transform="rotate(${i * 30})" stroke="var(--m2)" stroke-width="${i % 3 ? 5 : 9}" stroke-linecap="round"/>`)}<path class="wsk-g" d="M0 12V-48" stroke="var(--m2)" stroke-width="13" stroke-linecap="round"/><path class="wsk-m" d="M0 14V-72" stroke="var(--m2)" stroke-width="7" stroke-linecap="round"/><circle r="10" fill="var(--m2)"/></svg></div>
         <p class="maly">Razem w salach szkoły</p><h2 class="olbrzym liczba" style="--n:${Math.max(3, liczbaPL(d.minuty).length)}" data-licz="${d.minuty}">0</h2><p class="sredni">${odmiana(d.minuty, 'minuta', 'minuty', 'minut')} z instrumentem</p>
-        <p class="pozniej" style="--po:4.600s">${porownanieUtworow(d.minuty)}${zmiana > 0 ? ` O ${czasSlownie(zmiana)} więcej niż miesiąc wcześniej.` : ''}</p>` });
+        <div class="porownania"><p>W tym czasie zabrzmi${porownaniaUtworow(d.minuty, m + rok).length > 1 ? ' na przykład' : ''}:</p>${porownaniaUtworow(d.minuty, m + rok).map(([ile, co], i) => `<p style="--i:${i}"><b>${ile}×</b><span>${co}</span></p>`).join('')}</div>`,
+        start: el => {
+            // Wskazówki idą równo z licznikiem i spokojnie zwalniają. Minutowa robi najwyżej cztery obroty, żeby nie migała.
+            const g = el.querySelector('.wsk-g'), mi = el.querySelector('.wsk-m'), minG = Math.min(d.minuty, 720 + d.minuty % 720), minM = Math.min(d.minuty, 180 + d.minuty % 60);
+            klatki(el, 3600, p => { const s = 1 - Math.pow(1 - p, 3); g.style.transform = `rotate(${(minG * .5 * s).toFixed(2)}deg)`; mi.style.transform = `rotate(${(minM * 6 * s).toFixed(2)}deg)`; }, 1100);
+        } });
 
     dodaj('zamiast', 'poziom');
     ekrany.push({ id: 'dni', pismo: 'DynaPuff', tlo: 'var(--m3)', tusz: 'var(--t3)', czas: 10500, html: `<p class="maly">Dni z ćwiczeniem</p><h2 class="olbrzym liczba" style="--n:3" data-licz="${ileDni}">0</h2>
@@ -1201,7 +1389,7 @@ function ekranyPodsumowania(d) {
     ekrany.push({ id: 'paragon', pismo: 'VT323', tlo: 'var(--m4)', tusz: '#fff', czas: 11500, html: `<div class="drukarka"><div class="papier"><p><b>Samorząd Solnej</b><span>${MIESIACE[m]} ${rok}</span></p><hr>${d.sale.map(s => `<p><span>${ucieczkaHtml(duzaLitera(nazwaSali(s.nr)))}</span><span>${s.min} min</span></p>`).join('')}${d.ileSal > d.sale.length ? `<p><span>Inne sale</span><span>${d.minuty - d.sale.reduce((a, s) => a + s.min, 0)} min</span></p>` : ''}<hr><p class="suma"><b>Razem</b><b>${liczbaPL(d.minuty)} min</b></p><p><span>Do zapłaty</span><span>0,00 zł</span></p><hr><p class="srodek">Dziękujemy za ćwiczenie. Zapraszamy ponownie!</p><div class="kreski" aria-hidden="true">${ciag(34, i => `<i style="flex:${1 + (i * 7) % 4}"></i>`)}</div></div></div>`, start: el => { czekaj(el, 800).then(() => { if (!wr.szybko) efekt('druk'); }); } });
     dodaj('zdrapka');
 
-    ekrany.push({ id: 'final', muzyka: 'wlasna', tlo: 'var(--noc)', tusz: '#fff', pismo: 'Shrikhand', czas: 0, html: `<div class="podglad"><img alt="Baner z podsumowaniem: ${liczbaPL(d.minuty)} minut, ${ileDni} dni, ${ucieczkaHtml(nazwaSali(top.nr))}, ${typ[0]}"></div>
+    ekrany.push({ id: 'final', tlo: 'var(--noc)', tusz: '#fff', pismo: 'Shrikhand', czas: 0, html: `<div class="podglad"><img alt="Baner z podsumowaniem: ${liczbaPL(d.minuty)} minut, ${ileDni} dni, ${ucieczkaHtml(nazwaSali(top.nr))}, ${typ[0]}"></div>
         <div class="wybory"><div class="wybor-banera" role="group" aria-label="Wygląd banera">${Object.entries(STYLE_BANERA).map(([k, s]) => `<button type="button" data-styl="${k}">${s}</button>`).join('')}</div><div class="wybor-banera" role="group" aria-label="Format banera">${Object.entries(FORMATY_BANERA).map(([k, f]) => `<button type="button" data-format="${k}"><i style="aspect-ratio:${f[1]}/${f[2]}"></i>${f[0]}</button>`).join('')}</div></div>
         <div class="final-akcje"><button type="button" class="wr-btn" data-akcja="udostepnij">Udostępnij</button><button type="button" class="wr-btn cicha" data-akcja="zapisz">Zapisz</button><button type="button" class="wr-btn cicha" data-akcja="kopiuj">Kopiuj</button></div>
         <div class="final-dol"><button type="button" data-akcja="imie" aria-pressed="true">Ukryj imię</button><button type="button" data-akcja="od-nowa">Od początku</button></div>`,
@@ -1242,7 +1430,7 @@ function ekranyPodsumowania(d) {
                 zapisz(); potwierdz(q('udostepnij'), 'Zapisano plik');
             };
             pokaz();
-            efekt('oklaski'); grajUtwor(instrument, .8);
+            efekt('oklaski');
         } });
     ekrany.forEach(e => { if (!['paragon', 'typ', 'powitanie', 'strzal'].includes(e.id)) e.pismo = pismoMiesiaca(e.pismo, m); });
     return ekrany;
@@ -1393,7 +1581,7 @@ function klatki(el, ms, f, po = 0) {
     if (bezRuchu.matches || (wr && wr.szybko)) { f(1); return; }
     let minelo = -po, przed = performance.now();
     const krok = t => {
-        if (!el.isConnected || el.nextElementSibling) return;
+        if (!wr || !el.isConnected || el.nextElementSibling) return;
         if (!document.getElementById('podsumowanie').classList.contains('pauza')) minelo += Math.min(100, t - przed);
         przed = t;
         const p = Math.min(1, Math.max(0, minelo / ms));
@@ -1409,7 +1597,10 @@ window.otworzPodsumowanie = function(dane) {
     obudzDzwiek(); pokazGuzikDzwieku();
     const m = +d.miesiac.slice(5) - 1, instrument = rozpoznajInstrument(probnyInstrument || String(zalogowanyUczen.instrument || ''));
     Object.entries(zmienneMiesiaca(m)).forEach(([k, v]) => okno.style.setProperty(k, v));
-    wr = { ekrany: ekranyPodsumowania(d), m, instrument, glos: GLOS_INSTRUMENTU[instrument] || 'fortepian', nr: -1, okno, scena: okno.querySelector('.wr-scena'), punkt: [50, 60], pasek: null, fokus: document.activeElement };
+    const utwor = utworMiesiaca(probnyInstrument || String(zalogowanyUczen.instrument || ''), m, +d.miesiac.slice(0, 4)), plik = probneTlo ? probneTlo === 'plik' : Math.random() < SZANSA_PLIKU;
+    wr = { ekrany: ekranyPodsumowania(d), m, instrument, utwor, plik, zagrane: false, glos: GLOS_INSTRUMENTU[instrument] || 'fortepian', nr: -1, okno, scena: okno.querySelector('.wr-scena'), punkt: [50, 60], pasek: null, fokus: document.activeElement };
+    // Przeglądarka pozwala włączyć plik tylko w chwili dotknięcia, dlatego już teraz rusza po cichu i od razu staje.
+    if (plik && dzwiek.wl && dzwiek.ctx) { const p = przygotujPlik(); if (p.a.currentTime) p.a.currentTime = 0; puscPlik(); p.chce = false; }
     okno.querySelector('.wr-paski').innerHTML = wr.ekrany.map(() => '<i><b></b></i>').join('');
     okno.classList.remove('hidden');
     document.getElementById('ekran-glowny').inert = true;
@@ -1460,7 +1651,7 @@ function pokazEkranPodsumowania(nr) {
     setTimeout(kolorIkon, 380);
     el.animate(ruch, { duration: 520, delay: 130, fill: 'backwards', easing: 'cubic-bezier(.5, 0, .2, 1)' }).onfinish = () => { while (el.previousElementSibling) el.previousElementSibling.remove(); if (!e.odrazu && aktualny()) wypelnij(); };
     function wypelnij() {
-        el.innerHTML = e.html;
+        el.innerHTML = e.html.replace(/godz\.\./g, 'godz.');
         // Największe słowo zawsze wypełnia szerokość ekranu, ale nigdy z niej nie wychodzi.
         el.querySelectorAll('.olbrzym').forEach(o => {
             if (o.dataset.licz) o.innerText = liczbaPL(+o.dataset.licz);
@@ -1491,7 +1682,7 @@ function pokazEkranPodsumowania(nr) {
 window.addEventListener('DOMContentLoaded', () => {
     const okno = document.getElementById('podsumowanie'), ramka = okno.querySelector('.wr-ramka');
     let start = null, trzyma = 0;
-    const pauza = tak => { okno.classList.toggle('pauza', tak); if (dzwiek.ctx && dzwiek.wl) tak ? dzwiek.ctx.suspend() : dzwiek.ctx.resume().catch(() => {}); if (wr && wr.pasek && wr.pasek.playState !== 'finished') tak ? wr.pasek.pause() : wr.pasek.play(); };
+    const pauza = tak => { okno.classList.toggle('pauza', tak); if (dzwiek.ctx && dzwiek.wl) { tak ? dzwiek.ctx.suspend() : dzwiek.ctx.resume().catch(() => {}); if (dzwiek.grane && dzwiek.grane.rodzaj === 'plik') tak ? zatrzymajPlik() : puscPlik(); } if (wr && wr.pasek && wr.pasek.playState !== 'finished') tak ? wr.pasek.pause() : wr.pasek.play(); };
     ramka.addEventListener('pointerdown', e => {
         if (e.target.closest('button, input')) return;
         start = { x: e.clientX, y: e.clientY, czas: performance.now(), dy: 0 };
@@ -1546,11 +1737,12 @@ async function sprawdzDewelopera() {
     document.getElementById('dev-wariant').innerHTML = opcje([['losowe', 'Losowe'], ['malo', 'Jedno ćwiczenie w miesiącu'], ['rekord', 'Rekordowy miesiąc'], ...Object.entries(TYPY).map(([id, t]) => [id, 'Typ: ' + t[0]])]);
     document.getElementById('dev-ekran').innerHTML = opcje([['', 'Od początku'], ['zamek', 'Zamek'], ['powitanie', 'Powitanie miesiąca'], ['obsada', 'Obsada'], ['utwor', 'Solo instrumentu'], ['strzal', 'Strzał'], ['zamiast', 'To tyle samo, co'], ['poziom', 'Poziom'], ['gory', 'Szczyt miesiąca'], ['puls', 'Puls miesiąca'], ['zgadnij', 'Zgadywanka z salą'], ['wyscig', 'Wyścig sal'], ['winda', 'Winda'], ['prawda', 'Prawda czy fałsz'], ['slonce', 'Najwcześniej i najpóźniej'], ['pojedynek', 'Pojedynek'], ['plyta', 'Płyta z hitami'], ['paczki', 'Paczki z kartami'], ['gazeta', 'Gazeta'], ['typ', 'Utwór miesiąca'], ['paragon', 'Paragon'], ['zdrapka', 'Zdrapka z celem'], ['final', 'Baner do udostępnienia']]);
     document.getElementById('dev-miesiac').innerHTML = opcje([['', 'Poprzedni miesiąc'], ...MIESIACE.map((x, i) => [String(i + 1).padStart(2, '0'), duzaLitera(x)])]);
-    document.getElementById('dev-instrument').innerHTML = opcje([['', 'Mój prawdziwy'], ...['Skrzypce', 'Altówka', 'Wiolonczela', 'Kontrabas', 'Gitara', 'Gitara basowa', 'Harfa', 'Fortepian', 'Klawesyn', 'Organy', 'Akordeon', 'Flet', 'Klarnet', 'Obój', 'Fagot', 'Saksofon', 'Trąbka', 'Puzon', 'Waltornia', 'Perkusja', 'Śpiew', 'Lutnictwo', 'Dyrygentura', 'Rytmika', 'Realizator dźwięku'].map(x => [x, x])]);
+    document.getElementById('dev-tlo').innerHTML = opcje([['', 'Muzyka w tle: losowo (40% na muzyka.mp3)'], ['plik', 'Muzyka w tle: zawsze muzyka.mp3'], ['zwykle', 'Muzyka w tle: zawsze zwykła']]);
+    document.getElementById('dev-instrument').innerHTML = opcje([['', 'Mój prawdziwy'], ...['Skrzypce', 'Altówka', 'Wiolonczela', 'Kontrabas', 'Gitara', 'Gitara basowa', 'Harfa', 'Fortepian', 'Klawesyn', 'Organy', 'Akordeon', 'Flet', 'Klarnet', 'Obój', 'Fagot', 'Saksofon', 'Trąbka', 'Puzon', 'Waltornia', 'Perkusja', 'Śpiew', 'Lutnictwo', 'Dyrygentura', 'Rytmika', 'Jazz', 'Fortepian jazz', 'Saksofon jazz', 'Gitara bas jazz', 'Realizator dźwięku'].map(x => [x, x])]);
 }
 window.devPodsumowanie = async function() {
     obudzDzwiek();
-    const od = document.getElementById('dev-ekran').value;
+    const od = document.getElementById('dev-ekran').value; probneTlo = document.getElementById('dev-tlo').value;
     ukryjEkran('modal-dev'); await wczytajCzcionki(); otworzPodsumowanie(losoweStatystyki(document.getElementById('dev-wariant').value, document.getElementById('dev-miesiac').value));
     const nr = wr.ekrany.findIndex(e => e.id === od); if (nr > 0) pokazEkranPodsumowania(nr);
 };
