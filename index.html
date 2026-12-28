@@ -21,7 +21,8 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:opsz,wght@14..32,400..700&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="style.css?v=7">
+    <link rel="stylesheet" href="style.css?v=8">
+    <link rel="stylesheet" href="dodatki.css?v=8">
 
     <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-app.js"></script>
     <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-auth.js"></script>
@@ -105,6 +106,8 @@
                 <h1 id="stan-sal" class="stan-sal"><span id="start-wolne-liczba">0</span> <span id="start-wolne-opis">wolnych sal</span></h1>
             </div>
 
+            <div id="baner-salki"></div>
+
             <section id="sekcja-ulubione" class="hidden ulubione">
                 <div class="grupa-gora"><h2>Ulubione</h2><div id="powiadomienia-ulubione"></div></div>
                 <div id="powiadomienia-ulubione-czasy"></div>
@@ -123,23 +126,23 @@
             <div id="kontener-klasyczny" class="grupy">
                 <section id="grupa-IIst" class="grupa">
                     <div class="grupa-gora"><h2>1 piętro</h2><span id="licznik-IIst" class="cichy"></span></div>
-                    <div id="grid-IIst" class="siatka"></div>
+                    <div id="grid-IIst" class="klawiatura"></div>
                 </section>
                 <section id="grupa-Ist" class="grupa">
                     <div class="grupa-gora"><h2>Parter</h2><span id="licznik-Ist" class="cichy"></span></div>
-                    <div id="grid-Ist" class="siatka"></div>
+                    <div id="grid-Ist" class="klawiatura"></div>
                 </section>
                 <section id="grupa-jazz" class="grupa">
                     <div class="grupa-gora"><h2>Sale jazzowe</h2><span id="licznik-jazz" class="cichy"></span></div>
-                    <div id="grid-jazz" class="siatka"></div>
+                    <div id="grid-jazz" class="klawiatura"></div>
                 </section>
                 <section id="grupa-inne" class="grupa">
                     <div class="grupa-gora"><h2>Inne</h2><span id="licznik-inne" class="cichy"></span></div>
-                    <div id="grid-inne" class="siatka"></div>
+                    <div id="grid-inne" class="lista-sal"></div>
                 </section>
                 <section id="grupa-klucze" class="grupa">
                     <div class="grupa-gora"><h2>Klucze</h2><span id="licznik-klucze" class="cichy"></span></div>
-                    <div id="grid-klucze" class="siatka"></div>
+                    <div id="grid-klucze" class="lista-sal"></div>
                 </section>
                 <p id="brak-sal" class="ukryta pusto">Żadna sala nie jest teraz wolna.</p>
             </div>
@@ -149,9 +152,9 @@
             </div>
 
             <div class="legenda">
-                <span><i class="probka wolna">1</i>Wolna</span>
-                <span><i class="probka zajeta">1</i>Zajęta</span>
-                <span><i class="probka blokada">1</i>Blokada</span>
+                <span><i class="probka wolna"></i>Wolna</span>
+                <span><i class="probka zajeta"></i>Zajęta</span>
+                <span><i class="probka blokada"></i>Blokada</span>
                 <span><i class="kropka"></i>Pracownik szkoły</span>
             </div>
 
@@ -192,13 +195,14 @@
             </div>
             <div class="mozaika">
                 <div class="plytka plytka-instrument" id="plytka-instrument">
-                    <canvas id="struny-instrument" aria-hidden="true"></canvas>
                     <p id="label-instr-1">Główny instrument</p>
                     <b id="start-instr-1">-</b>
                     <p>Drugi: <span id="start-instr-2">Brak</span></p>
+                    <div id="rysunek-instrumentu" aria-hidden="true"></div>
                 </div>
                 <button type="button" class="plytka" onclick="przelaczZakladkeUcznia('salki')"><span>Ulubione sale</span><b id="konto-ulubione">-</b><span id="konto-ulubione-opis"></span></button>
                 <div class="plytka"><p id="konto-dzien">-</p><b id="konto-godziny">-</b><p id="konto-godziny-opis"></p></div>
+                <div id="baner-konto"></div>
             </div>
             <section>
                 <h2>Zgody weekendowe</h2>
@@ -220,10 +224,13 @@
                 <div class="wiersze">
                     <button type="button" onclick="otworzModalZmianyHasla()" class="wiersz"><svg class="ik"><use href="#i-klodka"/></svg>Zmień hasło</button>
                     <a href="https://muzycznanasolnej.pl/" class="wiersz"><svg class="ik"><use href="#i-glob"/></svg>Strona szkoły</a>
+                    <button type="button" id="sekcja-dev" onclick="pokazEkran('modal-dev')" class="wiersz ukryta"><svg class="ik"><use href="#i-suwaki"/></svg>Opcje deweloperskie</button>
                     <button type="button" onclick="wylogujUcznia()" class="wiersz grozny"><svg class="ik"><use href="#i-wyjscie"/></svg>Wyloguj się</button>
                 </div>
             </section>
         </main>
+
+        <button type="button" id="dev-znacznik" class="dev-znacznik ukryta" onclick="devSale('prawdziwe')">Dane próbne, wyłącz</button>
 
         <main id="widok-panel-samorzadu" class="hidden widok">
             <h1>Zarządzaj</h1>
@@ -304,6 +311,37 @@
         </div>
     </div>
 
+    <div id="modal-dev" class="okno hidden" role="dialog" aria-modal="true" aria-labelledby="tytul-dev">
+        <div class="okno-tresc" tabindex="-1">
+            <div class="okno-gora"><div><h2 id="tytul-dev">Deweloper</h2><p class="cichy">Wszystko działa tylko na tym ekranie.</p></div><button onclick="ukryjEkran('modal-dev')" class="zamknij" aria-label="Zamknij"><svg class="ik"><use href="#i-zamknij"/></svg></button></div>
+            <div class="dev-grupa">
+                <h3>Podsumowanie miesiąca</h3>
+                <select id="dev-wariant" class="pole" aria-label="Rodzaj statystyk"></select>
+                <button type="button" onclick="devPodsumowanie()" class="btn btn-glowny">Otwórz z losowymi danymi</button>
+                <div class="dev-rzad"><button type="button" onclick="devPrawdziwe()" class="btn">Moje prawdziwe</button><button type="button" id="dev-baner" onclick="devBaner()" class="btn" aria-pressed="false">Pokaż baner</button></div>
+            </div>
+            <div class="dev-grupa">
+                <h3>Karta instrumentu</h3>
+                <select id="dev-instrument" class="pole" aria-label="Instrument na karcie" onchange="devInstrument(this.value)"></select>
+            </div>
+            <div class="dev-grupa">
+                <h3>Sale</h3>
+                <div class="dev-rzad"><button type="button" onclick="devSale('losowe')" class="btn">Losowe</button><button type="button" onclick="devSale('wolne')" class="btn">Wszystkie wolne</button><button type="button" onclick="devSale('zajete')" class="btn">Wszystkie zajęte</button><button type="button" onclick="devSale('prawdziwe')" class="btn">Prawdziwe</button></div>
+            </div>
+            <div class="dev-grupa">
+                <h3>Inne</h3>
+                <div class="dev-rzad"><button type="button" onclick="devPowitanie()" class="btn">Animacja startowa</button><button type="button" onclick="devPowiadomienie()" class="btn">Próbne powiadomienie</button></div>
+            </div>
+        </div>
+    </div>
+
+    <div id="podsumowanie" class="podsumowanie hidden" role="dialog" aria-modal="true" aria-label="Podsumowanie miesiąca">
+        <div class="wr-ramka">
+            <div class="wr-scena" aria-live="polite"></div>
+            <div class="wr-gora"><div class="wr-paski" aria-hidden="true"></div><button type="button" onclick="zamknijPodsumowanie()" class="wr-zamknij" aria-label="Zamknij"><svg class="ik"><use href="#i-zamknij"/></svg></button></div>
+        </div>
+    </div>
+
     <div id="custom-confirm-modal" class="okno okno-male hidden" role="alertdialog" aria-modal="true" aria-labelledby="custom-confirm-title" aria-describedby="custom-confirm-text">
         <div class="okno-tresc" tabindex="-1">
             <h2 id="custom-confirm-title"></h2>
@@ -320,6 +358,7 @@
         </div>
     </div>
 
-    <script src="script.js?v=7"></script>
+    <script src="dodatki.js?v=8"></script>
+    <script src="script.js?v=8"></script>
 </body>
 </html>

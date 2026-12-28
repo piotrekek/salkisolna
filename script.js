@@ -290,12 +290,7 @@ function strunyPodPalcem(idPlotna, ile, idPola) {
     return struny;
 }
 
-let strunyInstrumentu = null;
-function uruchomStrunyWejscia() {
-    strunyPodPalcem('struny-wejscie', 60, 'ekran-logowania').przebiegnij(7);
-    strunyInstrumentu = strunyPodPalcem('struny-instrument', 22, 'plytka-instrument');
-    for (let i = 0; i < 22; i++) strunyInstrumentu.ustaw(i, true);
-}
+function uruchomStrunyWejscia() { strunyPodPalcem('struny-wejscie', 60, 'ekran-logowania').przebiegnij(7); }
 
 function pokazNaScenie(duze, male, wolna) {
     document.getElementById('start-wolne-liczba').innerText = duze;
@@ -401,7 +396,7 @@ window.przelaczZakladkeUcznia = function(nazwa) {
     pokazEkran('widok-' + nazwa, 'flex');
     aktywnaZakladkaId = nazwa;
     ustawKolorPaska();
-    if (nazwa === 'start') strunyInstrumentu.przebiegnij(7);
+    if (nazwa === 'start') zagrajInstrument();
     window.scrollTo(0, 0);
 };
 
@@ -585,7 +580,7 @@ window.addEventListener('DOMContentLoaded', () => {
 
 function odswiezDaneProfiluUI() {
     try {
-        const i1 = zalogowanyUczen.instrument || '-';
+        const i1 = probnyInstrument || String(zalogowanyUczen.instrument || '').replace(/^-$/, '').trim() || 'Nie podano';
         const i2 = (zalogowanyUczen.instrument2 || zalogowanyUczen.instrument_2 || zalogowanyUczen.drugi_instrument || '').trim();
         const krotkaNazwa = sformatujImieINazwiskoKropka(zalogowanyUczen.imie_nazwisko);
 
@@ -602,7 +597,9 @@ function odswiezDaneProfiluUI() {
         if (lbl) lbl.innerText = czyPrzedmiot ? 'Przedmiot główny' : 'Główny instrument';
 
         document.getElementById('start-instr-1').innerText = i1;
-        document.getElementById('start-instr-2').innerText = i2 ? i2 : 'Brak';
+        document.getElementById('start-instr-2').innerText = i2;
+        document.getElementById('start-instr-2').parentElement.classList.toggle('ukryta', !i2);
+        narysujInstrument(i1);
     } catch (e) {}
 }
 
@@ -736,6 +733,8 @@ function uruchomWidokTablicy() {
         nasluchujPowiadomien();
         nasluchujAnkietIPropozycji();
         renderujZgodyUcznia();
+        sprawdzPodsumowanie();
+        sprawdzDewelopera();
 
         // Pełną listę kont może pobrać tylko samorząd; pozostali widzą wyłącznie własny profil.
         const czySamorzad = zalogowanyUczen.rola === 'samorzad' && !czyKontoToPracownik(zalogowanyUczen);
@@ -1019,7 +1018,7 @@ function klasaStatusu(status) {
 }
 
 function klasyKafelka(nr) {
-    return `sala ${klasaStatusu(aktualneStatusy[nr])}${/^\d/.test(nr) ? '' : ' nazwana'}`;
+    return `sala ${klasaStatusu(aktualneStatusy[nr])}${/^\d/.test(nr) ? ' klawisz' : ' nazwana'}`;
 }
 
 function skrocNazweSali(nr) {
@@ -1042,9 +1041,9 @@ function wnetrzeKafelka(nr, skrot) {
     const kto = String((pelneDaneSal[nr] && pelneDaneSal[nr].kto) || '').toLowerCase();
     const pracownik = kto.includes('nauczyciel') || kto.includes('pracownik');
     const opis = { wolna: 'wolna', zajeta: 'zajęta', blokada: 'blokada' }[klasaStatusu(aktualneStatusy[nr])] + (pracownik ? ', pracownik szkoły' : '');
-    return (ulubioneSale.includes(nr) ? ikona('gwiazdka') : '')
-        + (pracownik ? '<i class="kropka"></i>' : '')
-        + `<span title="${ucieczkaHtml(nr)}, ${opis}">${skrot ? skrocNazweSali(nr) : ucieczkaHtml(nr)}</span>`;
+    const nazwa = `<span>${skrot ? skrocNazweSali(nr) : ucieczkaHtml(nr)}</span>`, gwiazdka = ulubioneSale.includes(nr) ? ikona('gwiazdka') : '', kropka = pracownik ? '<i class="kropka"></i>' : '';
+    if (!skrot && !/^\d/.test(nr)) return nazwa + gwiazdka + `<small>${kropka}${duzaLitera(opis)}</small>`;
+    return `<span class="znaczki">${gwiazdka}${kropka}</span>${nazwa}<span class="sr">, ${skrot ? ucieczkaHtml(nr) + ', ' : ''}${opis}</span>`;
 }
 
 window.zmienWizualizacje = function(typ) {
@@ -1082,6 +1081,7 @@ function renderujUlubione() {
 }
 
 window.ustawFiltr = function(filtr) {
+    const zmiana = filtr !== aktywnyFiltr;
     aktywnyFiltr = filtr;
     document.querySelectorAll('.filtr-btn').forEach(btn => {
         btn.classList.toggle('active', btn.id === 'btn-' + filtr);
@@ -1093,6 +1093,8 @@ window.ustawFiltr = function(filtr) {
         if (filtr === 'wszystkie' || (filtr === 'wolne' && st === 'WOLNA') || (filtr === 'fortepian' && maF)) k.classList.remove('ukryta');
         else k.classList.add('ukryta');
     });
+    ulozCzarneKlawisze();
+    if (zmiana) glissando();
     let cosWidac = false;
     Object.keys(GRUPY_SAL).forEach(id => {
         const widac = !!document.querySelector(`#grid-${id} > :not(.ukryta)`);
@@ -1102,26 +1104,48 @@ window.ustawFiltr = function(filtr) {
     document.getElementById('brak-sal').classList.toggle('ukryta', cosWidac);
 };
 
-function nasluchujZmianSal() {
-    db.ref('sale_aktualne').on('value', snap => {
-        const dane = snap.val() || {};
-        pelneDaneSal = dane;
-        wszystkieSale.forEach(nr => {
-            const dS = dane[nr], st = (typeof dS === 'string') ? dS : (dS && dS.status ? dS.status : 'WOLNA');
-            aktualneStatusy[nr] = st;
-            const k = document.getElementById('sala-' + nr);
-            if (k) {
-                const czyU = k.classList.contains('ukryta');
-                k.className = klasyKafelka(nr); k.innerHTML = wnetrzeKafelka(nr);
-                if (czyU) k.classList.add('ukryta');
-            }
+// Czarne klawisze stoją między białymi jak w oktawie: po 1., 2., 4., 5. i 6.
+function ulozCzarneKlawisze() {
+    document.querySelectorAll('.klawiatura').forEach(k => {
+        const widoczne = [...k.children].filter(x => !x.classList.contains('ukryta'));
+        widoczne.forEach((x, i) => {
+            x.classList.toggle('z-czarnym', [0, 1, 3, 4, 5].includes(i % 7) && i < widoczne.length - 1);
+            x.style.zIndex = widoczne.length - i; // Czarny klawisz leży na sąsiedzie także w trakcie ruchu.
         });
-        if (obecnaWizualizacja === 'fizyczna') renderujTabliceFizyczna();
-        renderujUlubione();
-        ustawFiltr(aktywnyFiltr);
-        renderujWidokStart();
-        odswiezStatusWOknie();
     });
+}
+
+// Klawisze uginają się po kolei, jak pod przeciągniętym palcem.
+function glissando(po = 0) {
+    if (bezRuchu.matches) return;
+    document.querySelectorAll('.klawiatura').forEach(k => [...k.children].filter(x => !x.classList.contains('ukryta')).forEach((x, i) =>
+        x.animate([{ transform: 'none' }, { transform: 'translateY(7px)' }, { transform: 'none' }], { duration: 380, delay: po + i * 22, easing: 'ease-in-out' })));
+}
+
+let bazaSal = {};
+function nasluchujZmianSal() {
+    db.ref('sale_aktualne').on('value', snap => { bazaSal = snap.val() || {}; odswiezSale(); });
+}
+
+function odswiezSale() {
+    const pierwszyRaz = licznikPokazany === null, dane = probneSale || bazaSal;
+    pelneDaneSal = dane;
+    wszystkieSale.forEach(nr => {
+        const dS = dane[nr], st = (typeof dS === 'string') ? dS : (dS && dS.status ? dS.status : 'WOLNA');
+        aktualneStatusy[nr] = st;
+        const k = document.getElementById('sala-' + nr);
+        if (k) {
+            const czyU = k.classList.contains('ukryta');
+            k.className = klasyKafelka(nr); k.innerHTML = wnetrzeKafelka(nr);
+            if (czyU) k.classList.add('ukryta');
+        }
+    });
+    if (obecnaWizualizacja === 'fizyczna') renderujTabliceFizyczna();
+    renderujUlubione();
+    ustawFiltr(aktywnyFiltr);
+    renderujWidokStart();
+    odswiezStatusWOknie();
+    if (pierwszyRaz) glissando(Math.max(0, scenaOdslonieta - performance.now()) + 300);
 }
 
 window.otworzModalSali = function(nr) {

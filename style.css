@@ -18,6 +18,12 @@
     --scena-tekst: #0a0a0a;
     --scena-cichy: #55555a;
     --scena-pole: #ffffff;
+    --klawisz-gora: #e4e4e8;
+    --klawisz: #f3f3f5;
+    --klawisz-brzeg: #d9d9de;
+    --czarny-klawisz: #2c2c2e;
+    --czarny-klawisz-dol: #161617;
+    --czarny-klawisz-brzeg: #000;
     --struna: 10 10 10;
     --struna-wolna: 10 160 70;
     --struna-alfa: .2;
@@ -39,6 +45,12 @@
     --scena-tekst: #ffffff;
     --scena-cichy: #b4b4b4;
     --scena-pole: #1b1b1b;
+    --klawisz-gora: #1f1f21;
+    --klawisz: #29292c;
+    --klawisz-brzeg: #3b3b3f;
+    --czarny-klawisz: #000;
+    --czarny-klawisz-dol: #0b0b0c;
+    --czarny-klawisz-brzeg: #232326;
     --struna: 255 255 255;
     --struna-wolna: 47 220 108;
     color-scheme: dark;
@@ -181,32 +193,44 @@ body:is([data-widok="salki"], [data-widok="start"]) .gora .kto { color: var(--sc
 .pasek > .link .ik { width: 22px; height: 22px; }
 .grupy { flex-direction: column; gap: 30px; display: flex; }
 .grupa-gora { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding: 0 var(--bok); margin-bottom: 12px; }
-.siatka { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px 2px; justify-items: center; padding: 0 calc(var(--bok) - 6px); }
-#grid-inne, #grid-klucze { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; padding: 0 var(--bok); }
-.sala { position: relative; width: min(100%, 66px); aspect-ratio: 1; border-radius: 50%; font-size: 21px; line-height: 1.1; letter-spacing: -.02em; display: grid; place-items: center; text-align: center; transition: transform .35s var(--ruch), background .5s, color .5s; }
-.sala:active { transform: scale(.88); }
-.sala.nazwana { width: 100%; aspect-ratio: auto; min-height: 58px; padding: 8px 14px; border-radius: 29px; font-size: 16px; letter-spacing: -.01em; }
-.sala.nazwana > span { min-width: 0; max-width: 100%; overflow-wrap: anywhere; }
+/* Każde piętro to klawiatura. Podświetlony klawisz to wolna sala. */
+.klawiatura { isolation: isolate; display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 12px 3px; padding: 0 var(--bok); }
+.sala { position: relative; min-width: 0; transition: transform .25s var(--ruch), background .5s, color .5s; }
+.klawisz { height: 112px; padding: 0 0 13px; border-radius: 5px 5px 13px 13px; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 5px; font-size: 17px; line-height: 1; letter-spacing: -.03em; }
+.klawisz:active { transform: translateY(5px); }
+.klawisz.wolna { background: linear-gradient(#25c95e, #35e274 62%); box-shadow: inset 0 -5px 0 #22bd58; color: var(--na-wolnej); font-weight: 700; }
+.klawisz.zajeta { background: linear-gradient(var(--klawisz-gora), var(--klawisz)); box-shadow: inset 0 -5px 0 var(--klawisz-brzeg); font-weight: 500; }
+.klawisz.blokada { background: repeating-linear-gradient(-45deg, var(--klawisz) 0 5px, var(--klawisz-brzeg) 5px 7px); box-shadow: inset 0 -5px 0 var(--klawisz-brzeg); font-weight: 500; }
+.z-czarnym::after { content: ''; position: absolute; z-index: 1; top: 0; right: calc(-29% - 1.5px); width: 58%; height: 57px; border-radius: 0 0 7px 7px; background: linear-gradient(var(--czarny-klawisz), var(--czarny-klawisz-dol)); box-shadow: inset 0 -5px 0 var(--czarny-klawisz-brzeg), 0 0 0 1.5px var(--tlo); pointer-events: none; }
+.znaczki { display: flex; align-items: center; gap: 4px; min-height: 11px; }
+.znaczki:empty { display: none; }
+.znaczki .ik, .nazwana .ik { width: 12px; height: 12px; fill: currentColor; stroke: none; }
+.kropka { width: 7px; height: 7px; border-radius: 50%; background: currentColor; display: inline-block; flex: none; }
 .wolna { background: var(--wolna); color: var(--na-wolnej); font-weight: 650; }
-.zajeta { color: var(--zajeta-tekst); font-weight: 450; }
-.zajeta.nazwana { box-shadow: inset 0 0 0 1.5px var(--linia); }
-.blokada { background: linear-gradient(to top right, transparent calc(50% - .8px), var(--pole-moc) 0 calc(50% + .8px), transparent 0); box-shadow: inset 0 0 0 1.5px var(--pole-moc); color: var(--zajeta-tekst); font-weight: 450; }
-.sala .ik { position: absolute; bottom: 8px; left: calc(50% - 5px); width: 10px; height: 10px; fill: currentColor; stroke: none; }
-.kropka { width: 6px; height: 6px; border-radius: 50%; background: var(--tekst); display: inline-block; }
-.sala .kropka { position: absolute; bottom: 10px; left: calc(50% - 3px); background: currentColor; }
-.sala .ik:has(+ .kropka) { left: calc(50% - 11px); }
-.sala .ik + .kropka { left: calc(50% + 3px); }
-.nazwana .ik, .nazwana .kropka { bottom: 6px; }
-@media (hover: hover) { .zajeta.sala:hover, .blokada.sala:hover { background-color: var(--pole); } .wolna.sala:hover { background: #56e889; } }
+.zajeta, .blokada { color: var(--zajeta-tekst); }
+.lista-sal { margin: 0 var(--bok); padding: 2px 20px; border-radius: 26px; background: var(--pole); }
+.nazwana { width: 100%; min-height: 58px; display: flex; align-items: center; gap: 9px; background: none; color: var(--tekst); font-size: 18px; font-weight: 600; letter-spacing: -.015em; text-align: left; }
+.nazwana:active { opacity: .5; }
+.nazwana:not(.ukryta) ~ .nazwana { border-top: 1px solid var(--linia); }
+.nazwana > span { min-width: 0; overflow-wrap: anywhere; }
+.nazwana.zajeta, .nazwana.blokada { color: var(--zajeta-tekst); font-weight: 500; }
+.nazwana small { margin-left: auto; flex: none; display: inline-flex; align-items: center; gap: 7px; font-size: 16px; font-weight: 500; }
+.nazwana.wolna small { color: var(--zielony); font-weight: 650; }
+.nazwana.wolna small::before { content: ''; width: 10px; height: 10px; border-radius: 50%; background: var(--wolna); }
+@media (hover: hover) { .klawisz:hover { transform: translateY(3px); } }
 
 .tablica { overflow-x: auto; scrollbar-width: none; padding: 0 var(--bok); }
 .tablica::-webkit-scrollbar { display: none; }
 .tablica-siatka { display: grid; grid-template-columns: repeat(20, minmax(52px, 1fr)); gap: 6px 4px; min-width: 1116px; justify-items: center; }
-.tablica .sala { width: 52px; font-size: 17px; }
-.tablica .sala .ik, .tablica .sala .kropka { bottom: 6px; }
+.tablica .sala { width: 52px; height: 58px; border-radius: 14px; font-size: 17px; letter-spacing: -.02em; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; }
+.tablica .zajeta { background: var(--pole); }
+.tablica .blokada { background: repeating-linear-gradient(-45deg, var(--klawisz) 0 5px, var(--klawisz-brzeg) 5px 7px); }
+.tablica .sala:active { transform: scale(.9); }
 .legenda { display: flex; flex-wrap: wrap; gap: 10px 20px; padding: 26px var(--bok) 40px; font-size: 15px; color: var(--cichy); }
 .legenda span { display: inline-flex; align-items: center; gap: 8px; }
-.probka { width: 24px; height: 24px; border-radius: 50%; flex: none; display: grid; place-items: center; font-style: normal; font-size: 13px; }
+.probka { width: 20px; height: 30px; border-radius: 3px 3px 7px 7px; flex: none; }
+.probka.zajeta { background: var(--klawisz); box-shadow: inset 0 -4px 0 var(--klawisz-brzeg); }
+.probka.blokada { background: repeating-linear-gradient(-45deg, var(--klawisz) 0 4px, var(--klawisz-brzeg) 4px 6px); }
 .godziny { padding: 0 var(--bok); }
 
 /* Listy */
@@ -237,9 +261,7 @@ body:is([data-widok="salki"], [data-widok="start"]) .gora .kto { color: var(--sc
 button.plytka:active { transform: scale(.97); }
 .plytka b { margin-top: auto; font-size: clamp(17px, calc(6.9vw - 4px), 30px); line-height: 1.12; font-weight: 650; letter-spacing: -.035em; color: var(--tekst); overflow-wrap: anywhere; }
 #konto-godziny { white-space: nowrap; }
-.plytka-instrument { grid-column: 1 / -1; min-height: 210px; background: var(--wolna); color: var(--na-wolnej); touch-action: pan-y; --struna: 3 32 13; --struna-wolna: 3 32 13; --struna-alfa: .5; }
-.plytka-instrument canvas { position: absolute; inset: 0; width: 100%; height: 100%; opacity: .34; }
-.plytka-instrument > :not(canvas) { position: relative; max-width: 74%; }
+.plytka-instrument { grid-column: 1 / -1; background: var(--wolna); color: var(--na-wolnej); touch-action: pan-y; }
 .plytka-instrument b { margin: 2px 0 6px; font-size: clamp(30px, 9vw, 44px); line-height: 1.05; color: inherit; }
 .motywy { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
 .motyw { font-weight: 600; display: flex; flex-direction: column; gap: 10px; align-items: center; }
@@ -351,8 +373,11 @@ button.plytka:active { transform: scale(.97); }
     .stan-sal.dluga > :first-child { font-size: 104px; padding-top: 119px; }
     .ulubione { padding-top: 32px; }
     .grupy { gap: 48px; }
-    .siatka { grid-template-columns: repeat(auto-fill, minmax(76px, 1fr)); gap: 10px 6px; }
-    #grid-inne, #grid-klucze { grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); }
+    .klawiatura { grid-template-columns: repeat(14, minmax(0, 1fr)); gap: 18px 4px; }
+    .klawisz { height: 164px; padding-bottom: 19px; font-size: 20px; border-radius: 6px 6px 16px 16px; }
+    .z-czarnym::after { height: 88px; right: calc(-28% - 2px); width: 56%; }
+    .znaczki .ik { width: 14px; height: 14px; }
+    .lista-sal { max-width: 620px; }
     .tablica { margin: 0 var(--bok); padding: 0; }
     .ulub-rzad { grid-auto-columns: minmax(170px, 220px); }
     .ulubione .czasy { max-width: calc(var(--bok) + 460px); padding-right: 0; }
@@ -378,6 +403,7 @@ button.plytka:active { transform: scale(.97); }
     .liczby button { font-size: 14px; }
     .pasek > .link { font-size: 14px; }
     .zakladka { font-size: 11px; }
+    .klawisz { font-size: 15px; }
     .stan-sal > :first-child { font-size: 150px; }
     .reakcje { gap: 16px; }
     .akcja { font-size: 14px; }
