@@ -617,6 +617,13 @@ window.addEventListener('DOMContentLoaded', () => {
     });
 });
 
+// Śpiew, lutnictwo czy dyrygentura to przedmioty, a nie instrumenty. Nieznana nazwa zostaje instrumentem.
+function czyPrzedmiot(nazwa) {
+    if (/(^|[^a-z])lutnia($|[^a-z])/.test(usunPolskieZnaki(nazwa))) return false;
+    const id = rozpoznajInstrument(nazwa);
+    return ['spiew', 'lutnictwo', 'dyrygentura', 'realizator', 'rytmika'].includes(id) || (['nuty', 'jazz'].includes(id) && /kompoz|teori|aranz|ksztalc|musical|^jazz$/.test(usunPolskieZnaki(nazwa).trim()));
+}
+
 function odswiezDaneProfiluUI() {
     try {
         const i1 = probnyInstrument || String(zalogowanyUczen.instrument || '').replace(/^-$/, '').trim() || 'Nie podano';
@@ -630,10 +637,8 @@ function odswiezDaneProfiluUI() {
         document.getElementById('start-klasa').innerText = zalogowanyUczen.rola === 'gosc' ? 'Gość' : (czyKontoToPracownik(zalogowanyUczen) ? 'Pracownik szkoły' : 'Klasa ' + (zalogowanyUczen.klasa || '-'));
         document.getElementById('start-awatar').innerText = (zalogowanyUczen.imie_nazwisko || 'U').trim().split(/\s+/).slice(0, 2).map(x => x.charAt(0)).join('').toUpperCase();
 
-        const i1L = i1.toLowerCase();
-        const czyPrzedmiot = i1L.includes('dyrygentur') || i1L.includes('lutnictw') || i1L.includes('kompozycj');
         const lbl = document.getElementById('label-instr-1');
-        if (lbl) lbl.innerText = czyPrzedmiot ? 'Przedmiot główny' : 'Główny instrument';
+        if (lbl) lbl.innerText = czyPrzedmiot(i1) ? 'Główny przedmiot' : 'Główny instrument';
 
         document.getElementById('start-instr-1').innerText = i1;
         document.getElementById('start-instr-2').innerText = i2;
