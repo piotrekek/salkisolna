@@ -313,7 +313,7 @@ function dzisiajDataString() { return formatujDateYMD(new Date()); }
 
 function biezacyMiesiacString() { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0'); }
 
-function formatujDateTeraz() { const d = new Date(); return formatujDateYMD(d) + ' ' + String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0') + ':' + String(d.getSeconds()).padStart(2, '0'); }
+function formatujDateTeraz(d = new Date()) { return formatujDateYMD(d) + ' ' + String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0') + ':' + String(d.getSeconds()).padStart(2, '0'); }
 
 const dzienZ = ymd => new Date(ymd + 'T12:00:00');
 const opisDnia = (ymd, opcje) => ymd ? dzienZ(ymd).toLocaleDateString('pl-PL', opcje || { weekday: 'long', day: 'numeric', month: 'long' }) : '-';
@@ -514,6 +514,7 @@ function generujIdKonta(mapa) {
 firebase.auth().onAuthStateChanged(user => {
     if (user && !kontoPanelu(user.email)) { firebase.auth().signOut(); return; }
     if (user) {
+        przestanSluchacBlokady();
         ukryjEkran('ekran-logowania');
         pokazEkran('ekran-dashboardu');
         uruchomSystem();
@@ -521,6 +522,7 @@ firebase.auth().onAuthStateChanged(user => {
     } else {
         ukryjEkran('ekran-dashboardu');
         pokazEkran('ekran-logowania');
+        pilnujBlokady();
         if (!strunyWejscia) { strunyWejscia = strunyPodPalcem('struny-wejscie', 60, 'ekran-logowania'); strunyWejscia.przebiegnij(7); }
     }
     el('ekran-ladowania').style.opacity = '0';
@@ -530,21 +532,98 @@ let strunyWejscia = null;
 
 const czyZleHaslo = err => ['auth/wrong-password', 'auth/user-not-found', 'auth/invalid-credential'].includes(err.code) || String(err.message || '').includes('INVALID_LOGIN_CREDENTIALS');
 
+// ===== Blokada po błędnych hasłach =====
+// 3 błędy: 30 minut przerwy. Kolejne 3: urządzenie czeka na odblokowanie w Narzędzia i konta.
+// Licznik jest w tej przeglądarce, a w bazie tylko lista zablokowanych urządzeń.
+const PROBY_NA_RAZ = 3, PRZERWA_PO_BLEDACH = 30 * 60000;
+let przesuniecieZegara = 0, startZegara = Date.now() - performance.now(), polaczonoZBaza = false, refBlokady = null, bylaPrzerwa = false;
+db.ref('.info/serverTimeOffset').on('value', s => { przesuniecieZegara = s.val() || 0; ustawZegar(); });
+db.ref('.info/connected').on('value', s => { polaczonoZBaza = s.val() === true; if (polaczonoZBaza) ustawZegar(); });
+// Czas bierzemy z serwera, żeby przestawienie zegara w telefonie nie skracało przerwy.
+function ustawZegar() { startZegara = Date.now() + przesuniecieZegara - performance.now(); }
+const czasSerwera = () => startZegara + performance.now();
+async function poczekajNaBaze() { for (let i = 0; i < 50 && !polaczonoZBaza; i++) await new Promise(r => setTimeout(r, 100)); }
+function stanProb() {
+    try { return Object.assign({ zle: 0, koniec: 0, id: '', zgloszone: false }, JSON.parse(localStorage.getItem('posm_proby'))); }
+    catch (e) { return { zle: 0, koniec: 0, id: '', zgloszone: false }; }
+}
+const zapiszProby = s => localStorage.setItem('posm_proby', JSON.stringify(s));
+function pokazBladLogowania(t) { el('komunikat-bledu').innerText = t; pokazGdy('komunikat-bledu', !!t); }
+function nazwaUrzadzenia() {
+    const u = navigator.userAgent, z = lista => (lista.find(([w]) => w.test(u)) || [0, 'inne'])[1];
+    return z([[/iPhone/, 'iPhone'], [/iPad/, 'iPad'], [/Android/, 'Android'], [/Windows/, 'Windows'], [/Mac OS/, 'Mac'], [/CrOS/, 'Chromebook'], [/Linux/, 'Linux']])
+        + ', ' + z([[/Edg/, 'Edge'], [/OPR|Opera/, 'Opera'], [/SamsungBrowser/, 'Samsung Internet'], [/Firefox|FxiOS/, 'Firefox'], [/Chrome|CriOS/, 'Chrome'], [/Safari/, 'Safari']]);
+}
+const kodUrzadzenia = id => id.slice(0, 4).toUpperCase();
+function odswiezBlokade() {
+    const s = stanProb(), przerwa = !s.id && s.koniec > czasSerwera(), stop = !!s.id || przerwa, btn = el('btn-zaloguj');
+    if (btn.innerText !== 'Sprawdzam') btn.disabled = stop;
+    el('pole-hasla').disabled = stop;
+    if (stop) el('pole-hasla').value = '';
+    if (s.id) pokazBladLogowania(`To urządzenie jest zablokowane po błędnych hasłach. Odblokujesz je na innym urządzeniu w Centrum Dowodzenia, w Narzędzia i konta. Kod: ${kodUrzadzenia(s.id)}`);
+    else if (przerwa) pokazBladLogowania(`Za dużo błędnych haseł. Spróbuj ponownie o ${formatujDateTeraz(new Date(s.koniec - przesuniecieZegara + 59999)).slice(11, 16)}.`);
+    else if (bylaPrzerwa) pokazBladLogowania('Możesz spróbować ponownie. Po 3 błędnych hasłach to urządzenie zostanie zablokowane.');
+    bylaPrzerwa = przerwa;
+    return stop;
+}
+function zapiszBladHasla() {
+    const s = stanProb();
+    s.zle++;
+    if (s.zle >= 2 * PROBY_NA_RAZ) {
+        const znaki = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789';
+        s.id = [...crypto.getRandomValues(new Uint8Array(24))].map(b => znaki[b % znaki.length]).join('');
+        s.zgloszone = false;
+    } else if (s.zle === PROBY_NA_RAZ) s.koniec = czasSerwera() + PRZERWA_PO_BLEDACH;
+    zapiszProby(s);
+    if (s.id) { pilnujBlokady(); return; }
+    if (odswiezBlokade()) return;
+    const zostalo = PROBY_NA_RAZ - s.zle % PROBY_NA_RAZ;
+    pokazBladLogowania(`To nie jest hasło do panelu. ${zostalo === 1 ? 'Została 1 próba' : `Zostały ${zostalo} próby`}, potem ${s.zle < PROBY_NA_RAZ ? 'będzie 30 minut przerwy' : 'to urządzenie zostanie zablokowane'}.`);
+}
+function przestanSluchacBlokady() { if (refBlokady) { refBlokady.off(); refBlokady = null; } }
+async function pilnujBlokady() {
+    odswiezBlokade();
+    const s = stanProb();
+    if (!s.id || refBlokady) return;
+    const ref = refBlokady = db.ref('zablokowane_urzadzenia/' + s.id);
+    if (!s.zgloszone) {
+        try { await ref.set({ urzadzenie: nazwaUrzadzenia(), czas: firebase.database.ServerValue.TIMESTAMP }); }
+        catch (e) {
+            // Odmowa znaczy, że wpis już jest albo że baza ma stare reguły. Wtedy nie byłoby jak odblokować, więc zostaje sama przerwa.
+            const jest = await ref.once('value').then(w => w.exists(), () => false);
+            if (!jest) { refBlokady = null; zapiszProby({ zle: PROBY_NA_RAZ, koniec: czasSerwera() + PRZERWA_PO_BLEDACH }); odswiezBlokade(); return; }
+        }
+        zapiszProby(Object.assign(s, { zgloszone: true }));
+    }
+    if (refBlokady !== ref) return;
+    ref.on('value', w => {
+        if (w.exists()) return;
+        przestanSluchacBlokady();
+        localStorage.removeItem('posm_proby');
+        odswiezBlokade();
+        pokazBladLogowania('Urządzenie odblokowane. Możesz się zalogować.');
+    }, () => {});
+}
+setInterval(() => { if (!firebase.auth().currentUser && stanProb().koniec) odswiezBlokade(); }, 5000);
+
 // Pole jest jedno, a hasło może należeć do każdego z dwóch kont. Zaczynamy od konta używanego ostatnio na tym urządzeniu.
 async function zaloguj() {
     const haslo = el('pole-hasla').value.trim(), btn = el('btn-zaloguj');
-    const blad = t => { el('komunikat-bledu').innerText = t; pokazGdy('komunikat-bledu', !!t); };
+    const blad = pokazBladLogowania;
     if (!haslo) { blad('Wpisz hasło.'); return; }
     if (btn.disabled) return;
     blad('');
     btn.disabled = true;
     btn.innerText = 'Sprawdzam';
+    await poczekajNaBaze();
+    if (odswiezBlokade()) { btn.innerText = 'Zaloguj się'; btn.disabled = true; return; }
     const ostatnie = localStorage.getItem('posm_konto_panelu');
     let powod = null;
     for (const konto of [...KONTA_PANELU].sort((a, b) => (b.email === ostatnie) - (a.email === ostatnie))) {
         try {
             await firebase.auth().signInWithEmailAndPassword(konto.email, haslo);
             localStorage.setItem('posm_konto_panelu', konto.email);
+            localStorage.removeItem('posm_proby');
             el('pole-hasla').value = '';
             powod = null;
             break;
@@ -556,7 +635,7 @@ async function zaloguj() {
     btn.disabled = false;
     btn.innerText = 'Zaloguj się';
     if (!powod) return;
-    if (czyZleHaslo(powod)) blad('To nie jest hasło do panelu.');
+    if (czyZleHaslo(powod)) zapiszBladHasla();
     else if (powod.code === 'auth/network-request-failed') blad('Brak połączenia z internetem.');
     else if (powod.code === 'auth/too-many-requests') blad('Za dużo prób. Odczekaj kilka minut i spróbuj ponownie.');
     else blad('Nie udało się zalogować. Spróbuj ponownie.');
@@ -740,6 +819,12 @@ function uruchomSystem() {
     sluchaj('stan_portierni/kopia', snap => { ostatniaKopia = snap.val(); renderujStanKopii(); });
     sluchaj('stan_portierni/program', snap => { programPortierni = snap.val(); renderujProgram(); });
     sluchaj('aktualizacja_portierni/opis', snap => { opisAktualizacji = snap.val(); renderujProgram(); });
+    sluchaj(db.ref('zablokowane_urzadzenia').orderByChild('czas').limitToLast(100), snap => {
+        // Wpisy dodają niezalogowane urządzenia, więc bierzemy tylko te z poprawnym kluczem.
+        zablokowane = [];
+        snap.forEach(w => { const u = w.val(); if (/^[A-Za-z0-9]{24}$/.test(w.key) && u && typeof u === 'object') zablokowane.unshift({ id: w.key, urzadzenie: String(u.urzadzenie || '').slice(0, 60), czas: Number(u.czas) || 0 }); });
+        renderujZablokowane();
+    });
     sluchaj('nowy_rok', snap => { nowyRok = snap.val(); renderujNowyRok(); });
     // Historię trzymamy rok.
     db.ref('historia_zmian').orderByKey().endAt(kluczZCzasu(Date.now() - 365 * 86400000)).once('value').then(snap => {
@@ -1847,6 +1932,22 @@ function renderujStanKopii() {
     el('stan-kopii').innerText = !(k && k.czas) ? 'Portiernia nie zrobiła jeszcze żadnej kopii. Potrzebna jest jej nowa wersja.'
         : `Ostatnia kopia: ${opisDnia(k.dzien, { weekday: 'long', day: 'numeric', month: 'long' })}, ${k.czas.slice(11, 16)}.` + (stara ? ' To już dawno. Sprawdź, czy portiernia jest włączona.' : '');
     el('stan-kopii').classList.toggle('uwaga-kopii', !(k && k.czas) || stara);
+}
+
+// ===== Zablokowane urządzenia =====
+let zablokowane = [];
+function renderujZablokowane() {
+    pokazGdy('btn-odblokuj-wszystkie', zablokowane.length > 1);
+    el('tabela-zablokowanych').innerHTML = zablokowane.map(u => `<tr><td class="tekst"><b>${kreska(u.urzadzenie)}</b><small class="liczba">${formatujDateTeraz(new Date(u.czas)).slice(0, 16)}</small></td><td class="liczba"><b>${kodUrzadzenia(u.id)}</b></td><td class="prawo"><button type="button" class="maly" onclick="odblokujUrzadzenie('${u.id}')">Odblokuj</button></td></tr>`).join('')
+        || pustyWiersz(3, 'Żadne urządzenie nie jest zablokowane.');
+}
+function odblokujUrzadzenie(id) {
+    const u = zablokowane.find(x => x.id === id);
+    if (!u) return;
+    pokazConfirm('Odblokować to urządzenie?', `${u.urzadzenie}, kod ${kodUrzadzenia(id)}. Będzie można na nim znowu wpisywać hasło do panelu.`, 'Odblokuj', () => zapisz({ ['zablokowane_urzadzenia/' + id]: null }, 'Urządzenie odblokowane', `${u.urzadzenie}, kod ${kodUrzadzenia(id)}`).catch(pokazBlad));
+}
+function odblokujWszystkie() {
+    pokazConfirm('Odblokować wszystkie urządzenia?', 'Na każdym z nich będzie można znowu wpisywać hasło do panelu.', 'Odblokuj wszystkie', () => zapisz({ zablokowane_urzadzenia: null }, 'Urządzenia odblokowane', 'Wszystkie').catch(pokazBlad));
 }
 
 // ===== Program portierni =====

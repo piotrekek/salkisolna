@@ -22,8 +22,8 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:opsz,wght@14..32,400..700&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="style.css?v=27">
-    <link rel="stylesheet" href="admin.css?v=27">
+    <link rel="stylesheet" href="style.css?v=28">
+    <link rel="stylesheet" href="admin.css?v=28">
 
     <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-app.js"></script>
     <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-auth.js"></script>
@@ -316,6 +316,13 @@
                     <div><label for="plik-portierni">Plik aktualizacji (.posm)</label><input type="file" id="plik-portierni" accept=".posm" class="pole plik"></div>
                     <div class="narzedzia na-dole"><button type="button" id="btn-wyslij-portiernie" onclick="wyslijPortiernie()" class="glowny">Wyślij na portiernię</button><button type="button" id="btn-wycofaj-portiernie" onclick="wycofajPortiernie()" class="hidden maly">Wycofaj</button></div>
                 </section>
+
+                <section class="panel formularz-panelu caly-rzad">
+                    <h2>Zablokowane urządzenia</h2>
+                    <p class="opis">Po 3 błędnych hasłach do Centrum Dowodzenia jest 30 minut przerwy. Po kolejnych 3 urządzenie trafia tutaj i nie zaloguje się, dopóki go nie odblokujesz. Kod widać też na jego ekranie.</p>
+                    <div class="tabela niska" tabindex="0"><table><thead><tr><th scope="col">Urządzenie</th><th scope="col">Kod</th><th scope="col" class="prawo">Działanie</th></tr></thead><tbody id="tabela-zablokowanych"></tbody></table></div>
+                    <div class="narzedzia na-dole"><button type="button" id="btn-odblokuj-wszystkie" onclick="odblokujWszystkie()" class="hidden maly">Odblokuj wszystkie</button></div>
+                </section>
             </div>
 
             <section class="panel">
@@ -471,6 +478,6 @@
         <div style="margin-top:70px; text-align:right; font-size:12px;">Podpis: ............................................</div>
     </div>
 
-    <script src="admin.js?v=27"></script>
+    <script src="admin.js?v=28"></script>
 </body>
 </html>
