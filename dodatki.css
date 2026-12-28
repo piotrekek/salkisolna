@@ -726,3 +726,11 @@
 .podpis-slajdu b { font-weight: 700; }
 .wr-ekran.wr-wstep > .podpis-slajdu { top: auto; bottom: 34px; }
 .kurtyna ~ .podpis-slajdu { color: #fff !important; }
+
+/* Pytanie po naciśnięciu krzyżyka */
+.wr-pytanie { position: absolute; inset: 0; z-index: 9; display: flex; align-items: flex-end; padding: 12px 12px calc(12px + env(safe-area-inset-bottom)); background: rgba(0, 0, 0, .55); cursor: default; animation: przyciemnij .2s ease-out; }
+.wr-pytanie > div { width: 100%; padding: 26px 20px 20px; border-radius: 30px; background: #fff; color: #0b0b0b; animation: w-gore .45s var(--ruch) both; }
+.wr-pytanie h2 { font-size: 27px; line-height: 1.1; font-weight: 700; letter-spacing: -.03em; }
+.wr-pytanie p { margin: 8px 0 22px; font-size: 17px; line-height: 1.35; color: #4a4a4f; }
+.wr-pytanie > div > div { display: flex; gap: 10px; }
+.wr-pytanie .wr-btn.cicha { background: #ececee; color: #0b0b0b; }

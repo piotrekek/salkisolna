@@ -1994,6 +1994,20 @@ window.otworzPodsumowanie = function(dane) {
     const stan = wr, zacznij = () => { if (wr === stan && stan.nr < 0) pokazEkranPodsumowania(0); };
     if (czcionkiGotowe) zacznij(); else { wczytajCzcionki().then(zacznij); setTimeout(zacznij, 4000); }
 };
+// Krzyżyk najpierw pyta, bo łatwo trafić w niego przypadkiem. Slajd i muzyka czekają w tym czasie w miejscu.
+let pauzaPodsumowania = () => {};
+const pytanieOWyjscie = () => wrOkno().querySelector('.wr-pytanie');
+window.zapytajOWyjscie = function() {
+    if (!wr || pytanieOWyjscie()) return;
+    const p = document.createElement('div'), wroc = document.activeElement;
+    p.className = 'wr-pytanie';
+    p.innerHTML = '<div role="alertdialog" aria-modal="true" aria-labelledby="wr-pytanie-t" aria-describedby="wr-pytanie-o"><h2 id="wr-pytanie-t">Na pewno wyjść?</h2><p id="wr-pytanie-o">Następnym razem podsumowanie zacznie się od początku.</p><div><button type="button" class="wr-btn" data-zostan>Zostaję</button><button type="button" class="wr-btn cicha" data-wyjdz>Wyjdź</button></div></div>';
+    ['pointerdown', 'pointermove', 'pointerup', 'pointercancel'].forEach(n => p.addEventListener(n, e => e.stopPropagation()));
+    p.zostan = () => { p.remove(); pauzaPodsumowania(false); if (wroc && wroc.isConnected) wroc.focus({ preventScroll: true }); };
+    p.onclick = e => { if (e.target === p || e.target.closest('[data-zostan]')) p.zostan(); else if (e.target.closest('[data-wyjdz]')) { p.remove(); pauzaPodsumowania(false); zamknijPodsumowanie(); } };
+    wrOkno().querySelector('.wr-ramka').appendChild(p); pauzaPodsumowania(true);
+    p.querySelector('[data-zostan]').focus({ preventScroll: true });
+};
 window.zamknijPodsumowanie = function() {
     if (!wr) return;
     const { okno, scena, fokus, pasek } = wr;
@@ -2075,7 +2089,8 @@ function pokazEkranPodsumowania(nr) {
 window.addEventListener('DOMContentLoaded', () => {
     const okno = document.getElementById('podsumowanie'), ramka = okno.querySelector('.wr-ramka');
     let start = null, trzyma = 0;
-    const pauza = tak => { okno.classList.toggle('pauza', tak); if (dzwiek.ctx && dzwiek.wl) { tak ? uspijDzwiek() : wznowDzwiek(); if (dzwiek.grane && dzwiek.grane.rodzaj === 'plik') tak ? zatrzymajPlik() : puscPlik(); } if (wr && wr.pasek && wr.pasek.playState !== 'finished') tak ? wr.pasek.pause() : wr.pasek.play(); };
+    const pauza = tak => { okno.classList.toggle('pauza', tak); if (dzwiek.ctx && dzwiek.wl) { tak ? uspijDzwiek() : wznowDzwiek(); if (dzwiek.grane && dzwiek.grane.rodzaj === 'plik') tak ? zatrzymajPlik() : puscPlik(); } if (wr && wr.pasek && !['finished', 'idle'].includes(wr.pasek.playState)) tak ? wr.pasek.pause() : wr.pasek.play(); };
+    pauzaPodsumowania = pauza;
     ramka.addEventListener('pointerdown', e => {
         if (e.target.closest('button, input')) return;
         start = { x: e.clientX, y: e.clientY, czas: performance.now(), dy: 0 };
@@ -2106,16 +2121,18 @@ window.addEventListener('DOMContentLoaded', () => {
     ramka.addEventListener('pointerup', pusc); ramka.addEventListener('pointercancel', pusc);
     document.addEventListener('keydown', e => {
         if (!wr) return;
-        if (e.key === 'Escape') { e.stopImmediatePropagation(); zamknijPodsumowanie(); }
+        const pytanie = pytanieOWyjscie();
+        if (e.key === 'Escape') { e.stopImmediatePropagation(); if (pytanie) pytanie.zostan(); else zapytajOWyjscie(); }
+        else if (pytanie && e.key !== 'Tab') return;
         else if (e.target.matches('input') && e.key.startsWith('Arrow')) return;
         else if (e.key === 'ArrowRight' || (e.key === ' ' && !e.target.closest('button'))) { e.preventDefault(); wr.punkt = [92, 50]; pokazEkranPodsumowania(wr.nr + 1); }
         else if (e.key === 'ArrowLeft') pokazEkranPodsumowania(wr.nr - 1);
         else if (e.key === 'Tab') {
-            const pola = [...okno.querySelectorAll('button, input')], i = pola.indexOf(document.activeElement);
+            const pola = [...(pytanie || okno).querySelectorAll('button, input')], i = pola.indexOf(document.activeElement);
             e.preventDefault(); pola[(i + (e.shiftKey ? -1 : 1) + pola.length) % pola.length].focus();
         }
     }, true);
-    document.addEventListener('visibilitychange', () => { if (wr) pauza(document.hidden); });
+    document.addEventListener('visibilitychange', () => { if (wr) pauza(document.hidden || !!pytanieOWyjscie()); });
 });
 
 // ===== Opcje deweloperskie: widzi je jedno konto. Wszystko dzieje się tylko na tym ekranie, nic nie trafia do bazy =====
