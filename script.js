@@ -497,6 +497,20 @@ async function wejdzNaKonto(uid) {
     uruchomAnimacjePowitania(dane, () => { uruchomWidokTablicy(); sprawdzUprawnieniaSamorzadu(); });
 }
 
+// Hasło z ostatniego logowania, tylko w pamięci strony. Służy do sprawdzenia, czy nowe nie jest takie samo jak startowe.
+let hasloZLogowania = '';
+async function czyHasloStartowe(haslo) {
+    if (hasloZLogowania) return haslo === hasloZLogowania;
+    // Po odświeżeniu strony hasła już nie znamy. Startowe ma 9 cyfr, więc tylko takie sprawdzamy w Firebase.
+    if (!/^\d{9}$/.test(haslo)) return false;
+    const user = auth.currentUser;
+    try { await user.reauthenticateWithCredential(firebase.auth.EmailAuthProvider.credential(user.email, haslo)); return true; }
+    catch (err) {
+        if (['auth/network-request-failed', 'auth/too-many-requests'].includes(err.code)) throw err;
+        return false;
+    }
+}
+
 window.zalogujUcznia = async function() {
     if (logowanieWToku) return;
     const login = usunPolskieZnaki(document.getElementById('login-input').value).replace(/[-\s]+/g, '.').replace(/\.+/g, '.');
@@ -507,6 +521,7 @@ window.zalogujUcznia = async function() {
     try {
         const wynik = await auth.signInWithEmailAndPassword(login + DOMENA_LOGINU, haslo);
         document.getElementById('haslo-input').value = '';
+        hasloZLogowania = haslo;
         await wejdzNaKonto(wynik.user.uid);
     } catch (err) {
         pokazAlert("Błąd logowania", komunikatBleduLogowania(err));
@@ -527,10 +542,11 @@ async function zapiszHasloWFirebase(noweHaslo) {
 window.zapiszNoweHaslo = async function() {
     const h1 = document.getElementById('nowe-haslo-1').value.trim(), h2 = document.getElementById('nowe-haslo-2').value.trim();
     if (h1.length < MIN_DLUGOSC_HASLA) { pokazAlert("Uwaga", `Minimum ${MIN_DLUGOSC_HASLA} znaków.`); return; }
-    if (/^\d{9}$/.test(h1)) { pokazAlert("Uwaga", "Hasło nie może być 9-cyfrowym kodem, takim jak hasło startowe."); return; }
     if (h1 !== h2) { pokazAlert("Uwaga", "Hasła nie są identyczne."); return; }
     try {
+        if (await czyHasloStartowe(h1)) { pokazAlert("Uwaga", "To jest Twoje hasło startowe. Wymyśl inne."); return; }
         await zapiszHasloWFirebase(h1);
+        hasloZLogowania = '';
         ukryjEkran('ekran-zmiany-hasla');
         uruchomAnimacjePowitania(zalogowanyUczen, () => { uruchomWidokTablicy(); sprawdzUprawnieniaSamorzadu(); });
     } catch (err) {

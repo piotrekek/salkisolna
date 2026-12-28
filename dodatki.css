@@ -445,6 +445,7 @@
 .koncert { flex: 1; min-height: 0; display: grid; place-items: center; margin: 0 -7cqw; color: inherit; }
 .koncert svg { width: 88%; max-height: 100%; overflow: visible; }
 .wr-utwor { --wolna: var(--m2); }
+.wr-utwor, .wr-powitanie { --metal: #fffaf2; }
 .lecaca-nutka { position: absolute !important; bottom: 40cqh; width: 11cqw; max-width: 54px; pointer-events: none; color: var(--d5); }
 
 .zamiast { flex: 1; min-height: 0; display: flex; flex-direction: column; justify-content: center; gap: 1.6cqh; }
@@ -514,7 +515,7 @@
 .gazeta header p { display: flex; justify-content: space-between; gap: 10px; padding: .6cqh 0; font-size: clamp(13px, 3.7cqw, 18px); }
 .gazeta h2 { margin: 1.6cqh 0; font: 400 min(10.4cqw, 6cqh) / 1.04 'Abril Fatface', serif; text-wrap: balance; }
 .lamy { display: grid; grid-template-columns: 1fr 1fr; gap: 1.6cqh 4cqw; font-size: clamp(15px, min(4.3cqw, 2.5cqh), 22px); line-height: 1.18; }
-.lamy figure { margin: 0; display: grid; place-items: center; background: #e6dfcc; --wolna: #8d8674; overflow: hidden; }
+.lamy figure { margin: 0; display: grid; place-items: center; background: #e6dfcc; --wolna: #8d8674; --metal: #fbf8ef; overflow: hidden; }
 .lamy svg { width: 94%; }
 
 .zdrapka { position: relative; flex: 0 1 40cqh; min-height: 0; margin: 3cqh 0 1cqh; border-radius: 6cqw; overflow: hidden; background: #fff; color: #17140d; animation: w-gore .8s var(--ruch) .5s both; }

@@ -2,144 +2,8 @@
 // Plik wczytuje się przed script.js, a z jego funkcji korzysta dopiero po starcie aplikacji.
 
 // ===== Rysunki instrumentów (pole 360 × 170, ciemny kształt na zielonej karcie) =====
-const JASNY = 'var(--wolna)', BLADY = '#d9ffe5';
-const gra = (ruch, i, tresc, dodatki = '') => `<g class="gra" data-ruch="${ruch}" data-i="${i}" ${dodatki}>${tresc}</g>`;
-const klapka = (x, y, r, i) => gra('klapka', i, `<circle cx="${x}" cy="${y}" r="${r}" fill="${JASNY}"/><circle cx="${x}" cy="${y}" r="${(r * .5).toFixed(1)}" fill="currentColor"/>`);
-const powietrze = d => `<path class="powietrze" d="${d}" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"/>`;
-const strunaRys = (x1, y1, x2, y2, gr, i, kolor = JASNY) => gra('struna', i, `<path d="M${x1} ${y1}L${x2} ${y2}" fill="none" stroke="transparent" stroke-width="13"/><path class="linia" data-p="${[x1, y1, x2, y2]}" d="M${x1} ${y1}Q${(x1 + x2) / 2} ${(y1 + y2) / 2} ${x2} ${y2}" fill="none" stroke="${kolor}" stroke-width="${gr}"/>`);
+// Same rysunki (RYSUNKI) leżą gotowe w pliku instrumenty.js, który wczytuje się wcześniej.
 const ciag = (n, f) => Array.from({ length: n }, (_, i) => f(i)).join('');
-
-// Rura o zmiennej grubości wzdłuż krzywej: korpus saksofonu, czary trąbki i waltorni.
-function rura(punkt, grubosc, n = 48) {
-    const lewa = [], prawa = [];
-    for (let i = 0; i <= n; i++) {
-        const t = i / n, [x, y] = punkt(t), [a, b] = punkt(Math.max(0, t - .01)), [c, d] = punkt(Math.min(1, t + .01));
-        const dl = Math.hypot(c - a, d - b) || 1, g = grubosc(t) / 2, nx = -(d - b) / dl * g, ny = (c - a) / dl * g;
-        lewa.push(`${(x + nx).toFixed(1)} ${(y + ny).toFixed(1)}`); prawa.unshift(`${(x - nx).toFixed(1)} ${(y - ny).toFixed(1)}`);
-    }
-    return `<path d="M${lewa.concat(prawa).join('L')}Z" fill="currentColor"/>`;
-}
-const prosta = (x1, y1, x2, y2) => t => [x1 + (x2 - x1) * t, y1 + (y2 - y1) * t];
-// Obrys pudła rysujemy w górnej połowie i odbijamy, żeby był symetryczny. Każdy wiersz to krzywa: dwa punkty sterujące i koniec.
-function obrys(x0, krzywe) {
-    const o = y => 170 - y, pkt = krzywe.map(k => [...k]);
-    let d = `M${x0} 85`, z = [x0, 85];
-    const wstecz = [];
-    pkt.forEach(k => { d += `C${k.join(' ')}`; wstecz.unshift([k[2], o(k[3]), k[0], o(k[1]), ...z.map((v, i) => i ? o(v) : v)]); z = [k[4], k[5]]; });
-    wstecz.forEach(k => { d += `C${k.join(' ')}`; });
-    return d + 'Z';
-}
-const PUDLA = {
-    skrzypce: obrys(92, [[92, 44, 112, 33, 140, 33], [160, 33, 172, 42, 187, 33], [184, 47, 196, 56, 214, 56], [231, 56, 240, 45, 237, 24], [252, 28, 264, 16, 294, 16], [334, 16, 354, 48, 354, 85]]),
-    kontrabas: obrys(92, [[104, 78, 116, 44, 146, 38], [164, 35, 174, 42, 187, 35], [184, 47, 196, 54, 214, 54], [231, 54, 240, 43, 237, 20], [252, 24, 264, 12, 296, 12], [338, 12, 358, 46, 358, 85]])
-};
-const PUDLO = PUDLA.skrzypce;
-const EFY = kolor => [1, -1].map(z => `<g transform="translate(252 ${85 + z * 33}) scale(1 ${z}) rotate(-7)"><path d="M-19 -5C-27 -5 -28 5 -20 6C-8 7 8 -6 20 -5C28 -4 27 6 19 6" fill="none" stroke="${kolor}" stroke-width="3.400" stroke-linecap="round"/><circle cx="-18" cy="-3" r="3.300" fill="${kolor}"/><circle cx="18" cy="4" r="3.300" fill="${kolor}"/><path d="M-1 -5L1 5" stroke="${kolor}" stroke-width="2"/></g>`).join('');
-
-function smyczkowy(ktory) {
-    const [gr, pudlo, skala] = { skrzypce: [1, 'skrzypce', 1], altowka: [1.25, 'skrzypce', 1.05], wiolonczela: [1.7, 'skrzypce', 1.1], kontrabas: [2.2, 'kontrabas', 1.12] }[ktory], duzy = gr > 1.5;
-    return `<g transform="translate(200 85) scale(${skala}) translate(-200 -85)">
-        ${duzy ? '<path d="M350 85H384" stroke="currentColor" stroke-width="6"/>' : ''}
-        <path d="${PUDLA[pudlo]}" fill="currentColor"/><path d="${PUDLA[pudlo]}" transform="translate(222 85) scale(.93 .9) translate(-222 -85)" fill="none" stroke="${JASNY}" stroke-width="1.600" opacity=".55"/>
-        ${EFY(JASNY)}
-        <path d="M-30 76L98 74V96L-30 94Z" fill="currentColor"/><path d="M-30 75L196 70Q200 85 196 100L-30 95Z" fill="#0d4a25"/><path d="M-30 75L196 70" stroke="${JASNY}" stroke-width="1" opacity=".6"/>
-        <path d="M284 76C300 70 318 72 330 79Q334 85 330 91C318 98 300 100 284 94Z" fill="#0d4a25" stroke="${JASNY}" stroke-width="1.200"/><path d="M330 85H352" stroke="${JASNY}" stroke-width="2"/>${duzy ? '' : '<path d="M322 98C318 122 340 128 350 110C354 102 346 96 338 97Z" fill="#0d4a25"/>'}
-        <path d="M250 64C255 70 255 100 250 106L257 106C260 98 260 72 257 64Z" fill="${BLADY}"/>
-        ${ciag(4, i => strunaRys(-30, 78.5 + i * 4.3, 288, 77 + i * 5.4, (1 + i * .4) * gr, i))}</g>
-        ${gra('smyczek', 0, `<path d="M205 -32C213 40 222 120 229 204" fill="none" stroke="currentColor" stroke-width="${10 + gr * 2}" stroke-linecap="round"/><path d="M203 -32C211 40 220 120 227 204" fill="none" stroke="#0d4a25" stroke-width="${4 + gr}"/><path d="M210 -32L234 204" stroke="${BLADY}" stroke-width="${2.6 * gr}"/>`)}`;
-}
-function gitaraRys() {
-    const pudlo = obrys(134, [[134, 42, 150, 26, 178, 26], [204, 26, 208, 40, 226, 40], [248, 40, 254, 2, 304, 2], [352, 2, 384, 40, 384, 85]]);
-    return `<path d="${pudlo}" fill="currentColor"/><path d="${pudlo}" transform="translate(260 85) scale(.95 .93) translate(-260 -85)" fill="none" stroke="${JASNY}" stroke-width="1.800" opacity=".55"/>
-        <circle cx="222" cy="85" r="33" fill="none" stroke="${JASNY}" stroke-width="5" stroke-dasharray="3 3"/><circle cx="222" cy="85" r="27" fill="#0d4a25"/>
-        <path d="M-12 66H190V104H-12Z" fill="#0d4a25"/>${ciag(9, i => `<path d="M${(186 - 210 * (1 - Math.pow(.9, i))).toFixed(1)} 66V104" stroke="${JASNY}" stroke-width="2" opacity=".7"/>`)}${[2, 4, 6].map(i => `<circle cx="${(186 - 210 * (1 - Math.pow(.9, i + .5))).toFixed(1)}" cy="85" r="3" fill="${BLADY}"/>`).join('')}
-        <path d="M300 58h14q5 27 0 54h-14z" fill="#0d4a25" stroke="${JASNY}" stroke-width="1.500"/>
-        ${ciag(6, i => strunaRys(-12, 69 + i * 6.4, 306, 66 + i * 7.6, 1.2 + i * .35, i))}`;
-}
-function basRys() {
-    return `<path d="M176 58C160 34 134 32 128 14C150 0 196 12 226 24C262 34 300 4 336 14C374 26 384 70 376 108C368 152 322 172 288 160C254 148 240 132 214 138C186 146 170 158 152 148C158 128 176 124 178 112Z" fill="currentColor"/>
-        <path d="M206 34C252 48 262 26 300 40C318 96 270 140 226 122Z" fill="#0d4a25"/><path d="M-12 68H222V102H-12Z" fill="#0d4a25" stroke="currentColor" stroke-width="3"/>
-        ${ciag(9, i => `<path d="M${(216 - 250 * (1 - Math.pow(.9, i))).toFixed(1)} 68V102" stroke="${JASNY}" stroke-width="2" opacity=".7"/>`)}${[2, 4, 6].map(i => `<circle cx="${(216 - 250 * (1 - Math.pow(.9, i + .5))).toFixed(1)}" cy="85" r="3" fill="${BLADY}"/>`).join('')}
-        ${[240, 278].map(x => `<rect x="${x}" y="56" width="17" height="58" rx="5" fill="currentColor" stroke="${JASNY}" stroke-width="1.500"/>`).join('')}<rect x="322" y="58" width="22" height="54" rx="4" fill="${JASNY}"/>${klapka(300, 138, 8, 5)}${klapka(324, 134, 8, 6)}
-        ${ciag(4, i => strunaRys(-12, 72.5 + i * 8.3, 332, 66 + i * 12.6, 1.8 + i * .7, i))}`;
-}
-function klawisze(n, gora, wys, biale, czarne, start = 0) {
-    const s = 360 / n, k = [];
-    for (let i = 0; i < n; i++) k.push(gra('klawisz', start + i, `<rect x="${(i * s + 1).toFixed(1)}" y="${gora}" width="${(s - 2).toFixed(1)}" height="${wys}" rx="5" fill="${biale}"/>`));
-    for (let i = 0; i < n - 1; i++) if ([0, 1, 3, 4, 5].includes(i % 7)) k.push(gra('klawisz', start + i + .5, `<rect x="${((i + 1) * s - s * .29).toFixed(1)}" y="${gora - 4}" width="${(s * .58).toFixed(1)}" height="${(wys * .58).toFixed(1)}" rx="4" fill="${czarne}"/>`));
-    return k.join('');
-}
-const nuta = (x, y, i, para) => gra('nuta', i, `<ellipse cx="${x}" cy="${y}" rx="10" ry="7.500" transform="rotate(-20 ${x} ${y})" fill="currentColor"/><path d="M${x + 9} ${y - 3}V${y - 50}${para ? `H${x + 53}` : 'c2 14 14 14 13 28'}" fill="none" stroke="currentColor" stroke-width="${para ? 5 : 4}"/>${para ? `<ellipse cx="${x + 44}" cy="${y}" rx="10" ry="7.500" transform="rotate(-20 ${x + 44} ${y})" fill="currentColor"/><path d="M${x + 53} ${y - 3}V${y - 50}" stroke="currentColor" stroke-width="4"/>` : ''}`);
-
-const RYSUNKI = {
-    skrzypce: () => smyczkowy('skrzypce'), altowka: () => smyczkowy('altowka'), wiolonczela: () => smyczkowy('wiolonczela'), kontrabas: () => smyczkowy('kontrabas'),
-    gitara: () => gitaraRys(), bas: () => basRys(),
-    harfa: () => `<path d="M34 176L296 60" stroke="currentColor" stroke-width="20" stroke-linecap="round"/><path d="M30 178C30 60 40 6 96 10S190 58 300 52" fill="none" stroke="currentColor" stroke-width="13" stroke-linecap="round"/><circle cx="302" cy="54" r="15" fill="currentColor"/>
-        ${ciag(17, i => { const x = 58 + i * 13.4, t = i / 16, y = 14 + 42 * Math.sin(Math.min(1, t * 1.1) * Math.PI / 2); return strunaRys(x, y, x, 176 - (x - 34) * .443 - 8, 2.4, i, 'currentColor'); })}`,
-    fortepian: () => klawisze(12, 34, 150, BLADY, 'currentColor'),
-    klawesyn: () => klawisze(14, 20, 66, 'currentColor', BLADY) + klawisze(14, 98, 86, 'currentColor', BLADY, 5),
-    organy: () => ciag(15, i => { const h = 74 + 84 * Math.abs(i - 7) / 7, x = 7 + i * 23.4; return gra('piszczalka', Math.abs(i - 7), `<path d="M${x} ${176 - h}a9 7 0 0 1 18 0V178H${x}Z" fill="currentColor"/><path d="M${x + 3} 142h12l-3 9h-6z" fill="${JASNY}"/>`); }),
-    akordeon: () => {
-        // Miech układa się w łuk, więc każda fałda to klin między dwoma promieniami.
-        const p = (a, r) => `${(180 + r * Math.sin(a)).toFixed(1)} ${(312 - r * Math.cos(a)).toFixed(1)}`, n = 14, kat = .37;
-        const faldy = ciag(n, i => { const a = -kat + 2 * kat * i / n, k = 2 * kat / n;
-            return `<path d="M${p(a, 282)}L${p(a + k / 2, 292)}L${p(a + k / 2, 168)}L${p(a, 178)}Z" fill="currentColor"/><path d="M${p(a + k / 2, 292)}L${p(a + k, 282)}L${p(a + k, 178)}L${p(a + k / 2, 168)}Z" fill="#0d4a25"/>`; });
-        return `${gra('miech', 0, faldy)}
-        <g transform="rotate(-17 96 100)"><rect x="22" y="32" width="80" height="128" rx="15" fill="currentColor"/><path d="M80 48V144" stroke="${JASNY}" stroke-width="7" stroke-linecap="round" stroke-dasharray="1 13"/>
-            <rect x="8" y="30" width="54" height="132" rx="7" fill="currentColor"/>${ciag(8, i => gra('klapka', i, `<rect x="11" y="${33 + i * 15.8}" width="47" height="14.300" rx="3" fill="${BLADY}"/>`))}${[0, 1, 3, 4, 5].map(i => `<rect x="30" y="${43.5 + i * 15.8}" width="29" height="9" rx="2.500" fill="currentColor"/>`).join('')}</g>
-        <g transform="rotate(17 264 100)"><rect x="258" y="32" width="84" height="128" rx="15" fill="currentColor"/>${ciag(24, i => klapka(278 + (i % 4) * 14 + (Math.floor(i / 4) % 2) * 5, 50 + Math.floor(i / 4) * 18.500, 5, i / 2))}<path d="M344 46C358 74 358 118 344 146" fill="none" stroke="currentColor" stroke-width="8" stroke-linecap="round"/></g>`;
-    },
-    flet: () => `<rect x="14" y="76" width="360" height="24" rx="5" fill="currentColor"/><rect x="8" y="73" width="16" height="30" rx="5" fill="currentColor"/><ellipse cx="72" cy="78" rx="30" ry="13" fill="currentColor"/><ellipse cx="72" cy="76" rx="11" ry="5" fill="${JASNY}"/>
-        ${[116, 300].map(x => `<rect x="${x}" y="72" width="16" height="32" rx="4" fill="currentColor"/>`).join('')}<path d="M144 68H292M316 68H360" stroke="currentColor" stroke-width="4" stroke-linecap="round"/>
-        ${ciag(6, i => klapka(154 + i * 25, 88, 10, i))}${klapka(330, 88, 9, 6)}${klapka(352, 88, 9, 7)}${powietrze('M40 22C56 30 66 44 71 68')}${powietrze('M78 18C76 34 74 48 73 68')}`,
-    klarnet: () => `<path d="M0 91L44 73V103L8 98Z" fill="currentColor"/><path d="M3 88L36 76" stroke="${BLADY}" stroke-width="4" stroke-linecap="round"/><path d="M24 78V101" stroke="${JASNY}" stroke-width="3"/><path d="M46 71Q63 66 80 71V105Q63 110 46 105Z" fill="currentColor"/>${rura(prosta(82, 88, 354, 88), t => 23 + 5 * t + 66 * Math.pow(t, 9))}
-        ${[84, 196, 300].map(x => `<path d="M${x} 73V103" stroke="${JASNY}" stroke-width="5"/>`).join('')}<path d="M98 69H188M206 68H290" stroke="currentColor" stroke-width="4" stroke-linecap="round"/>${[100, 142, 186, 208, 250, 288].map(x => `<path d="M${x} 69V80" stroke="currentColor" stroke-width="5"/>`).join('')}
-        ${[106, 130, 154, 176].map((x, i) => klapka(x, 88, 8, i)).join('')}${[216, 242, 268].map((x, i) => klapka(x, 88, 9, i + 4)).join('')}
-        ${[[122, 60], [160, 60], [230, 59], [270, 59]].map(([x, y], i) => gra('klapka', i + 7, `<ellipse cx="${x}" cy="${y}" rx="13" ry="6" fill="currentColor"/>`)).join('')}${powietrze('M350 48C358 34 358 22 352 8')}${powietrze('M350 128C358 142 358 154 352 166')}`,
-    oboj: () => `<path d="M0 82L30 86V92L0 96Z" fill="${BLADY}"/><path d="M26 89H66" stroke="currentColor" stroke-width="7"/><path d="M32 85V93M37 85V93" stroke="${JASNY}" stroke-width="2"/><path d="M60 80Q70 76 80 80V98Q70 102 60 98Z" fill="currentColor"/>${rura(prosta(78, 89, 350, 89), t => 15 + 9 * t + (t > .8 ? 26 * Math.sin((t - .8) / .2 * 2.7) : 0))}
-        ${[170, 286].map(x => `<path d="M${x} 77V101" stroke="${JASNY}" stroke-width="5"/>`).join('')}<path d="M92 72H164M178 70H280" stroke="currentColor" stroke-width="3.500" stroke-linecap="round"/>${[94, 128, 162, 180, 230, 278].map(x => `<path d="M${x} 72V84" stroke="currentColor" stroke-width="4.500"/>`).join('')}
-        ${ciag(8, i => klapka(98 + i * 22 + (i > 2 ? 14 : 0), 89, 6.500, i))}${[[110, 64], [146, 64], [204, 62], [254, 62]].map(([x, y], i) => gra('klapka', i + 8, `<ellipse cx="${x}" cy="${y}" rx="12" ry="5" fill="currentColor"/>`)).join('')}${powietrze('M352 68C358 52 358 40 352 26')}${powietrze('M352 110C358 126 358 138 352 152')}`,
-    fagot: () => `<rect x="60" y="44" width="272" height="25" rx="5" fill="currentColor"/><path d="M318 38h20v37h-20z" fill="currentColor"/><path d="M337 36h11v41h-11z" fill="${BLADY}"/><rect x="60" y="82" width="196" height="21" rx="5" fill="currentColor"/>
-        <path d="M34 40H118V108H34A20 34 0 0 1 34 40Z" fill="currentColor"/>${[60, 104, 178, 262].map(x => `<rect x="${x}" y="40" width="6" height="${x < 118 ? 68 : 33}" fill="${JASNY}" opacity=".65"/>`).join('')}
-        <path d="M254 92C292 92 294 98 298 116S312 146 332 146" fill="none" stroke="currentColor" stroke-width="5" stroke-linecap="round"/><path d="M330 142L352 137V155L330 150Z" fill="${BLADY}"/><path d="M126 34H306M132 114H236" stroke="currentColor" stroke-width="3.500" stroke-linecap="round"/>
-        ${[136, 158, 204, 228, 284, 304].map((x, i) => klapka(x, 56.5, 8, i)).join('')}${[142, 164, 186, 212, 234].map((x, i) => klapka(x, 92.5, 6.500, i + 6)).join('')}${[46, 80, 94].map((x, i) => klapka(x, 74, 7, i + 11)).join('')}${powietrze('M350 28C342 16 330 12 316 14')}`,
-    saksofon: () => {
-        // Skośny korpus, łuk na dole i czara skierowana w górę.
-        const tor = t => {
-            const s = t * 380;
-            if (s < 237) return [18 + 220 * s / 237, 30 + 88 * s / 237];
-            if (s < 300) { const a = 1.94 - (s - 237) / 30; return [249 + 30 * Math.cos(a), 90 + 30 * Math.sin(a)]; }
-            return [279 + (s - 300) * .06, 85 - (s - 300) * .95];
-        };
-        return `<path d="M-6 44L18 28" stroke="currentColor" stroke-width="13" stroke-linecap="round"/>${rura(tor, t => 9 + 30 * t + 52 * Math.pow(t, 11), 90)}
-            ${ciag(8, i => { const [x, y] = tor(.1 + i * .066); return klapka(x + 1, y, 5 + i * .75, i); })}<path d="M60 26L236 92" stroke="currentColor" stroke-width="4" stroke-linecap="round"/>${ciag(3, i => gra('klapka', 8 + i, `<rect x="${96 + i * 34}" y="${88 + i * 13}" width="22" height="9" rx="4.500" transform="rotate(21 ${96 + i * 34} ${88 + i * 13})" fill="currentColor"/>`))}${powietrze('M262 4C258 -8 252 -16 242 -22')}`;
-    },
-    trabka: () => `<path d="M6 60h10l6 7v-0h20" fill="none" stroke="currentColor" stroke-width="9" stroke-linejoin="round"/>${rura(prosta(24, 66, 350, 66), t => 9 + 5 * t + 92 * Math.pow(t, 9))}<rect x="70" y="66" width="200" height="54" rx="27" fill="none" stroke="currentColor" stroke-width="10"/>
-        ${ciag(3, i => `<rect x="${132 + i * 30}" y="50" width="24" height="96" rx="6" fill="currentColor"/>${gra('wentyl', i, `<path d="M${144 + i * 30} 50V30" stroke="currentColor" stroke-width="6"/><rect x="${134 + i * 30}" y="22" width="20" height="9" rx="4.500" fill="currentColor"/>`)}<path d="M${137 + i * 30} 128h14" stroke="${JASNY}" stroke-width="3"/>`)}${powietrze('M356 40C362 30 362 20 358 8')}${powietrze('M356 92C362 102 362 114 358 126')}`,
-    puzon: () => `${rura(prosta(40, 44, 236, 44), t => 9 + 8 * t + 78 * Math.pow(t, 6))}<path d="M44 44A30 30 0 0 0 44 104" fill="none" stroke="currentColor" stroke-width="9"/><path d="M44 104H246M84 138H246" stroke="currentColor" stroke-width="7"/><path d="M66 130h14l8 5v6l-8 5H66z" fill="currentColor"/><path d="M120 104V138M150 104V138" stroke="currentColor" stroke-width="6"/>
-        ${gra('suwak', 0, '<path d="M176 104H296A17 17 0 0 1 296 138H176" fill="none" stroke="currentColor" stroke-width="12"/><path d="M196 104V138" stroke="currentColor" stroke-width="7"/>')}`,
-    waltornia: () => {
-        const tor = t => [136 + 196 * t, 131 - 44 * t * t];
-        return `${[56, 42].map(r => `<circle cx="136" cy="78" r="${r}" fill="none" stroke="currentColor" stroke-width="9"/>`).join('')}${rura(tor, t => 9 + 9 * t + 88 * Math.pow(t, 6), 60)}<path d="M136 22C100 14 80 8 42 16" fill="none" stroke="currentColor" stroke-width="7"/><path d="M26 10l18 3v8l-18 5z" fill="currentColor"/>
-            ${ciag(3, i => gra('klapka', i, `<circle cx="${116 + i * 20}" cy="${70 + i * 9}" r="13" fill="currentColor"/><circle cx="${116 + i * 20}" cy="${70 + i * 9}" r="6" fill="${JASNY}"/>`))}`;
-    },
-    perkusja: () => [[72, 92, 58], [188, 104, 46], [286, 78, 62]].map(([x, y, r], i) => `<circle class="fala-bebna" data-b="${i}" cx="${x}" cy="${y}" r="${r}" fill="none" stroke="currentColor" stroke-width="4" opacity="0"/>${gra('beben', i, i === 2
-        ? ciag(6, k => `<circle cx="${x}" cy="${y}" r="${r - k * 10}" fill="${k ? 'none' : 'currentColor'}" stroke="${JASNY}" stroke-width="1.500" opacity="${k ? .7 : 1}"/>`) + `<circle cx="${x}" cy="${y}" r="7" fill="${JASNY}"/>`
-        : `<circle cx="${x}" cy="${y}" r="${r}" fill="currentColor"/><circle cx="${x}" cy="${y}" r="${r - 8}" fill="${BLADY}"/><circle cx="${x}" cy="${y}" r="${r * .3}" fill="currentColor" opacity=".12"/>${ciag(8, k => `<circle cx="${(x + (r - 4) * Math.cos(k * .785)).toFixed(1)}" cy="${(y + (r - 4) * Math.sin(k * .785)).toFixed(1)}" r="2.500" fill="${JASNY}"/>`)}`)}`).join(''),
-    spiew: () => ciag(30, i => { const h = 14 + 140 * Math.pow(Math.sin((i + .5) / 30 * Math.PI), 1.4) * (.45 + .55 * Math.abs(Math.sin(i * 1.7))); return gra('fala', i, `<rect class="oddech" style="--i:${i}" x="${4 + i * 12}" y="${(85 - h / 2).toFixed(1)}" width="7" height="${h.toFixed(1)}" rx="3.500" fill="currentColor"/>`); }),
-    lutnictwo: () => `<path class="kreslone" pathLength="1" d="${PUDLO}" fill="currentColor" fill-opacity=".14" stroke="currentColor" stroke-width="5"/>${EFY('currentColor')}<path d="M70 85H372M210 4V166" stroke="currentColor" stroke-width="2" stroke-dasharray="7 7"/>
-        ${gra('dluto', 0, '<path d="M18 26L62 70" stroke="currentColor" stroke-width="16" stroke-linecap="round"/><path d="M62 62L98 98L78 92L56 76Z" fill="currentColor"/>')}`,
-    dyrygentura: () => `<path d="M150 18V128C146 152 116 136 64 96C110 122 190 126 250 94C214 100 176 60 154 22" fill="none" stroke="currentColor" stroke-width="7" stroke-linejoin="round" opacity=".2"/><path class="kreslone petla" pathLength="1" d="M150 18V128C146 152 116 136 64 96C110 122 190 126 250 94C214 100 176 60 154 22" fill="none" stroke="currentColor" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/>
-        ${[[150, 136], [62, 95], [254, 93], [152, 18]].map(([x, y], i) => gra('beben', i, `<circle cx="${x}" cy="${y}" r="16" fill="currentColor"/><text x="${x}" y="${y + 6}" text-anchor="middle" font-size="17" font-weight="700" fill="${JASNY}">${i + 1}</text>`)).join('')}
-        ${gra('smyczek', 0, `<path d="M330 156L262 26L336 150Z" fill="${BLADY}" stroke="currentColor" stroke-width="3" stroke-linejoin="round"/><ellipse cx="337" cy="162" rx="11" ry="17" transform="rotate(-28 337 162)" fill="currentColor"/>`)}`,
-    realizator: () => ciag(9, i => { const y = [70, 44, 96, 60, 30, 84, 52, 108, 66][i], x = 22 + i * 39.500; return `<path d="M${x} 14V158" stroke="currentColor" stroke-width="7" stroke-linecap="round" opacity=".28"/><path d="M${x} ${y}V158" stroke="currentColor" stroke-width="7" stroke-linecap="round"/>${gra('fader', i, `<rect x="${x - 14}" y="${y - 11}" width="28" height="22" rx="7" fill="currentColor"/><path d="M${x - 8} ${y}h16" stroke="${JASNY}" stroke-width="3"/>`)}`; }),
-    rytmika: () => `<path d="M14 156L66 92" stroke="currentColor" stroke-width="10" stroke-linecap="round"/><path class="kreslone petla" pathLength="1" d="M66 92C62 40 116 14 132 50S92 110 128 128S196 96 176 56S196 6 224 26" fill="none" stroke="currentColor" stroke-width="13" stroke-linecap="round"/><path d="M66 92C62 40 116 14 132 50S92 110 128 128S196 96 176 56S196 6 224 26" fill="none" stroke="currentColor" stroke-width="13" stroke-linecap="round" opacity=".2"/>
-        <circle class="fala-bebna" cx="276" cy="98" r="66" fill="none" stroke="currentColor" stroke-width="4" opacity="0"/>${gra('beben', 0, `<circle cx="276" cy="98" r="66" fill="currentColor"/><circle cx="276" cy="98" r="50" fill="${BLADY}"/><circle cx="276" cy="98" r="20" fill="currentColor" opacity=".12"/>`)}${ciag(8, i => { const a = i * .785 + .39; return klapka((276 + 58 * Math.cos(a)).toFixed(1), (98 + 58 * Math.sin(a)).toFixed(1), 8, i + 1); })}`,
-    jazz: () => `<g transform="rotate(-24 130 88)"><rect x="196" y="74" width="150" height="26" rx="13" fill="currentColor"/><rect x="180" y="62" width="30" height="50" rx="9" fill="currentColor"/><path d="M186 70V104M204 70V104" stroke="${JASNY}" stroke-width="2"/><rect x="34" y="34" width="152" height="106" rx="53" fill="currentColor"/><rect x="42" y="42" width="136" height="90" rx="45" fill="none" stroke="${JASNY}" stroke-width="3"/>
-        ${ciag(7, i => gra('fala', i, `<rect x="${64 + i * 14.500}" y="${[62, 54, 51, 50, 51, 54, 62][i]}" width="7" height="${[50, 66, 72, 74, 72, 66, 50][i]}" rx="3.500" fill="${JASNY}"/>`))}<path d="M40 87H180" stroke="currentColor" stroke-width="9"/><path d="M40 87H180" stroke="${JASNY}" stroke-width="2.500"/></g>${nuta(262, 128, 7, true)}${nuta(24, 60, 9)}`,
-    nuty: () => ciag(5, i => `<path d="M0 ${48 + i * 20}H360" stroke="currentColor" stroke-width="2.500" opacity=".5"/>`) + nuta(48, 108, 0) + nuta(112, 88, 1, true) + nuta(212, 118, 2) + nuta(270, 78, 3, true)
-};
-
 // Nazwy w bazie bywają skrócone albo z literówką, dlatego szukamy po początkach słów. Wygrywa ta, która jest pierwsza.
 const ROZPOZNAWANIE = [['skrzypce', 'skrzyp'], ['altowka', 'altow'], ['wiolonczela', 'wiol[oa]n'], ['kontrabas', 'kontrab'], ['bas', 'git\\w*\\.? (bas|bass)|bas(owa|s|$)'], ['gitara', 'git'], ['harfa', 'harf'], ['klawesyn', 'klawes'],
     ['organy', 'organ'], ['akordeon', 'akord'], ['fortepian', 'fort|pian'], ['flet', 'flet'], ['klarnet', 'klarn'], ['oboj', 'oboj'], ['fagot', 'fagot'], ['saksofon', 'sak[sc]?'], ['trabka', 'trab'], ['puzon', 'puzon'], ['waltornia', 'walt|rog|tub|eufon'],
@@ -185,7 +49,7 @@ function narysujInstrument(nazwa) {
     const id = rozpoznajInstrument(nazwa), pole = document.getElementById('rysunek-instrumentu');
     if (narysowany === id) return;
     narysowany = id;
-    pole.innerHTML = `<svg viewBox="0 0 360 170" data-instrument="${id}">${RYSUNKI[id]()}</svg>`;
+    pole.innerHTML = `<svg viewBox="0 0 360 170" data-instrument="${id}">${RYSUNKI[id]}</svg>`;
 }
 window.addEventListener('DOMContentLoaded', () => {
     const karta = document.getElementById('plytka-instrument');
@@ -1216,7 +1080,7 @@ function noweEkrany(d, w) {
     E.obsada = { id: 'obsada', tlo: 'var(--noc)', tusz: '#fff', pismo: 'Abril Fatface', czas: 9500, pada: true, html: `<p class="maly">Samorząd Solnej przedstawia</p><dl class="napisy">${[imie ? ['W roli głównej', imie] : null, nazwaInstrumentu ? ['Na scenie', nazwaInstrumentu] : null, ['Muzyka', `${u.k}, ${u.t}`], ['Czas akcji', `${MIESIACE[m]} ${rok}`], ['Zdjęcia', `${ileDni} ${odmiana(ileDni, 'dzień', 'dni', 'dni')} zdjęciowych`]].filter(Boolean).map(([a, b], i) => `<div style="--i:${i}"><dt>${a}</dt><dd>${ucieczkaHtml(b)}</dd></div>`).join('')}</dl>` };
 
     // --- Instrument gra swój utwór, tylko tutaj i tylko raz, a rysunek rusza się razem z melodią
-    E.utwor = { id: 'utwor', tlo: 'var(--m5)', tusz: 'var(--t5)', pismo: 'Shrikhand', czas: Math.max(9500, Math.min(22000, (chwileUtworu(u).pop() + 2.4) * 1000)), muzyka: 'wlasna', html: `<div class="koncert" aria-hidden="true"><svg viewBox="0 0 360 170">${RYSUNKI[instrument]()}</svg></div><p class="maly">Teraz solo dla Ciebie</p><h2 class="duzy">${u.t}</h2><p class="pozniej" style="--po:1.400s">${duzaLitera(u.k)}</p>`,
+    E.utwor = { id: 'utwor', tlo: 'var(--m5)', tusz: 'var(--t5)', pismo: 'Shrikhand', czas: Math.max(9500, Math.min(22000, (chwileUtworu(u).pop() + 2.4) * 1000)), muzyka: 'wlasna', html: `<div class="koncert" aria-hidden="true"><svg viewBox="0 0 360 170">${RYSUNKI[instrument]}</svg></div><p class="maly">Teraz solo dla Ciebie</p><h2 class="duzy">${u.t}</h2><p class="pozniej" style="--po:1.400s">${duzaLitera(u.k)}</p>`,
         start: el => {
             const g = [...el.querySelectorAll('.gra')], chwile = chwileUtworu(u); let n = 0;
             wr.zagrane = false; grajUtwor(u, instrument);
@@ -1306,7 +1170,7 @@ function noweEkrany(d, w) {
 
     // --- Gazeta z nagłówkiem o Tobie
     const naglowek = d.sale[0].min / d.minuty > .5 ? `${duzaLitera(nazwaSali(top.nr))} bez dnia wolnego!` : ileDni >= 15 ? `${ileDni} dni i ani kroku w tył!` : d.najdluzsza.min >= 120 ? 'Maraton w murach szkoły!' : 'Muzyka słyszana na korytarzu!';
-    E.gazeta = { id: 'gazeta', tlo: 'var(--m3)', tusz: 'var(--t3)', pismo: 'Abril Fatface', czas: 11500, html: `<article class="gazeta"><header><b>Kurier Solnej</b><p><span>${duzaLitera(MIESIACE[m])} ${rok}</span><span>${imie ? `Wydanie dla: ${ucieczkaHtml(imie)}` : 'Wydanie specjalne'}</span></p></header><h2>${ucieczkaHtml(naglowek)}</h2><div class="lamy"><p>${liczbaPL(d.minuty)} ${odmiana(d.minuty, 'minuta', 'minuty', 'minut')} w ${ileDni} ${odmiana(ileDni, 'dzień', 'dni', 'dni')}. Takie liczby podaje zeszyt portierni.</p><figure><svg viewBox="0 0 360 170" aria-hidden="true">${RYSUNKI[instrument]()}</svg></figure><p><b>Sport.</b> Najdłuższy bieg bez przerwy: ${czasSlownie(d.najdluzsza.min)}.</p><p><b>Ogłoszenia.</b> Zaginął wolny czas. Ostatnio widziany: ${ucieczkaHtml(nazwaSali(top.nr))}.</p></div></article>`, start: () => { efekt('ruch', 'skos'); } };
+    E.gazeta = { id: 'gazeta', tlo: 'var(--m3)', tusz: 'var(--t3)', pismo: 'Abril Fatface', czas: 11500, html: `<article class="gazeta"><header><b>Kurier Solnej</b><p><span>${duzaLitera(MIESIACE[m])} ${rok}</span><span>${imie ? `Wydanie dla: ${ucieczkaHtml(imie)}` : 'Wydanie specjalne'}</span></p></header><h2>${ucieczkaHtml(naglowek)}</h2><div class="lamy"><p>${liczbaPL(d.minuty)} ${odmiana(d.minuty, 'minuta', 'minuty', 'minut')} w ${ileDni} ${odmiana(ileDni, 'dzień', 'dni', 'dni')}. Takie liczby podaje zeszyt portierni.</p><figure><svg viewBox="0 0 360 170" aria-hidden="true">${RYSUNKI[instrument]}</svg></figure><p><b>Sport.</b> Najdłuższy bieg bez przerwy: ${czasSlownie(d.najdluzsza.min)}.</p><p><b>Ogłoszenia.</b> Zaginął wolny czas. Ostatnio widziany: ${ucieczkaHtml(nazwaSali(top.nr))}.</p></div></article>`, start: () => { efekt('ruch', 'skos'); } };
 
     // --- Zdrapka z celem na następny miesiąc
     const cel = Math.max(30, Math.ceil(d.minuty * 1.1 / 30) * 30), nast = (m + 1) % 12;
@@ -1453,7 +1317,7 @@ function ekranyPodsumowania(d, bezImienia = false) {
     const instrument = rozpoznajInstrument(probnyInstrument || String(zalogowanyUczen.instrument || '')), kurtyna = temat.wejscie === 'kurtyna';
     const N = noweEkrany(d, { m, rok, imie, instrument, lista, ileDni, top, godzin, duzo, dniMiesiaca }), dodaj = (...id) => id.forEach(x => { if (N[x]) ekrany.push(N[x]); });
     dodaj('zamek');
-    ekrany.push({ id: 'powitanie', tlo: 'var(--m1)', tusz: 'var(--t1)', pismo: 'Style Script', czas: 12000, muzyka: 'wlasna', pada: true, odrazu: true, html: `<div class="scena-koncertu" aria-hidden="true"><svg viewBox="0 0 360 170">${RYSUNKI[instrument]()}</svg></div>
+    ekrany.push({ id: 'powitanie', tlo: 'var(--m1)', tusz: 'var(--t1)', pismo: 'Style Script', czas: 12000, muzyka: 'wlasna', pada: true, odrazu: true, html: `<div class="scena-koncertu" aria-hidden="true"><svg viewBox="0 0 360 170">${RYSUNKI[instrument]}</svg></div>
         ${kurtyna ? '<div class="kurtyna" aria-hidden="true"><i class="lewa"></i><i class="prawa"></i><b class="lambrekin"></b><u class="reflektor"></u></div>' : ''}
         <p class="maly" style="animation-delay:4.400s">${temat.witaj}</p><h2 class="olbrzym" style="--n:${(imie || 'Solna').length + 1};--od:4.700s">${literki((imie || 'Solna') + '!')}</h2><p class="pozniej" style="--po:6s">${temat.zdanie}</p><p class="podpowiedz">Stuknij albo przesuń w lewo, żeby iść dalej. Przytrzymaj, żeby zatrzymać.</p>`,
         start: el => {
