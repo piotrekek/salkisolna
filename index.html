@@ -21,8 +21,8 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:opsz,wght@14..32,400..700&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="style.css?v=8">
-    <link rel="stylesheet" href="dodatki.css?v=8">
+    <link rel="stylesheet" href="style.css?v=11">
+    <link rel="stylesheet" href="dodatki.css?v=11">
 
     <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-app.js"></script>
     <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-auth.js"></script>
@@ -42,6 +42,7 @@
             <symbol id="i-usterka" viewBox="0 0 24 24"><path d="M12 4 2.500 20h19zM12 10v4.500M12 17v.5"/></symbol>
             <symbol id="i-zamknij" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
             <symbol id="i-siatka" viewBox="0 0 24 24"><rect x="3.500" y="5" width="17" height="14" rx="1.500"/><path d="M3.500 12h17M9 5v14M15 5v14"/></symbol>
+            <symbol id="kluczyk" viewBox="0 0 48 78"><path fill="currentColor" fill-rule="evenodd" d="M24 41.5A5.8 5.8 0 0 1 25.7 52.8V57H28.8A1.2 1.2 0 0 1 28.8 59.4H25.7V61.6H29.8A1.2 1.2 0 0 1 29.8 64H25.7V66.3A1.7 1.7 0 0 1 22.3 66.3V52.8A5.8 5.8 0 0 1 24 41.5ZM24 43.4A2.6 2.6 0 1 0 24 48.6 2.6 2.6 0 1 0 24 43.4Z"/></symbol>
             <symbol id="i-lista" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></symbol>
             <symbol id="znak" viewBox="200 186 501 342"><path d="M208 440L208 288"/><path d="M224 440L224 306"/><path d="M240 440L240 326"/><path d="M256 440L256 345"/><path d="M272 440L272 364"/><path d="M208 288L320 416"/><path d="M224 271L323 382"/><path d="M240 255L324 350"/><path d="M256 239L326 318"/><path d="M272 223L328 285"/><path d="M320 416L331 260"/><path d="M335 401L343 274"/><path d="M351 384L357 290"/><path d="M368 368L372 306"/><path d="M384 352L387 323"/><path d="M331 260L570 520"/><path d="M347 243L600 520"/><path d="M363 227L631 520"/><path d="M379 210L662 520"/><path d="M395 194L693 520"/><path d="M208 440L470 440"/><path d="M224 460L464 460"/><path d="M240 480L464 480"/><path d="M256 500L464 500"/><path d="M272 520L470 520"/><path d="M447 440L447 520"/><path d="M470 440V520" stroke-width="13" stroke-linecap="butt"/><path d="M431 470v.1M431 490v.1" stroke-width="8"/></symbol>
             <symbol id="i-klodka" viewBox="0 0 24 24"><rect x="5" y="10.500" width="14" height="10" rx="2.500"/><path d="M8 10.500V8a4 4 0 0 1 8 0v2.500"/></symbol>
@@ -126,15 +127,15 @@
             <div id="kontener-klasyczny" class="grupy">
                 <section id="grupa-IIst" class="grupa">
                     <div class="grupa-gora"><h2>1 piętro</h2><span id="licznik-IIst" class="cichy"></span></div>
-                    <div id="grid-IIst" class="klawiatura"></div>
+                    <div id="grid-IIst" class="gablota"></div>
                 </section>
                 <section id="grupa-Ist" class="grupa">
                     <div class="grupa-gora"><h2>Parter</h2><span id="licznik-Ist" class="cichy"></span></div>
-                    <div id="grid-Ist" class="klawiatura"></div>
+                    <div id="grid-Ist" class="gablota"></div>
                 </section>
                 <section id="grupa-jazz" class="grupa">
                     <div class="grupa-gora"><h2>Sale jazzowe</h2><span id="licznik-jazz" class="cichy"></span></div>
-                    <div id="grid-jazz" class="klawiatura"></div>
+                    <div id="grid-jazz" class="gablota"></div>
                 </section>
                 <section id="grupa-inne" class="grupa">
                     <div class="grupa-gora"><h2>Inne</h2><span id="licznik-inne" class="cichy"></span></div>
@@ -152,9 +153,9 @@
             </div>
 
             <div class="legenda">
-                <span><i class="probka wolna"></i>Wolna</span>
-                <span><i class="probka zajeta"></i>Zajęta</span>
-                <span><i class="probka blokada"></i>Blokada</span>
+                <span><i class="probka wolna"></i><svg class="mini wolna" viewBox="8 29 32 51" aria-hidden="true"><use href="#kluczyk" width="48" height="78"/></svg>Wolna</span>
+                <span><i class="probka zajeta"></i><i class="mini pusty"></i>Zajęta</span>
+                <span><i class="probka blokada"></i><svg class="mini blokada" viewBox="8 29 32 51" aria-hidden="true"><use href="#kluczyk" width="48" height="78"/></svg>Blokada</span>
                 <span><i class="kropka"></i>Pracownik szkoły</span>
             </div>
 
@@ -317,6 +318,7 @@
             <div class="dev-grupa">
                 <h3>Podsumowanie miesiąca</h3>
                 <select id="dev-wariant" class="pole" aria-label="Rodzaj statystyk"></select>
+                <select id="dev-ekran" class="pole" aria-label="Od którego ekranu"></select>
                 <button type="button" onclick="devPodsumowanie()" class="btn btn-glowny">Otwórz z losowymi danymi</button>
                 <div class="dev-rzad"><button type="button" onclick="devPrawdziwe()" class="btn">Moje prawdziwe</button><button type="button" id="dev-baner" onclick="devBaner()" class="btn" aria-pressed="false">Pokaż baner</button></div>
             </div>
@@ -358,7 +360,7 @@
         </div>
     </div>
 
-    <script src="dodatki.js?v=8"></script>
-    <script src="script.js?v=8"></script>
+    <script src="dodatki.js?v=11"></script>
+    <script src="script.js?v=11"></script>
 </body>
 </html>

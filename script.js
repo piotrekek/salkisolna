@@ -21,7 +21,8 @@ const saleIst = ['1','2','3','4','5','6','7','8','9','10','11','12','13','14','1
 const saleJazz = ['01','02','03','04','06','07','08'];
 const saleInne = ['Koncertowa','Kameralna','Lustrzana','Kryształowa'];
 const saleKlucze = ['Blokada fortepianu','Szatnie','Organy','Studio oświetlenie','Studio kameralna','Dach'];
-const saleDoLicznikaWolnych = saleIIst.concat(saleIst, saleJazz, saleInne);
+// Kolejność strun na górze: jazzowe, parter, 1 piętro, reszta. Lista i tablica mają własną.
+const saleDoLicznikaWolnych = saleJazz.concat(saleIst, saleIIst, saleInne);
 const wszystkieSale = saleDoLicznikaWolnych.concat(saleKlucze);
 const saleFortepian = ['Koncertowa', 'Lustrzana', 'Kameralna', 'Kryształowa', '16', '18', '113', '114', '116', '117', '118', '128', '129', '130', '131', '120', '01', '02', '20', '57B'];
 const bezPrefiksuSala = ['Blokada fortepianu', 'Szatnie', 'Organy', 'Studio oświetlenie', 'Studio kameralna', 'Dach'];
@@ -396,7 +397,7 @@ window.przelaczZakladkeUcznia = function(nazwa) {
     pokazEkran('widok-' + nazwa, 'flex');
     aktywnaZakladkaId = nazwa;
     ustawKolorPaska();
-    if (nazwa === 'start') zagrajInstrument();
+    animujZakladke(nazwa);
     window.scrollTo(0, 0);
 };
 
@@ -409,6 +410,27 @@ function sprawdzUprawnieniaSamorzadu() {
             btn.style.setProperty('display', 'inline-flex', 'important');
         }
     }
+}
+
+// Wejście w zakładkę: treść wjeżdża kolejno, a na Koncie wyskakuje awatar, liczby rosną i gra instrument.
+function animujZakladke(nazwa) {
+    if (nazwa === 'salki') { if (licznikPokazany !== null) { strunySal.przebiegnij(6); zakolyszKluczami(150); } return; }
+    if (nazwa === 'start') zagrajInstrument();
+    if (bezRuchu.matches) return;
+    const widok = document.getElementById('widok-' + nazwa), wjazd = (el, po, z = 'translateY(38px)', czas = 750) => el.animate([{ opacity: 0, transform: z }, { opacity: 1, transform: 'none' }], { duration: czas, delay: po, easing: 'cubic-bezier(.16, 1, .3, 1)', fill: 'backwards' });
+    if (nazwa !== 'start') { widok.querySelectorAll(':scope > section, .wpisy > *').forEach((el, i) => { if (i < 8) wjazd(el, 60 + i * 70); }); return; }
+    const profil = widok.querySelector('.profil');
+    profil.animate([{ clipPath: 'inset(0 0 45% 0 round 0 0 34px 34px)' }, { clipPath: 'inset(0 0 0% 0 round 0 0 34px 34px)' }], { duration: 800, easing: 'cubic-bezier(.16, 1, .3, 1)' });
+    document.getElementById('start-awatar').animate([{ transform: 'scale(0) rotate(-120deg)' }, { transform: 'scale(1.12) rotate(8deg)', offset: .6 }, { transform: 'none' }], { duration: 850, delay: 80, easing: 'cubic-bezier(.2, .9, .3, 1)', fill: 'backwards' });
+    widok.querySelectorAll('.liczby button').forEach((b, i) => {
+        wjazd(b, 260 + i * 90, 'translateY(24px)');
+        const l = b.querySelector('b'), cel = +l.innerText, start = performance.now() + 300 + i * 90;
+        if (!cel) return;
+        const krok = t => { const p = Math.min(1, Math.max(0, (t - start) / 700)); if (p === 1) { renderujLiczbyProfilu(); return; } l.innerText = Math.round(cel * p); requestAnimationFrame(krok); };
+        requestAnimationFrame(krok);
+    });
+    wjazd(document.getElementById('start-powitanie'), 200, 'translateX(-46px)'); wjazd(document.getElementById('start-klasa'), 300, 'translateX(-46px)');
+    [...widok.querySelectorAll('.mozaika > *, :scope > section')].forEach((el, i) => wjazd(el, 340 + i * 95, i < 5 ? 'translateY(70px) scale(.92)' : 'translateY(38px)', 900));
 }
 
 // Długość najdłuższego słowa: CSS dobiera do niej wielkość liter, żeby nic nie wyszło poza ekran.
@@ -1018,7 +1040,7 @@ function klasaStatusu(status) {
 }
 
 function klasyKafelka(nr) {
-    return `sala ${klasaStatusu(aktualneStatusy[nr])}${/^\d/.test(nr) ? ' klawisz' : ' nazwana'}`;
+    return `sala ${klasaStatusu(aktualneStatusy[nr])}${/^\d/.test(nr) ? ' wieszak' : ' nazwana'}`;
 }
 
 function skrocNazweSali(nr) {
@@ -1043,6 +1065,8 @@ function wnetrzeKafelka(nr, skrot) {
     const opis = { wolna: 'wolna', zajeta: 'zajęta', blokada: 'blokada' }[klasaStatusu(aktualneStatusy[nr])] + (pracownik ? ', pracownik szkoły' : '');
     const nazwa = `<span>${skrot ? skrocNazweSali(nr) : ucieczkaHtml(nr)}</span>`, gwiazdka = ulubioneSale.includes(nr) ? ikona('gwiazdka') : '', kropka = pracownik ? '<i class="kropka"></i>' : '';
     if (!skrot && !/^\d/.test(nr)) return nazwa + gwiazdka + `<small>${kropka}${duzaLitera(opis)}</small>`;
+    // Wolna sala to klucz na haczyku, zajęta to sam haczyk.
+    if (!skrot) return `<i class="haczyk"></i><span class="wisior">${klasaStatusu(aktualneStatusy[nr]) === 'zajeta' ? '' : '<svg viewBox="0 0 48 78" aria-hidden="true"><use href="#kluczyk"/></svg>'}</span><span class="opis-klucza">${nazwa}</span><span class="znaczki">${gwiazdka}${kropka}</span><span class="sr">, ${opis}</span>`;
     return `<span class="znaczki">${gwiazdka}${kropka}</span>${nazwa}<span class="sr">, ${skrot ? ucieczkaHtml(nr) + ', ' : ''}${opis}</span>`;
 }
 
@@ -1093,8 +1117,7 @@ window.ustawFiltr = function(filtr) {
         if (filtr === 'wszystkie' || (filtr === 'wolne' && st === 'WOLNA') || (filtr === 'fortepian' && maF)) k.classList.remove('ukryta');
         else k.classList.add('ukryta');
     });
-    ulozCzarneKlawisze();
-    if (zmiana) glissando();
+    if (zmiana) zakolyszKluczami();
     let cosWidac = false;
     Object.keys(GRUPY_SAL).forEach(id => {
         const widac = !!document.querySelector(`#grid-${id} > :not(.ukryta)`);
@@ -1104,23 +1127,42 @@ window.ustawFiltr = function(filtr) {
     document.getElementById('brak-sal').classList.toggle('ukryta', cosWidac);
 };
 
-// Czarne klawisze stoją między białymi jak w oktawie: po 1., 2., 4., 5. i 6.
-function ulozCzarneKlawisze() {
-    document.querySelectorAll('.klawiatura').forEach(k => {
-        const widoczne = [...k.children].filter(x => !x.classList.contains('ukryta'));
-        widoczne.forEach((x, i) => {
-            x.classList.toggle('z-czarnym', [0, 1, 3, 4, 5].includes(i % 7) && i < widoczne.length - 1);
-            x.style.zIndex = widoczne.length - i; // Czarny klawisz leży na sąsiedzie także w trakcie ruchu.
-        });
-    });
+// Klucze na liście kołyszą się po kolei, jakby ktoś przejechał po nich ręką.
+const HUSTAWKA = [[-26, 0], [19, .22], [-12, .44], [7, .64], [-3, .82], [0, 1]];
+function zakolysz(k, po = 0, wpada = false) {
+    const b = k.querySelector('.wisior');
+    if (!b || bezRuchu.matches) return;
+    b.animate(HUSTAWKA.map(([kat, offset], i) => ({ offset, transform: `translateY(${wpada && !i ? -18 : 0}px) rotate(${kat * (wpada ? 1.3 : 1)}deg)`, opacity: wpada && !i ? 0 : 1 })), { duration: 1150, delay: po, easing: 'ease-in-out', fill: 'backwards' });
 }
-
-// Klawisze uginają się po kolei, jak pod przeciągniętym palcem.
-function glissando(po = 0) {
-    if (bezRuchu.matches) return;
-    document.querySelectorAll('.klawiatura').forEach(k => [...k.children].filter(x => !x.classList.contains('ukryta')).forEach((x, i) =>
-        x.animate([{ transform: 'none' }, { transform: 'translateY(7px)' }, { transform: 'none' }], { duration: 380, delay: po + i * 22, easing: 'ease-in-out' })));
+function zakolyszKluczami(po = 0, wpada = false) {
+    document.querySelectorAll('.gablota').forEach(g => [...g.children].filter(x => !x.classList.contains('ukryta')).forEach((x, i) => { if (!x.classList.contains('zajeta')) zakolysz(x, po + (i % 7) * 34 + Math.floor(i / 7) * 60, wpada); }));
 }
+// Ktoś właśnie wziął klucz: unosi się z haczyka i znika.
+function zdejmijKlucz(k, klucz) {
+    if (!klucz || bezRuchu.matches) return;
+    const duch = klucz.cloneNode(true);
+    duch.classList.add('duch'); duch.setAttribute('aria-hidden', 'true'); k.appendChild(duch);
+    duch.animate([{ transform: 'none', opacity: 1 }, { transform: 'translateY(-9px) rotate(8deg)', opacity: 1, offset: .35 }, { transform: 'translate(8px, 34px) rotate(30deg)', opacity: 0 }], { duration: 620, easing: 'cubic-bezier(.4, 0, .6, 1)' }).onfinish = () => duch.remove();
+}
+// Przy przewijaniu klucze odchylają się i wracają jak na sprężynie.
+function uruchomWiatr() {
+    const pole = document.getElementById('kontener-klasyczny');
+    let kat = 0, pred = 0, ostatni = window.scrollY, klatka = 0, przed = 0;
+    const krok = t => {
+        const dt = Math.min(.032, (t - przed) / 1000 || .016); przed = t;
+        pred += (-150 * kat - 9 * pred) * dt; kat += pred * dt;
+        if (Math.abs(kat) < .05 && Math.abs(pred) < .5) { kat = pred = klatka = 0; pole.style.removeProperty('--wiatr'); return; }
+        pole.style.setProperty('--wiatr', (24 * Math.tanh(kat / 13)).toFixed(2) + 'deg');
+        klatka = requestAnimationFrame(krok);
+    };
+    window.addEventListener('scroll', () => {
+        const y = window.scrollY, o = y - ostatni; ostatni = y;
+        if (bezRuchu.matches || document.body.dataset.widok !== 'salki' || obecnaWizualizacja === 'fizyczna') return;
+        pred = Math.max(-190, Math.min(190, pred + o * 1.2));
+        if (!klatka && Math.abs(o) > 1) { przed = performance.now(); klatka = requestAnimationFrame(krok); }
+    }, { passive: true });
+}
+window.addEventListener('DOMContentLoaded', uruchomWiatr);
 
 let bazaSal = {};
 function nasluchujZmianSal() {
@@ -1132,12 +1174,15 @@ function odswiezSale() {
     pelneDaneSal = dane;
     wszystkieSale.forEach(nr => {
         const dS = dane[nr], st = (typeof dS === 'string') ? dS : (dS && dS.status ? dS.status : 'WOLNA');
+        const bylo = klasaStatusu(aktualneStatusy[nr]);
         aktualneStatusy[nr] = st;
         const k = document.getElementById('sala-' + nr);
         if (k) {
             const czyU = k.classList.contains('ukryta');
+            const teraz = klasaStatusu(st), klucz = k.querySelector('.wisior');
             k.className = klasyKafelka(nr); k.innerHTML = wnetrzeKafelka(nr);
             if (czyU) k.classList.add('ukryta');
+            if (!pierwszyRaz && bylo !== teraz && klucz) { if (teraz === 'zajeta') zdejmijKlucz(k, klucz); else if (bylo === 'zajeta') zakolysz(k, 0, true); }
         }
     });
     if (obecnaWizualizacja === 'fizyczna') renderujTabliceFizyczna();
@@ -1145,7 +1190,7 @@ function odswiezSale() {
     ustawFiltr(aktywnyFiltr);
     renderujWidokStart();
     odswiezStatusWOknie();
-    if (pierwszyRaz) glissando(Math.max(0, scenaOdslonieta - performance.now()) + 300);
+    if (pierwszyRaz) zakolyszKluczami(Math.max(0, scenaOdslonieta - performance.now()) + 300, true);
 }
 
 window.otworzModalSali = function(nr) {
